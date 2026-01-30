@@ -1,0 +1,22 @@
+{
+  "name": "@ono-react-auto-router/workspace",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev:vue": "pnpm --filter @ono-auto-router/vue dev",
+    "dev:react": "pnpm --filter @ono-auto-router/react dev",
+    "build:vue": "pnpm --filter @ono-auto-router/vue build",
+    "build:react": "pnpm --filter @ono-auto-router/react build"
+  },
+  "dependencies": {
+    "@tailwindcss/vite": "^4.1.18",
+    "tailwindcss": "^4.1.18"
+  },
+  "devDependencies": {
+    "@types/node": "^20.12.12",
+    "typescript": "~5.8.3",
+    "vite": "^7.0.0"
+  }
+}
