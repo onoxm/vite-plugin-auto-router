@@ -1,4 +1,4 @@
-import { Outlet } from "react-router";
+import { Outlet } from 'react-router'
 
 export default () => {
   return (
@@ -6,5 +6,5 @@ export default () => {
       <h1>this is a page</h1>
       <Outlet />
     </>
-  );
-};
+  )
+}

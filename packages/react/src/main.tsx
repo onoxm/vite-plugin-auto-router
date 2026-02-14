@@ -1,5 +1,5 @@
-import "@/index.css";
-import { RouterAutoProvider } from "@/router";
-import { createRoot } from "react-dom/client";
+import '@/index.css'
+import { createRoot } from 'react-dom/client'
+import { RouterAutoProvider } from '@/router'
 
-createRoot(document.getElementById("root")!).render(<RouterAutoProvider />);
+createRoot(document.getElementById('root')!).render(<RouterAutoProvider />)

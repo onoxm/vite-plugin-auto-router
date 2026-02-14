@@ -1,3 +1,2 @@
-import type { PageConfigObject } from './types'
-
-export const defineConfig = (config: PageConfigObject) => config
+import type { PageConfig } from './types'
+export const defineConfig = (config: PageConfig) => config

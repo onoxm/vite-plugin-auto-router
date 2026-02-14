@@ -1,7 +1,7 @@
-import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react-swc";
-import path from "path";
-import { defineConfig } from "vite";
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react-swc'
+import path from 'node:path'
+import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -10,19 +10,19 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes("node_modules")) {
-            return "dependencies";
+          if (id.includes('node_modules')) {
+            return 'dependencies'
           }
-          return "index";
-        },
-      },
-    },
+          return 'index'
+        }
+      }
+    }
   },
   resolve: {
     alias: {
-      "@": path.resolve("./src"),
-      "@comp": path.resolve("./src/components"),
-      "@api": path.resolve("./src/api"),
-    },
-  },
-});
+      '@': path.resolve('./src'),
+      '@comp': path.resolve('./src/components'),
+      '@api': path.resolve('./src/api')
+    }
+  }
+})

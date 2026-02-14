@@ -1,10 +1,9 @@
+import type { RouteRecordRaw } from 'vue-router'
+
 export type PageStringType = Record<string, () => Promise<unknown>>
 
-export interface MyRouteObject {
-  path: string
-  index?: boolean
+export interface MyRouteObject extends Omit<RouteRecordRaw, 'children'> {
   type?: 'single' | 'wrap'
-  component?: any
   children?: MyRouteObject[]
 }
 

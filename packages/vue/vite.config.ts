@@ -1,11 +1,12 @@
+import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
-import path from 'path'
+import path from 'node:path'
 import { defineConfig } from 'vite'
 import VueSetupExtend from 'vite-plugin-vue-setup-extend'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [vue(), VueSetupExtend()],
+  plugins: [vue(), VueSetupExtend(), tailwindcss()],
   resolve: {
     alias: {
       '@': path.resolve('./src')

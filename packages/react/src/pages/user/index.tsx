@@ -1,3 +1,3 @@
 export default () => {
-  return <h1>this is user page</h1>;
-};
+  return <h1>this is user page</h1>
+}

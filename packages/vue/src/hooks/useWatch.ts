@@ -1,8 +1,8 @@
 import {
-  watch,
   type WatchCallback,
   type WatchOptions,
-  type WatchSource
+  type WatchSource,
+  watch
 } from 'vue'
 
 function isObject(value: unknown) {

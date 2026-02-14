@@ -1,7 +1,7 @@
-import { defineConfig } from "@/router";
+import { defineConfig } from '@/router'
 
 export default defineConfig({
   loader: ({ params }) => {
-    return { params };
-  },
-});
+    return { params }
+  }
+})

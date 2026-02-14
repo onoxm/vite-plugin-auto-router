@@ -1,2 +1,2 @@
 export { createRoutes } from './create'
-export { defineConfig } from './defineConfig'
+export type { PageConfig } from './types'
