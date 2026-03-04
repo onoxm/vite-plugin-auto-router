@@ -100,13 +100,16 @@ const normalizePath = (path: string): string => {
   return path
 }
 
-const createBaseRoutes = async () => {
+const createBaseRoutes = async (preloadAll: boolean = false) => {
   const pagesString = createPageString({
     ...import.meta.glob('/src/pages/**/index.ts'),
     ...import.meta.glob('/src/pages/**/*.tsx')
   } as PageStringType)
 
-  const validComponents = await preloadAndCheckComponents(pagesString)
+  let validComponents: Set<string> | null = null
+  if (preloadAll) {
+    validComponents = await preloadAndCheckComponents(pagesString)
+  }
 
   const pagesModule: Record<string, PageConfig> = {
     ...import.meta.glob('/src/pages/**/page.ts', {
@@ -120,7 +123,8 @@ const createBaseRoutes = async () => {
   for (const [pagePath, page] of formatPageModule(pagesString, pagesModule)) {
     const compPath = pagePath.replace('page.ts', 'index.ts')
 
-    if (!pagesString[compPath] || !validComponents.has(compPath)) continue
+    if (!pagesString[compPath]) continue
+    if (validComponents && !validComponents.has(compPath)) continue
 
     const rawPath =
       page?.path ||
@@ -208,7 +212,13 @@ const formatRoutes = (routes: (MyRouteObject & { isRoot?: boolean })[]) => {
   return processRoutes(routes)
 }
 
-export const RouterAutoProvider = ({ fallback }: { fallback?: ReactNode }) => {
+export const RouterAutoProvider = ({
+  fallback,
+  preloadAll = false
+}: {
+  fallback?: ReactNode
+  preloadAll?: boolean
+}) => {
   const [routes, setRoutes] = useState<RouteObject[]>([])
 
   useEffect(() => {
@@ -217,13 +227,13 @@ export const RouterAutoProvider = ({ fallback }: { fallback?: ReactNode }) => {
       return
     }
 
-    createBaseRoutes()
+    createBaseRoutes(preloadAll)
       .then(baseRoutes => formatRoutes(baseRoutes) as RouteObject[])
-      .then(routes => {
-        cachedRoutes = routes
-        setRoutes(routes)
+      .then(formattedRoutes => {
+        cachedRoutes = formattedRoutes
+        setRoutes(formattedRoutes)
       })
-  }, [])
+  }, [preloadAll])
 
   const router = useMemo(
     () => (routes.length ? createBrowserRouter(routes) : null),
