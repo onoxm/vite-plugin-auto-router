@@ -21,7 +21,6 @@ let cachedRoutes: RouteObject[] | null = null
 
 const createPageString = (pagesString: PageStringType): PageStringType => {
   const entries = Object.entries(pagesString)
-  if (!entries.some(([key]) => key.includes('index.tsx'))) return pagesString
   return Object.fromEntries(
     entries.map(([key, value]) => [
       key.includes('index.tsx') ? key.replace('index.tsx', 'index.ts') : key,
@@ -47,12 +46,28 @@ const routerLazyLoadingFn = (
   </Suspense>
 )
 
+const getBasename = (filePath: string, ext?: string): string => {
+  const parts = filePath.split('/')
+  const lastPart = parts[parts.length - 1]
+  if (ext && lastPart.endsWith(ext)) {
+    return lastPart.slice(0, -ext.length)
+  }
+  return lastPart
+}
+
+const getConfigFileName = (pagePath: string): string => {
+  if (pagePath.endsWith('.tsx')) {
+    return pagePath.slice(0, -4) + '.config.ts'
+  }
+  return pagePath.replace('index.ts', 'index.config.ts')
+}
+
 const formatPageModule = (
   pagesString: PageStringType,
   pagesModule: Record<string, PageConfig>
 ): [string, PageConfig][] => {
   return Object.keys(pagesString).map(page => {
-    const configKey = page.replace('index.ts', 'page.ts')
+    const configKey = getConfigFileName(page)
     return [configKey, pagesModule[configKey] || {}]
   })
 }
@@ -112,7 +127,7 @@ const createBaseRoutes = async (preloadAll: boolean = false) => {
   }
 
   const pagesModule: Record<string, PageConfig> = {
-    ...import.meta.glob('/src/pages/**/page.ts', {
+    ...import.meta.glob('/src/pages/**/*.config.ts', {
       eager: true,
       import: 'default'
     })
@@ -120,16 +135,45 @@ const createBaseRoutes = async (preloadAll: boolean = false) => {
 
   const result: (MyRouteObject & { isRoot?: boolean })[] = []
 
+  const getDirname = (filePath: string): string => {
+    const parts = filePath.split('/')
+    parts.pop()
+    return parts.join('/')
+  }
+
+  const getCompPathFromConfig = (configPath: string): string => {
+    if (configPath.endsWith('.config.ts')) {
+      const fileName = getBasename(configPath, '.config.ts')
+      if (fileName === 'index') {
+        return configPath.replace('index.config.ts', 'index.ts')
+      }
+      return configPath.slice(0, -10) + '.tsx'
+    }
+    return configPath.replace('index.config.ts', 'index.ts')
+  }
+
+  const getRawPathFromConfig = (configPath: string): string => {
+    if (configPath.endsWith('.config.ts')) {
+      const fileName = getBasename(configPath, '.config.ts')
+      const dirPath = getDirname(configPath).replace('/src/pages', '')
+      if (fileName === 'index') {
+        return dirPath || '/'
+      }
+      return dirPath ? `${dirPath}/${fileName}` : `/${fileName}`
+    }
+    return (
+      configPath.replace('/src/pages', '').replace('/index.config.ts', '') ||
+      '/'
+    )
+  }
+
   for (const [pagePath, page] of formatPageModule(pagesString, pagesModule)) {
-    const compPath = pagePath.replace('page.ts', 'index.ts')
+    const compPath = getCompPathFromConfig(pagePath)
 
     if (!pagesString[compPath]) continue
     if (validComponents && !validComponents.has(compPath)) continue
 
-    const rawPath =
-      page?.path ||
-      pagePath.replace('/src/pages', '').replace('/page.ts', '') ||
-      '/'
+    const rawPath = page?.path || getRawPathFromConfig(pagePath) || '/'
     const processedPath = replaceBracketsWithColon(rawPath)
     const path = normalizePath(processedPath)
 

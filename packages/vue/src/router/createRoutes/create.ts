@@ -22,12 +22,28 @@ const createPageString = (pagesString: PageStringType): PageStringType =>
     ])
   )
 
+const getBasename = (filePath: string, ext?: string): string => {
+  const parts = filePath.split('/')
+  const lastPart = parts[parts.length - 1] || ''
+  if (ext && lastPart.endsWith(ext)) {
+    return lastPart.slice(0, -ext.length)
+  }
+  return lastPart
+}
+
+const getConfigFileName = (pagePath: string): string => {
+  if (pagePath.endsWith('.vue')) {
+    return pagePath.slice(0, -4) + '.config.ts'
+  }
+  return pagePath.replace('index.ts', 'index.config.ts')
+}
+
 const formatPageModule = (
   pagesString: PageStringType,
   pagesModule: Record<string, PageConfig>
 ): [string, PageConfig][] =>
   Object.keys(pagesString).map(page => {
-    const newPage = page.replace('index.ts', 'page.ts')
+    const newPage = getConfigFileName(page)
     return [newPage, pagesModule[newPage] || {}]
   })
 
@@ -38,6 +54,37 @@ const formatPath = (path: string): string => {
   return path.replace('/index.ts', '') || '/'
 }
 
+const getDirname = (filePath: string): string => {
+  const parts = filePath.split('/')
+  parts.pop()
+  return parts.join('/')
+}
+
+const getCompPathFromConfig = (configPath: string): string => {
+  if (configPath.endsWith('.config.ts')) {
+    const fileName = getBasename(configPath, '.config.ts')
+    if (fileName === 'index') {
+      return configPath.replace('index.config.ts', 'index.ts')
+    }
+    return configPath.slice(0, -10) + '.vue'
+  }
+  return configPath.replace('index.config.ts', 'index.ts')
+}
+
+const getBasePathFromConfig = (configPath: string): string => {
+  if (configPath.endsWith('.config.ts')) {
+    const fileName = getBasename(configPath, '.config.ts')
+    const dirPath = getDirname(configPath).replace('/src/views', '')
+    if (fileName === 'index') {
+      return dirPath || '/'
+    }
+    return dirPath ? `${dirPath}/${fileName}` : `/${fileName}`
+  }
+  return (
+    configPath.replace('/src/views', '').replace('/index.config.ts', '') || '/'
+  )
+}
+
 const createBaseRoutes = (): MyRouteObject[] => {
   const pagesString = createPageString({
     ...import.meta.glob('/src/views/**/index.ts'),
@@ -46,17 +93,15 @@ const createBaseRoutes = (): MyRouteObject[] => {
   } as PageStringType)
 
   const pagesModule: Record<string, PageConfig> = import.meta.glob(
-    '/src/views/**/page.ts',
+    '/src/views/**/*.config.ts',
     { eager: true, import: 'default' }
   )
 
   return formatPageModule(pagesString, pagesModule).map(
     ([pagePath, content]) => {
-      const basePath = pagePath
-        .replace('/src/views', '')
-        .replace('/page.ts', '')
+      const basePath = getBasePathFromConfig(pagePath)
       const path = replaceBracketsWithColon(content?.path || basePath || '/')
-      const compPath = pagePath.replace('page.ts', 'index.ts')
+      const compPath = getCompPathFromConfig(pagePath)
       const name = path.split('/').filter(Boolean).join('-') || 'index'
 
       return {
