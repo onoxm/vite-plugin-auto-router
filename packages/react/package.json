@@ -7,7 +7,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build-lib": "pnpm --filter ono-react-auto-router build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -17,8 +16,9 @@
     "react-router-dom": "^7.6.2"
   },
   "devDependencies": {
+    "@onoxm/vite-plugin-auto-router": "workspace:*",
     "@types/react": "^19.1.8",
-    "@vitejs/plugin-react-swc": "^3.10.2",
-    "@types/react-dom": "^19.1.6"
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react-swc": "^3.10.2"
   }
 }

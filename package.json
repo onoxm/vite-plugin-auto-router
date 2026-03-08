@@ -1,5 +1,5 @@
 {
-  "name": "@ono-react-auto-router/workspace",
+  "name": "@ono-auto-router/workspace",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -8,7 +8,7 @@
     "dev:vue": "pnpm --filter @ono-auto-router/vue dev",
     "dev:react": "pnpm --filter @ono-auto-router/react dev",
     "build:vue": "pnpm --filter @ono-auto-router/vue build",
-    "build:react": "pnpm --filter @ono-auto-router/react build",
+    "build": "pnpm --filter @onoxm/vite-plugin-auto-router build",
     "commit": "committier commit"
   },
   "dependencies": {
