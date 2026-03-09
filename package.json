@@ -9,7 +9,12 @@
     "dev:react": "pnpm --filter @ono-auto-router/react dev",
     "build:vue": "pnpm --filter @ono-auto-router/vue build",
     "build": "pnpm --filter @onoxm/vite-plugin-auto-router build",
-    "commit": "committier commit"
+    "cz": "git-cz"
+  },
+  "config": {
+    "commitizen": {
+      "path": "cz-vinyl"
+    }
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.18",
@@ -17,7 +22,9 @@
   },
   "devDependencies": {
     "@types/node": "^24.1.12",
-    "committier": "^0.2.3",
+    "commitizen": "^4.3.1",
+    "cz-vinyl": "^2.5.4",
+    "npm-run-all": "4.1.5",
     "typescript": "~5.8.3",
     "vite": "^7.0.0",
     "vite-bundle-visualizer": "^1.2.1"

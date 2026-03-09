@@ -1,5 +1,6 @@
 export * from './convertFunctionToArrow'
 export * from './formatRoutesFile'
+export * from './generateRoutesTemplate'
 export * from './getDefaultExportContent'
 export * from './getRelativePath'
 export * from './getRelativeProjectPath'
