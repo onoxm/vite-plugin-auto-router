@@ -4,6 +4,7 @@ export interface OnoVitePluginOptions {
   pagesDir?: string
   routesFile?: string
   lazy?: boolean
+  hmr?: boolean
 }
 
 declare function onoVitePluginAutoRoutesReact(options?: OnoVitePluginOptions): Plugin

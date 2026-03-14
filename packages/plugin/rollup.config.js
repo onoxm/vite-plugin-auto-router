@@ -65,13 +65,13 @@ const createBundleConfig = (inputFile, outputName) => {
         {
           file: `dist/${outputName}.cjs`, // CommonJS 格式输出
           format: 'cjs',
-          sourcemap: true, // 生成 sourcemap
+          sourcemap: false, // 不生成 sourcemap
           exports: 'named' // 命名导出
         },
         {
           file: `dist/${outputName}.js`, // ES Module 格式输出
           format: 'es',
-          sourcemap: true // 生成 sourcemap
+          sourcemap: false // 不生成 sourcemap
         }
       ],
       external, // 外部依赖
@@ -106,13 +106,13 @@ const createDirBundleConfig = (inputDir, outputName) => {
         {
           file: `dist/${outputName}.cjs`, // CommonJS 格式输出
           format: 'cjs',
-          sourcemap: true,
+          sourcemap: false,
           exports: 'named'
         },
         {
           file: `dist/${outputName}.js`, // ES Module 格式输出
           format: 'es',
-          sourcemap: true
+          sourcemap: false
         }
       ],
       external,
@@ -136,5 +136,9 @@ export default [
   ...createBundleConfig('react', 'react'), // React 入口
   ...createBundleConfig('vue', 'vue'), // Vue 入口
   ...createDirBundleConfig('generateReactRoutes', 'generate-react-routes'), // React 路由生成模块
+  ...createDirBundleConfig(
+    'generateReactRoutesHMR',
+    'generate-react-routes-hmr'
+  ), // React 路由 HMR 生成模块
   ...createDirBundleConfig('utils', 'utils') // 工具函数模块
 ]

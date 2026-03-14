@@ -19,7 +19,7 @@
     },
     {
       "description": "不修复错误也不新增功能的代码重构",
-      "value": "💡 refactor"
+      "value": "♻️ refactor"
     },
     {
       "description": "更改代码格式",

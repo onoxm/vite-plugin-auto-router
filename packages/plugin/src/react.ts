@@ -1,17 +1,22 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Plugin, ResolvedConfig } from 'vite'
-import { generateReactRoutes } from './generateReactRoutes'
-import { formatRoutesFile, useTs, writeFile } from './utils'
+import { formatRoutesFile, generateRoutesTemplate } from './utils'
 
 export interface OnoVitePluginOptions {
   pagesDir?: string
   routesFile?: string
   lazy?: boolean
+  hmr?: boolean
 }
 
 function onoVitePluginAutoRoutesReact(options?: OnoVitePluginOptions) {
-  const { pagesDir = 'src/pages', routesFile, lazy = true } = options || {}
+  const {
+    pagesDir = 'src/pages',
+    routesFile,
+    lazy = true,
+    hmr = false
+  } = options || {}
 
   let config: ResolvedConfig
   let projectRoot: string
@@ -34,17 +39,14 @@ function onoVitePluginAutoRoutesReact(options?: OnoVitePluginOptions) {
         routesFile
       )
 
-      const isUseTs = useTs(projectRoot)
-
-      const temp = await generateReactRoutes(
+      generateRoutesTemplate(
+        'react',
         pagesDir,
         projectRoot,
         formattedRoutesFile,
         lazy,
-        isUseTs
+        hmr
       )
-
-      writeFile(formattedRoutesFile, temp)
 
       console.log(
         `[ono-auto-router] Routes file generated: ${formattedRoutesFile}`

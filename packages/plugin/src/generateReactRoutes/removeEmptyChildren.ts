@@ -14,16 +14,16 @@ export const removeEmptyChildren = (route: MyRouteObject): MyRouteObject => {
     return { ...route, children: processedChildren }
   }
 
-  const { path, Component, type, children: _, ...rest } = route
+  const { path, element, type, children: _, ...rest } = route
 
-  if (!Component) {
+  if (!element) {
     return { path, ...rest, children: processedChildren }
   }
 
   return {
     path,
     children: [
-      { index: true, Component, ...rest } as MyRouteObject,
+      { index: true, element, ...rest } as MyRouteObject,
       ...processedChildren
     ]
   }

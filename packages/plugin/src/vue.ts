@@ -2,6 +2,7 @@ export interface OnoVitePluginOptions {
   pagesDir?: string
   routesFile?: string
   lazy?: boolean
+  hmr?: boolean
 }
 
 function onoVitePluginAutoRoutesVue(_options?: OnoVitePluginOptions) {

@@ -7,10 +7,11 @@ export * from './getRelativeProjectPath'
 export * from './hasDefaultExport'
 export * from './hasDuplicateProperty'
 export * from './normalizePathWithWindows'
-export * from './removeQuotesFromJSX'
+export * from './removeCustomTagFunctionFromJSX'
 export * from './replaceBracketsWithColon'
 export * from './useTs'
 export * from './writeFile'
+export * from './deleteFile'
 
 /**
  * 生成 Vue 路由文件内容

@@ -1,5 +1,3 @@
-import { defineConfig } from '@/router/autoRouter'
-
-export default defineConfig({
+export default {
   type: 'single'
-})
+}

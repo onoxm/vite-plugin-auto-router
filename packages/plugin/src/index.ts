@@ -8,7 +8,7 @@ export interface OnoVitePluginOptions {
   pagesDir?: string
   routesFile?: string
   lazy?: boolean
-  HMR?: boolean
+  hmr?: boolean
 }
 
 function onoVitePluginAutoRoutes(options?: OnoVitePluginOptions) {
@@ -16,8 +16,8 @@ function onoVitePluginAutoRoutes(options?: OnoVitePluginOptions) {
     framework = 'react',
     pagesDir = 'src/pages',
     routesFile,
-    lazy = true
-    // HMR = false
+    lazy = true,
+    hmr = false
   } = options || {}
 
   let config: ResolvedConfig
@@ -46,8 +46,8 @@ function onoVitePluginAutoRoutes(options?: OnoVitePluginOptions) {
         pagesDir,
         projectRoot,
         formattedRoutesFile,
-        lazy
-        // HMR
+        lazy,
+        hmr
       )
 
       console.log(

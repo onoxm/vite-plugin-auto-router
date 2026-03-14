@@ -7,9 +7,11 @@ import {
   getRelativePath,
   getRelativeProjectPath,
   hasDefaultExport,
-  normalizePathWithWindows
+  normalizePathWithWindows,
+  writeFile
 } from '../utils'
-import { createBaseRoutes, formatRoutes } from './createBaseRoutes'
+import { createBaseRoutes } from './createBaseRoutes'
+import { formatRoutes } from './formatRoutes'
 import {
   formatTemplate,
   generateComponentList,
@@ -244,7 +246,7 @@ export const generateReactRoutes = async (
   const baseRoutes = await createBaseRoutes(pagesString, pagesModule)
   const formattedRoutes = formatRoutes(baseRoutes)
 
-  return formatTemplate(
+  const temp = formatTemplate(
     generateReactRoutesTemplate(
       formattedRoutes,
       generateImportList(lazy, cachedRoutes),
@@ -255,4 +257,6 @@ export const generateReactRoutes = async (
     cachedFunctions,
     lazy
   )
+
+  writeFile(routesDir, temp)
 }

@@ -1,6 +1,43 @@
 import type { MyRouteObject } from './types'
 
-export const buildRouteTree = (routes: MyRouteObject[]): MyRouteObject[] => {
+const processSingleRoute = (route: MyRouteObject): MyRouteObject => {
+  if (route.index) {
+    return route
+  }
+
+  if (route.type !== 'wrap') {
+    const { path: routePath, children, ...extraProps } = route
+    const hasExtraProps = Object.keys(extraProps).length > 0
+
+    if (hasExtraProps) {
+      const indexRoute: MyRouteObject = {
+        path: '',
+        index: true,
+        ...extraProps
+      }
+
+      return {
+        path: routePath,
+        children: [indexRoute, ...(children || []).map(processSingleRoute)]
+      }
+    }
+  }
+
+  if (route.children) {
+    return {
+      ...route,
+      children: route.children.map(processSingleRoute)
+    }
+  }
+
+  return route
+}
+
+const formatRouteTree = (routes: MyRouteObject[]): MyRouteObject[] => {
+  return routes.map(processSingleRoute)
+}
+
+const buildTreeStructure = (routes: MyRouteObject[]): MyRouteObject[] => {
   const routeMap = new Map<string, MyRouteObject>()
   const rootRoutes: MyRouteObject[] = []
   const pathPartsCache = new Map<string, string[]>()
@@ -41,4 +78,9 @@ export const buildRouteTree = (routes: MyRouteObject[]): MyRouteObject[] => {
   }
 
   return rootRoutes
+}
+
+export const buildRouteTree = (routes: MyRouteObject[]): MyRouteObject[] => {
+  const treeStructure = buildTreeStructure(routes)
+  return formatRouteTree(treeStructure)
 }
