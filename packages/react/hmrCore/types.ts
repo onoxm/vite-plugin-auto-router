@@ -1,4 +1,4 @@
-import type { ComponentType, JSX } from 'react'
+import type { ComponentType } from 'react'
 import type { RouteObject } from 'react-router'
 
 export type PageComponent = Record<string, ComponentType<unknown>>
@@ -14,6 +14,6 @@ export interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
   children?: MyRouteObject[]
 }
 
-export interface PageConfig extends Partial<Omit<MyRouteObject, 'children'>> {
-  loading?: JSX.Element | true
-}
+export type PageConfig = Partial<
+  Omit<MyRouteObject, 'Component' | 'element' | 'children'>
+>

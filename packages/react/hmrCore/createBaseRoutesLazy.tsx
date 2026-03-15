@@ -129,22 +129,12 @@ const filterUnComponent = (pageComponent: PageComponent) => {
 }
 
 const LazyComponent = ({
-  Element,
-  LoadingElement
+  Element
 }: {
   Element: LazyExoticComponent<ComponentType<unknown>>
-  LoadingElement?: (() => JSX.Element) | true
 }) => {
   return (
-    <Suspense
-      fallback={
-        LoadingElement === true ? (
-          <>loading...</>
-        ) : LoadingElement ? (
-          <LoadingElement />
-        ) : null
-      }
-    >
+    <Suspense>
       <Element />
     </Suspense>
   )
@@ -185,6 +175,7 @@ export const createBaseRoutes = () => {
       if (!cachedLazyComponents[compPath]) {
         cachedLazyComponents[compPath] = lazy(pageComponent[compPath])
       }
+
       Component = <LazyComponent Element={cachedLazyComponents[compPath]} />
     }
     result.push({

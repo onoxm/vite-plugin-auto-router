@@ -128,12 +128,12 @@ const filterUnComponent = ${useTs ? `(pageComponent: PageComponent)` : '(pageCom
 export const createBaseRoutes = () => {
   const pageComponent = filterUnComponent(
     getFileDefault({
-      ...import.meta.glob('/${pagesDir}/**/*.tsx', { eager: true })
+      ...import.meta.glob('/${pagesDir}/**/*.${useTs ? 'tsx' : 'jsx'}', { eager: true })
     })${useTs ? ' as PageComponent' : ''}
   )
 
   const pagesModule = getFileDefault({
-    ...import.meta.glob('/${pagesDir}/**/*.config.ts', {
+    ...import.meta.glob('/${pagesDir}/**/*.config.${useTs ? 'ts' : 'js'}', {
       eager: true
     })
   })${useTs ? ' as Record<string, PageConfig>' : ''}

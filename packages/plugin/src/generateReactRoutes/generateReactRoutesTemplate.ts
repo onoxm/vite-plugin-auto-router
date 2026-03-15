@@ -1,24 +1,10 @@
-//     `
-// import type { JSX } from 'react'
-// import type { RouteObject } from 'react-router'
-
-// export interface PageConfig extends Partial<
-//   Omit<RouteObject, 'path' | 'children'> & {
-//     path: string
-//     type?: 'single' | 'wrap'
-//   }
-// > {
-//   loading?: (() => JSX.Element) | true
-// }
-// `
-
 const typeCode = `
-interface PageConfig extends Partial<
-  Omit<RouteObject, 'path' | 'children'> & {
+type PageConfig = Partial<
+  Omit<RouteObject, 'path' | 'Component' | 'element' | 'children'> & {
     path: string
     type?: 'single' | 'wrap'
   }
-> {}
+>
 `
 
 const defineConfigCode = `

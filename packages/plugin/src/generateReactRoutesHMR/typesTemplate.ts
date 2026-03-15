@@ -18,8 +18,8 @@ export interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
   children?: MyRouteObject[]
 }
 
-export interface PageConfig extends Partial<Omit<MyRouteObject, 'children'>> {
-  loading?: JSX.Element | true
-}
+export type PageConfig = Partial<
+  Omit<MyRouteObject, 'Component' | 'element' | 'children'>
+>
 `
 }
