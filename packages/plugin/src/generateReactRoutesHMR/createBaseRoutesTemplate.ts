@@ -5,8 +5,7 @@ export const createBaseRoutesTemplate = (pagesDir: string, useTs: boolean) => {
 import type { ComponentType, JSX } from 'react'
 import type { RouteObject } from 'react-router'
 import { replaceBracketsWithColon } from './utils'
-
-type PageComponent = Record<string, ComponentType<unknown>>
+import type { PagesComponentType } from './types'
 
 interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
   path: string
@@ -37,12 +36,12 @@ const getConfigFileName = (pagePath: string): string => {
 const formatPageModule = (${
     useTs
       ? `
-  pageComponent: PageComponent,
+  pagesComponent: PagesComponentType,
   pagesModule: Record<string, PageConfig>
 `
-      : 'pageComponent, pagesModule'
+      : 'pagesComponent, pagesModule'
   })${useTs ? ': [string, PageConfig][]' : ''} => {
-  return Object.keys(pageComponent).map(page => {
+  return Object.keys(pagesComponent).map(page => {
     const configKey = getConfigFileName(page)
     return [configKey, pagesModule[configKey] || {}]
   })
@@ -102,7 +101,7 @@ const getRawPathFromConfig = ${useTs ? '(configPath: string): string' : '(config
 }
 
 const getFileDefault = ${useTs ? '(modules: Record<string, { default: unknown }>)' : '(modules)'} => {
-  const result: PageComponent | Record<string, PageConfig> = {}
+  const result: PagesComponentType | Record<string, PageConfig> = {}
 
   for (const [path, module] of Object.entries(modules)) {
     if ('default' in module) {
@@ -113,12 +112,12 @@ const getFileDefault = ${useTs ? '(modules: Record<string, { default: unknown }>
   return result
 }
 
-const filterUnComponent = ${useTs ? `(pageComponent: PageComponent)` : '(pageComponent)'} => {
-  const result: PageComponent = {}
+const filterUnComponent = ${useTs ? `(pagesComponent: PagesComponentType)` : '(pagesComponent)'} => {
+  const result: PagesComponentType = {}
 
-  for (const key of Object.keys(pageComponent)) {
+  for (const key of Object.keys(pagesComponent)) {
     if (!key.includes('.config.tsx')) {
-      result[key] = pageComponent[key]
+      result[key] = pagesComponent[key]
     }
   }
 
@@ -126,10 +125,10 @@ const filterUnComponent = ${useTs ? `(pageComponent: PageComponent)` : '(pageCom
 }
 
 export const createBaseRoutes = () => {
-  const pageComponent = filterUnComponent(
+  const pagesComponent = filterUnComponent(
     getFileDefault({
       ...import.meta.glob('/${pagesDir}/**/*.${useTs ? 'tsx' : 'jsx'}', { eager: true })
-    })${useTs ? ' as PageComponent' : ''}
+    })${useTs ? ' as PagesComponentType' : ''}
   )
 
   const pagesModule = getFileDefault({
@@ -140,16 +139,16 @@ export const createBaseRoutes = () => {
 
   const result${useTs ? ': (MyRouteObject & { isRoot?: boolean })[]' : ''} = []
 
-  for (const [pagePath, page] of formatPageModule(pageComponent, pagesModule)) {
+  for (const [pagePath, page] of formatPageModule(pagesComponent, pagesModule)) {
     const compPath = getCompPathFromConfig(pagePath)
 
-    if (!pageComponent[compPath]) continue
+    if (!pagesComponent[compPath]) continue
 
     const rawPath = page?.path || getRawPathFromConfig(pagePath) || '/'
     const processedPath = replaceBracketsWithColon(rawPath)
     const routePath = normalizePath(processedPath)
 
-    const Component = pageComponent[compPath]
+    const Component = pagesComponent[compPath]
     result.push({
       ...page,
       path: routePath,

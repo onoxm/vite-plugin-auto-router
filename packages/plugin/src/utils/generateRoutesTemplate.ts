@@ -1,5 +1,6 @@
 import { generateReactRoutes } from '../generateReactRoutes'
 import { generateReactRoutesHMR } from '../generateReactRoutesHMR'
+import { generateVueRoutesHMR } from '../generateVueRoutesHMR'
 import { deleteDir, deleteFile } from './deleteFile'
 import { useTs } from './useTs'
 
@@ -25,5 +26,7 @@ export const generateRoutesTemplate = (
     ? hmr
       ? generateReactRoutesHMR(pagesDir, projectRoot, routesPath, lazy, isUseTs)
       : generateReactRoutes(pagesDir, projectRoot, routesPath, lazy, isUseTs)
-    : ''
+    : hmr
+      ? generateVueRoutesHMR(pagesDir, projectRoot, routesPath, isUseTs)
+      : generateVueRoutesHMR(pagesDir, projectRoot, routesPath, isUseTs)
 }

@@ -1,3 +1,8 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import type { Plugin, ResolvedConfig } from 'vite'
+import { formatRoutesFile, generateRoutesTemplate } from './utils'
+
 export interface OnoVitePluginOptions {
   pagesDir?: string
   routesFile?: string
@@ -5,8 +10,49 @@ export interface OnoVitePluginOptions {
   hmr?: boolean
 }
 
-function onoVitePluginAutoRoutesVue(_options?: OnoVitePluginOptions) {
-  throw new Error('Vue support coming soon! For now, use framework: "react" or the react subpath import.')
+function onoVitePluginAutoRoutesVue(options?: OnoVitePluginOptions) {
+  const {
+    pagesDir = 'src/pages',
+    routesFile,
+    lazy = true,
+    hmr = false
+  } = options || {}
+
+  let config: ResolvedConfig
+  let projectRoot: string
+
+  return {
+    name: 'ono-vite-plugin-auto-router-vue',
+    configResolved: async (resolvedConfig: ResolvedConfig) => {
+      config = resolvedConfig
+      projectRoot = config.root
+
+      const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
+
+      if (!fs.existsSync(resolvedPagesDir)) {
+        throw new Error(`Pages directory not found: ${resolvedPagesDir}`)
+      }
+
+      const formattedRoutesFile = formatRoutesFile(
+        'vue',
+        projectRoot,
+        routesFile
+      )
+
+      generateRoutesTemplate(
+        'vue',
+        pagesDir,
+        projectRoot,
+        formattedRoutesFile,
+        lazy,
+        hmr
+      )
+
+      console.log(
+        `[ono-auto-router] Routes file generated: ${formattedRoutesFile}`
+      )
+    }
+  } satisfies Plugin
 }
 
 export default onoVitePluginAutoRoutesVue
