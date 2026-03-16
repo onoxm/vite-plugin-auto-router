@@ -19,18 +19,18 @@ const pathCache = new Map${useTs ? '<string, { compPath: string; basePath: strin
 const basenameCache = new Map${useTs ? '<string, string>' : ''}()
 
 const normalizePagePath = ${useTs ? '(key: string): string' : '(key)'} => {
-  if (key.includes('index.vue')) return key.replace('index.vue', 'index.ts')
-  if (key.includes('root.vue')) return key.replace('root.vue', 'root/index.ts')
-  if (key.includes('404.vue')) return key.replace('404.vue', '404/index.ts')
+  if (key.includes('index.vue')) return key.replace('index.vue', 'index.${useTs ? 'ts' : 'js'}')
+  if (key.includes('root.vue')) return key.replace('root.vue', 'root/index.${useTs ? 'ts' : 'js'}')
+  if (key.includes('404.vue')) return key.replace('404.vue', '404/index.${useTs ? 'ts' : 'js'}')
   if (key.toLowerCase().includes('notfound.vue'))
-    return key.toLowerCase().replace('notfound.vue', 'notfound/index.ts')
+    return key.toLowerCase().replace('notfound.vue', 'notfound/index.${useTs ? 'ts' : 'js'}')
   return key
 }
 
-const getBasename = ${useTs ? '(filePath: string, ext?: string): string' : '(filePath)'} => {
+const getBasename = ${useTs ? '(filePath: string, ext?: string): string' : '(filePath, ext)'} => {
   const cacheKey = ext ? filePath + ':' + ext : filePath
   if (basenameCache.has(cacheKey)) {
-    return basenameCache.get(cacheKey)!
+    return basenameCache.get(cacheKey)${useTs ? '!' : ''}
   }
   const parts = filePath.split('/')
   const lastPart = parts[parts.length - 1] || ''
@@ -51,27 +51,27 @@ const getDirname = ${useTs ? '(filePath: string): string' : '(filePath)'} => {
 const getPathsFromConfig = ${useTs ? '(configPath: string)' : '(configPath)'} => {
   const cacheKey = configPath
   if (pathCache.has(cacheKey)) {
-    return pathCache.get(cacheKey)!
+    return pathCache.get(cacheKey)${useTs ? '!' : ''}
   }
 
-  let compPath: string
-  let basePath: string
+  let compPath${useTs ? ': string' : " = ''"}
+  let basePath${useTs ? ': string' : " = ''"}
 
-  if (configPath.endsWith('.config.ts')) {
-    const fileName = getBasename(configPath, '.config.ts')
+  if (configPath.endsWith('.config.${useTs ? 'ts' : 'js'}')) {
+    const fileName = getBasename(configPath, '.config.${useTs ? 'ts' : 'js'}')
     const dirPath = getDirname(configPath).replace('/${pagesDir}', '')
 
     if (fileName === 'index') {
-      compPath = configPath.replace('index.config.ts', 'index.ts')
+      compPath = configPath.replace('index.config.${useTs ? 'ts' : 'js'}', 'index.${useTs ? 'ts' : 'js'}')
       basePath = dirPath || '/'
     } else {
       compPath = configPath.slice(0, -10) + '.vue'
       basePath = dirPath ? dirPath + '/' + fileName : '/' + fileName
     }
   } else {
-    compPath = configPath.replace('index.config.ts', 'index.ts')
+    compPath = configPath.replace('index.config.${useTs ? 'ts' : 'js'}', 'index.${useTs ? 'ts' : 'js'}')
     basePath =
-      configPath.replace('/${pagesDir}', '').replace('/index.config.ts', '') ||
+      configPath.replace('/${pagesDir}', '').replace('/index.config.${useTs ? 'ts' : 'js'}', '') ||
       '/'
   }
 
@@ -84,14 +84,14 @@ const formatPath = ${useTs ? '(path: string): string' : '(path)'} => {
   const lowerPath = path.toLowerCase()
   if (lowerPath === '/home') return '/'
   if (lowerPath === '/notfound' || path === '/404') return '/:pathMatch(.*)*'
-  return path.replace('/index.ts', '') || '/'
+  return path.replace('/index.${useTs ? 'ts' : 'js'}', '') || '/'
 }
 
 const getConfigFileName = ${useTs ? '(pagePath: string): string' : '(pagePath)'} => {
   if (pagePath.endsWith('.vue')) {
-    return pagePath.slice(0, -4) + '.config.ts'
+    return pagePath.slice(0, -4) + '.config.${useTs ? 'ts' : 'js'}'
   }
-  return pagePath.replace('index.ts', 'index.config.ts')
+  return pagePath.replace('index.${useTs ? 'ts' : 'js'}', 'index.config.${useTs ? 'ts' : 'js'}')
 }
 
 const createBaseRoutes = ()${useTs ? ': MyRouteObject[]' : ''} => {
@@ -106,7 +106,7 @@ const createBaseRoutes = ()${useTs ? ': MyRouteObject[]' : ''} => {
   )
 
   const pagesModule${useTs ? ': Record<string, PageConfig>' : ''} = import.meta.glob(
-    '/${pagesDir}/**/*.config.ts',
+    '/${pagesDir}/**/*.config.${useTs ? 'ts' : 'js'}',
     { eager: true, import: 'default' }
   )
 
@@ -124,7 +124,7 @@ const createBaseRoutes = ()${useTs ? ': MyRouteObject[]' : ''} => {
       name,
       component: pagesComponent[compPath],
       isRoot: path === '/root',
-      ...content!
+      ...content${useTs ? '!' : ''}
     })
   }
 
@@ -143,9 +143,13 @@ const processRoutes = ${
     .map(removeEmptyChildren)
     .map(cleanIsRoot)
 
-const handleRootRoute = (
-  routes${useTs ? ': (MyRouteObject & { isRoot?: boolean })[]' : ''}
-): MyRouteObject[] => {
+const handleRootRoute = ${
+    useTs
+      ? `(
+  routes: (MyRouteObject & { isRoot?: boolean })[]
+): MyRouteObject[]`
+      : '(routes)'
+  } => {
   let rootRoute${useTs ? ': (MyRouteObject & { isRoot?: boolean }) | undefined' : ' = undefined'}
   let homeRoute${useTs ? ': MyRouteObject | undefined' : ' = undefined'}
   let notFoundRoute${useTs ? ': MyRouteObject | undefined' : ' = undefined'}

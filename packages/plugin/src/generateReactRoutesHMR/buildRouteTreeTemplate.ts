@@ -16,7 +16,7 @@ const processSingleRoute = ${useTs ? '(route: MyRouteObject): MyRouteObject' : '
     const hasExtraProps = Object.keys(extraProps).length > 0
 
     if (hasExtraProps) {
-      const indexRoute: MyRouteObject = {
+      const indexRoute${useTs ? ': MyRouteObject' : ''} = {
         path: '',
         index: true,
         ...extraProps
@@ -77,7 +77,7 @@ const buildTreeStructure = ${useTs ? '(routes: MyRouteObject[]): MyRouteObject[]
 
     if (parentRoute) {
       currentRoute.path = pathParts[pathParts.length - 1]
-      parentRoute.children!.push(currentRoute)
+      parentRoute.children${useTs ? '!' : ''}.push(currentRoute)
     } else {
       rootRoutes.push(currentRoute)
     }

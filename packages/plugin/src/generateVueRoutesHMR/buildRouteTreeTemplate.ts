@@ -14,7 +14,7 @@ export const buildRouteTree = ${
 )`
       : '(routes, removeLeadingSlash)'
   } => {
-  const routeMap = new Map<string, MyRouteObject & { isRoot?: boolean }>()
+  const routeMap = new Map${useTs ? '<string, MyRouteObject & { isRoot?: boolean }>' : ''}()
   const rootRoutes${useTs ? ': MyRouteObject[]' : ''} = []
 
   const sortedRoutes = [...routes].sort((a, b) => a.path.length - b.path.length)
@@ -42,7 +42,7 @@ export const buildRouteTree = ${
     if (parentRoute) {
       const relativePath = path.slice(slashIndex + 1)
       const childRoute = { ...route, path: relativePath }
-      parentRoute.children!.push(childRoute)
+      parentRoute.children${useTs ? '!' : ''}.push(childRoute)
     } else {
       const { isRoot, ...rest } = route
       rootRoutes.push(rest)

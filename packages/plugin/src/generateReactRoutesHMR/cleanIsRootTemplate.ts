@@ -9,8 +9,12 @@ type RouteWithIsRoot = MyRouteObject & { isRoot?: boolean }
       : ''
   }
 export const cleanIsRoot = ${useTs ? '(route: RouteWithIsRoot): MyRouteObject' : '(route)'} => {
-  const { isRoot, type, children, ...rest } = route as RouteWithIsRoot & {
+  const { isRoot, type, children, ...rest } = route${
+    useTs
+      ? ` as RouteWithIsRoot & {
     type?: unknown
+  }`
+      : ''
   }
 
   if (!children?.length) {

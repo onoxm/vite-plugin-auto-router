@@ -27,6 +27,7 @@ export interface PageConfig extends Partial<Omit<MyRouteObject, 'children'>> {
 }
 `
       : `
+import { lazy, Suspense } from 'react'
 import { replaceBracketsWithColon } from './utils'
 `
   }
@@ -44,11 +45,11 @@ const cachedLazyComponents${
       : ''
   } = {}
 
-const getConfigFileName = (pagePath: string): string => {
-  if (pagePath.endsWith('.tsx')) {
-    return pagePath.slice(0, -4) + '.config.ts'
+const getConfigFileName = ${useTs ? '(pagePath: string): string' : '(pagePath)'} => {
+  if (pagePath.endsWith('.${useTs ? 'tsx' : 'jsx'}')) {
+    return pagePath.slice(0, -4) + '.config.${useTs ? 'ts' : 'js'}'
   }
-  return pagePath.replace('index.ts', 'index.config.ts')
+  return pagePath.replace('index.${useTs ? 'ts' : 'js'}', 'index.config.${useTs ? 'ts' : 'js'}')
 }
 
 const formatPageModule = (${
@@ -94,19 +95,19 @@ const getDirname = ${useTs ? '(filePath: string): string' : '(filePath)'} => {
 }
 
 const getCompPathFromConfig = ${useTs ? '(configPath: string): string' : '(configPath)'} => {
-  if (configPath.endsWith('.config.ts')) {
-    const fileName = getBasename(configPath, '.config.ts')
+  if (configPath.endsWith('.config.${useTs ? 'ts' : 'js'}')) {
+    const fileName = getBasename(configPath, '.config.${useTs ? 'ts' : 'js'}')
     if (fileName === 'index') {
-      return configPath.replace('index.config.ts', 'index.tsx')
+      return configPath.replace('index.config.${useTs ? 'ts' : 'js'}', 'index.${useTs ? 'tsx' : 'jsx'}')
     }
-    return configPath.slice(0, -10) + '.tsx'
+    return configPath.slice(0, -10) + '.${useTs ? 'tsx' : 'jsx'}'
   }
-  return configPath.replace('index.config.ts', 'index.tsx')
+  return configPath.replace('index.config.${useTs ? 'ts' : 'js'}', 'index.${useTs ? 'tsx' : 'jsx'}')
 }
 
 const getRawPathFromConfig = ${useTs ? '(configPath: string): string' : '(configPath)'} => {
-  if (configPath.endsWith('.config.ts')) {
-    const fileName = getBasename(configPath, '.config.ts')
+  if (configPath.endsWith('.config.${useTs ? 'ts' : 'js'}')) {
+    const fileName = getBasename(configPath, '.config.${useTs ? 'ts' : 'js'}')
     const dirPath = getDirname(configPath).replace('/${pagesDir}', '')
     if (fileName === 'index') {
       return dirPath || '/'
@@ -114,7 +115,7 @@ const getRawPathFromConfig = ${useTs ? '(configPath: string): string' : '(config
     return dirPath ? dirPath + '/' + fileName : '/' + fileName
   }
   return (
-    configPath.replace('/${pagesDir}', '').replace('/index.config.ts', '') || '/'
+    configPath.replace('/${pagesDir}', '').replace('/index.config.${useTs ? 'ts' : 'js'}', '') || '/'
   )
 }
 
@@ -131,10 +132,10 @@ const getFileDefault = ${useTs ? '(modules: Record<string, { default: unknown }>
 }
 
 const filterUnComponent = ${useTs ? `(pagesComponent: PagesComponentType)` : '(pagesComponent)'} => {
-  const result: PagesComponentType = {}
+  const result${useTs ? ': PagesComponentType' : ''} = {}
 
   for (const key of Object.keys(pagesComponent)) {
-    if (!key.includes('.config.tsx')) {
+    if (!key.includes('.config.${useTs ? 'tsx' : 'jsx'}')) {
       result[key] = pagesComponent[key]
     }
   }
@@ -144,9 +145,9 @@ const filterUnComponent = ${useTs ? `(pagesComponent: PagesComponentType)` : '(p
 
 const LazyComponent = ({
   Element
-}:${
+}${
     useTs
-      ? ` {
+      ? `: {
   Element: LazyExoticComponent<ComponentType<unknown>>
 }`
       : ''
@@ -186,7 +187,7 @@ export const createBaseRoutes = () => {
     const processedPath = replaceBracketsWithColon(rawPath)
     const routePath = normalizePath(processedPath)
 
-    let Component: MyRouteObject['element']
+    let Component${useTs ? ": MyRouteObject['element']" : ''}
     if (page?.element) {
       Component = page.element
     } else {

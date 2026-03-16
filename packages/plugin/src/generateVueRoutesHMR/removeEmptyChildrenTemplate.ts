@@ -28,7 +28,7 @@ export const removeEmptyChildren = ${useTs ? '(route: MyRouteObject): MyRouteObj
     return {
       path,
       children: [
-        { path: '', component, ...rest } as MyRouteObject,
+        { path: '', component, ...rest }${useTs ? ' as MyRouteObject' : ''},
         ...route.children.map(removeEmptyChildren)
       ]
     }

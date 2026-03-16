@@ -7,9 +7,12 @@
   "scripts": {
     "dev:react-test": "pnpm --filter @ono-auto-router/react-test dev",
     "dev:vue-test": "pnpm --filter @ono-auto-router/vue-test dev",
+    "dev:react-js-test": "pnpm --filter @ono-auto-router/react-js-test dev",
+    "dev:vue-js-test": "pnpm --filter @ono-auto-router/vue-js-test dev",
     "dev:react-core": "pnpm --filter @ono-auto-router/react-core dev",
     "dev:vue-core": "pnpm --filter @ono-auto-router/vue-core dev",
-    "build": "pnpm --filter @onoxm/vite-plugin-auto-router build",
+    "build:lib": "pnpm --filter @onoxm/vite-plugin-auto-router build",
+    "publish:lib": "pnpm --filter @onoxm/vite-plugin-auto-router publish",
     "cz": "git-cz"
   },
   "config": {

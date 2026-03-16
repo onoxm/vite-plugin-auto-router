@@ -6,19 +6,23 @@ const PATH_REPLACEMENTS: Record<string, string> = {
   '/root': '/'
 }
 
-const getConfigFileName = (pagePath: string): string => {
-  if (pagePath.endsWith('.tsx')) {
-    return pagePath.slice(0, -4) + '.config.ts'
+const getConfigFileName = (pagePath: string, useTs: boolean): string => {
+  if (pagePath.endsWith(useTs ? '.tsx' : '.jsx')) {
+    return pagePath.slice(0, -4) + `.config.${useTs ? 'ts' : 'js'}`
   }
-  return pagePath.replace('index.ts', 'index.config.ts')
+  return pagePath.replace(
+    `index.${useTs ? 'ts' : 'js'}`,
+    `index.config.${useTs ? 'ts' : 'js'}`
+  )
 }
 
 const formatPageModule = (
   pagesString: Record<string, string>,
-  pagesModule: Record<string, PageConfig>
+  pagesModule: Record<string, PageConfig>,
+  useTs: boolean
 ): [string, PageConfig][] => {
   return Object.keys(pagesString).map(page => {
-    const configKey = getConfigFileName(page)
+    const configKey = getConfigFileName(page, useTs)
     return [configKey, pagesModule[configKey] || {}]
   })
 }
@@ -48,20 +52,26 @@ const normalizePath = (pathStr: string): string => {
   return pathStr
 }
 
-const getCompPathFromConfig = (configPath: string): string => {
-  if (configPath.endsWith('.config.ts')) {
-    const fileName = getBasename(configPath, '.config.ts')
+const getCompPathFromConfig = (configPath: string, useTs: boolean): string => {
+  if (configPath.endsWith(`.config.${useTs ? 'ts' : 'js'}`)) {
+    const fileName = getBasename(configPath, `.config.${useTs ? 'ts' : 'js'}`)
     if (fileName === 'index') {
-      return configPath.replace('index.config.ts', 'index.ts')
+      return configPath.replace(
+        `index.config.${useTs ? 'ts' : 'js'}`,
+        `index.${useTs ? 'ts' : 'js'}`
+      )
     }
-    return configPath.slice(0, -10) + '.tsx'
+    return configPath.slice(0, -10) + `.${useTs ? 'tsx' : 'jsx'}`
   }
-  return configPath.replace('index.config.ts', 'index.ts')
+  return configPath.replace(
+    `index.config.${useTs ? 'ts' : 'js'}`,
+    `index.${useTs ? 'ts' : 'js'}`
+  )
 }
 
-const getRawPathFromConfig = (configPath: string): string => {
-  if (configPath.endsWith('.config.ts')) {
-    const fileName = getBasename(configPath, '.config.ts')
+const getRawPathFromConfig = (configPath: string, useTs: boolean): string => {
+  if (configPath.endsWith(`.config.${useTs ? 'ts' : 'js'}`)) {
+    const fileName = getBasename(configPath, `.config.${useTs ? 'ts' : 'js'}`)
     const dirPath = getDirname(configPath).replace('/src/pages', '')
     if (fileName === 'index') {
       return dirPath || '/'
@@ -69,23 +79,30 @@ const getRawPathFromConfig = (configPath: string): string => {
     return dirPath ? `${dirPath}/${fileName}` : `/${fileName}`
   }
   return (
-    configPath.replace('/src/pages', '').replace('/index.config.ts', '') || '/'
+    configPath
+      .replace('/src/pages', '')
+      .replace(`/index.config.${useTs ? 'ts' : 'js'}`, '') || '/'
   )
 }
 
 export const createBaseRoutes = async (
   pagesString: Record<string, string>,
-  pagesModule: Record<string, PageConfig>
+  pagesModule: Record<string, PageConfig>,
+  useTs: boolean
 ) => {
   const result: (MyRouteObject & { isRoot?: boolean })[] = []
 
-  for (const [pagePath, page] of formatPageModule(pagesString, pagesModule)) {
-    const compPath = getCompPathFromConfig(pagePath)
+  for (const [pagePath, page] of formatPageModule(
+    pagesString,
+    pagesModule,
+    useTs
+  )) {
+    const compPath = getCompPathFromConfig(pagePath, useTs)
 
     if (!pagesString[compPath]) continue
 
-    const rawPath = page?.path || getRawPathFromConfig(pagePath) || '/'
-    const processedPath = replaceBracketsWithColon(rawPath)
+    const rawPath = page?.path || getRawPathFromConfig(pagePath, useTs) || '/'
+    const processedPath = replaceBracketsWithColon(rawPath, useTs)
     const routePath = normalizePath(processedPath)
 
     result.push({

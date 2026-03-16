@@ -24,14 +24,19 @@ const PATH_SEPARATOR_REGEX = /[/\\]/
 const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
 const LEADING_DIGIT_REGEX = /^(\d)/
 const INDEX_TSX_SUFFIX = 'index.tsx'
+const INDEX_JSX_SUFFIX = 'index.jsx'
 const INDEX_TS_SUFFIX = 'index.ts'
+const INDEX_JS_SUFFIX = 'index.js'
 
 /**
  * 规范化 index.tsx 为 index.ts
  */
-const normalizeIndexPath = (filePath: string): string => {
-  return filePath.includes(INDEX_TSX_SUFFIX)
-    ? filePath.replace(INDEX_TSX_SUFFIX, INDEX_TS_SUFFIX)
+const normalizeIndexPath = (filePath: string, useTs: boolean): string => {
+  return filePath.includes(useTs ? INDEX_TSX_SUFFIX : INDEX_JSX_SUFFIX)
+    ? filePath.replace(
+        useTs ? INDEX_TSX_SUFFIX : INDEX_JSX_SUFFIX,
+        useTs ? INDEX_TS_SUFFIX : INDEX_JS_SUFFIX
+      )
     : filePath
 }
 
@@ -128,10 +133,11 @@ const processModuleFile = (
   targetPath: string,
   routesMap: Record<string, string>,
   cachedRoutes: Map<string, CachedRoute>,
-  componentNames: Set<string>
+  componentNames: Set<string>,
+  useTs: boolean
 ): void => {
   const relativeProjectPath = getRelativeProjectPath(filePath, projectRoot)
-  const normalizedPath = normalizeIndexPath(relativeProjectPath)
+  const normalizedPath = normalizeIndexPath(relativeProjectPath, useTs)
   const relativeTargetPath = normalizePathWithWindows(
     getRelativePath(targetPath, filePath)
   )
@@ -172,7 +178,8 @@ function formatPagePath(
   type: 'module' | 'config',
   cachedRoutes: Map<string, CachedRoute>,
   componentNames: Set<string>,
-  cachedFunctions: Map<string, string>
+  cachedFunctions: Map<string, string>,
+  useTs: boolean
 ): Record<string, string> | Record<string, PageConfig> {
   const result: Record<string, any> = {}
   const normalizedPattern = pageRule.replace(/^\/+/, '')
@@ -193,7 +200,8 @@ function formatPagePath(
         targetPath,
         result,
         cachedRoutes,
-        componentNames
+        componentNames,
+        useTs
       )
     } else {
       processConfigFile(filePath, projectRoot, result, cachedFunctions)
@@ -230,7 +238,8 @@ export const generateReactRoutes = async (
     'module',
     cachedRoutes,
     componentNames,
-    cachedFunctions
+    cachedFunctions,
+    useTs
   ) as Record<string, string>
   const pagesModule = formatPagePath(
     '/**/*.config.{js,ts,jsx,tsx}',
@@ -240,10 +249,11 @@ export const generateReactRoutes = async (
     'config',
     cachedRoutes,
     componentNames,
-    cachedFunctions
+    cachedFunctions,
+    useTs
   ) as Record<string, PageConfig>
 
-  const baseRoutes = await createBaseRoutes(pagesString, pagesModule)
+  const baseRoutes = await createBaseRoutes(pagesString, pagesModule, useTs)
   const formattedRoutes = formatRoutes(baseRoutes)
 
   const temp = formatTemplate(

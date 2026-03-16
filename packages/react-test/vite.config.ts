@@ -1,4 +1,4 @@
-import onoVitePluginAutoRoutes from '@onoxm/vite-plugin-auto-router'
+import onoVitePluginAutoRoutes from '@onoxm/vite-plugin-auto-router/react'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react-swc'
 import path from 'node:path'
@@ -10,7 +10,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     onoVitePluginAutoRoutes({
-      framework:'react',
+      lazy: false,
       // hmr: true
     })
   ],

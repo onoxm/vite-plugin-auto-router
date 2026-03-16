@@ -29,7 +29,7 @@ export const removeEmptyChildren = ${useTs ? '(route: MyRouteObject): MyRouteObj
   return {
     path,
     children: [
-      { index: true, element, ...rest } as MyRouteObject,
+      { index: true, element, ...rest }${useTs ? ' as MyRouteObject' : ''},
       ...processedChildren
     ]
   }
