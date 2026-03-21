@@ -42,7 +42,7 @@ const handleRootRoute = ${useTs ? '(routes: (MyRouteObject & { isRoot?: boolean 
   const children = [
     homeRoute && { ...homeRoute, index: true },
     ...processRoutes(filteredRoutes)
-  ].filter(Boolean)
+  ].filter(${useTs ? '(route): route is NonNullable<typeof route> => Boolean(route)' : 'Boolean'})
 
   const result${useTs ? ': MyRouteObject[]' : ''} = []
 

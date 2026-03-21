@@ -11,7 +11,7 @@ export default defineConfig({
     tailwindcss(),
     onoVitePluginAutoRoutes({
       lazy: false,
-      hmr: true
+      // hmr: true
     })
   ],
   build: {
