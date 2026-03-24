@@ -55,7 +55,7 @@ export default {
       { value: 'fix', name: 'fix:      🐛  修复bug', emoji: ':bug:' },
       {
         value: 'chore',
-        name: 'chore:    ⚙️  其他修改',
+        name: 'chore:    ⚙️   其他修改',
         emoji: ':gear:'
       },
       { value: 'perf', name: 'perf:     ⚡️  性能优化', emoji: ':zap:' },
@@ -75,7 +75,7 @@ export default {
       { value: 'build', name: 'build:    📦  构建相关', emoji: ':package:' },
       { value: 'revert', name: 'revert:   ⏪  回退提交', emoji: ':rewind:' }
     ],
-    useEmoji: false,
+    useEmoji: true,
     themeColorCode: '',
     scopes: [
       { value: 'workspace', name: 'workspace:      工作区配置' },

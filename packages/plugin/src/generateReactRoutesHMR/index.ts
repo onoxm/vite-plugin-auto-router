@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { writeFile } from '../utils'
+import { autoRouterTemplate } from './autoRouterTemplate'
 import { buildRouteTreeTemplate } from './buildRouteTreeTemplate'
 import { cleanIsRootTemplate } from './cleanIsRootTemplate'
 import { createBaseRoutesLazyTemplate } from './createBaseRoutesLazyTemplate'
@@ -30,42 +31,27 @@ export const generateReactRoutesHMR = (
   const removeEmptyChildrenTemp = removeEmptyChildrenTemplate(useTs)
   const defineConfigTemp = useTs ? defineConfigTemplate() : ''
   const getRoutesTemp = getRoutesTemplate(useTs)
-  const typesTemp = useTs ? typesTemplate(lazy) : ''
+  const typesTemp = typesTemplate(useTs, lazy)
   const utilsTemp = utilsTemplate(useTs)
+  const autoRouterTemp = autoRouterTemplate(
+    typesTemp,
+    utilsTemp,
+    removeEmptyChildrenTemp,
+    cleanIsRootTemp,
+    buildRouteTreeTemp,
+    formatRoutesTemp,
+    createBaseRoutesTemp,
+    getRoutesTemp
+  )
 
   writeFile(
     path.resolve(routesDir, `./index.${useTs ? 'ts' : 'js'}`),
     indexTemp
   )
   writeFile(
-    path.resolve(routesDir, `./createBaseRoutes.${useTs ? 'tsx' : 'jsx'}`),
-    createBaseRoutesTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./formatRoutes.${useTs ? 'ts' : 'js'}`),
-    formatRoutesTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./buildRouteTree.${useTs ? 'ts' : 'js'}`),
-    buildRouteTreeTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./cleanIsRoot.${useTs ? 'ts' : 'js'}`),
-    cleanIsRootTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./removeEmptyChildren.${useTs ? 'ts' : 'js'}`),
-    removeEmptyChildrenTemp
+    path.resolve(routesDir, `./autoRouter.${useTs ? 'tsx' : 'jsx'}`),
+    autoRouterTemp
   )
   defineConfigTemp &&
     writeFile(path.resolve(routesDir, './defineConfig.ts'), defineConfigTemp)
-  typesTemp && writeFile(path.resolve(routesDir, './types.ts'), typesTemp)
-  writeFile(
-    path.resolve(routesDir, `./getRoutes.${useTs ? 'ts' : 'js'}`),
-    getRoutesTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./utils.${useTs ? 'ts' : 'js'}`),
-    utilsTemp
-  )
 }

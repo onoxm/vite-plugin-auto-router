@@ -3,26 +3,15 @@ import {
   lazy,
   Suspense,
   type ComponentType,
-  type JSX,
   type LazyExoticComponent
 } from 'react'
-import type { RouteObject } from 'react-router'
+import type { MyRouteObject, PageConfig } from './types'
 import { replaceBracketsWithColon } from './utils'
 
-export type PagesComponentType = Record<
+type PagesComponentType = Record<
   string,
   () => Promise<{ default: ComponentType<unknown> }>
 >
-
-interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
-  path: string
-  type?: 'single' | 'wrap'
-  children?: MyRouteObject[]
-}
-
-export interface PageConfig extends Partial<Omit<MyRouteObject, 'children'>> {
-  loading?: JSX.Element | true
-}
 
 const PATH_REPLACEMENTS: Record<string, string> = {
   '/home': '/',
@@ -169,15 +158,12 @@ export const createBaseRoutes = () => {
     const routePath = normalizePath(processedPath)
 
     let Component: MyRouteObject['element']
-    if (page?.element) {
-      Component = page.element
-    } else {
-      if (!cachedLazyComponents[compPath]) {
-        cachedLazyComponents[compPath] = lazy(pagesComponent[compPath])
-      }
-
-      Component = <LazyComponent Element={cachedLazyComponents[compPath]} />
+    if (!cachedLazyComponents[compPath]) {
+      cachedLazyComponents[compPath] = lazy(pagesComponent[compPath])
     }
+
+    Component = <LazyComponent Element={cachedLazyComponents[compPath]} />
+
     result.push({
       ...page,
       path: routePath,
