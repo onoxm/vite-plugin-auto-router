@@ -1,7 +1,5 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import type { Plugin, ResolvedConfig } from 'vite'
-import { formatRoutesFile, generateRoutesTemplate } from './utils'
+import { generateRoutesTemplate } from './utils'
 
 export interface OnoVitePluginOptions {
   pagesDir?: string
@@ -27,29 +25,13 @@ function onoVitePluginAutoRoutesVue(options?: OnoVitePluginOptions) {
       config = resolvedConfig
       projectRoot = config.root
 
-      const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
-
-      if (!fs.existsSync(resolvedPagesDir)) {
-        throw new Error(`Pages directory not found: ${resolvedPagesDir}`)
-      }
-
-      const formattedRoutesFile = formatRoutesFile(
-        'vue',
-        projectRoot,
-        routesFile
-      )
-
       generateRoutesTemplate(
         'vue',
         pagesDir,
         projectRoot,
-        formattedRoutesFile,
+        routesFile,
         lazy,
         hmr
-      )
-
-      console.log(
-        `[ono-auto-router] Routes file generated: ${formattedRoutesFile}`
       )
     }
   } satisfies Plugin

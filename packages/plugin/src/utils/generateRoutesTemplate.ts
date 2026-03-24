@@ -1,6 +1,9 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { generateReactRoutes } from '../generateReactRoutes'
 import { generateReactRoutesHMR } from '../generateReactRoutesHMR'
 import { generateVueRoutesHMR } from '../generateVueRoutesHMR'
+import { formatRoutesFile } from '../utils'
 import { deleteDir, deleteFile } from './deleteFile'
 import { useTs } from './useTs'
 
@@ -8,13 +11,25 @@ export const generateRoutesTemplate = (
   framework: 'react' | 'vue',
   pagesDir: string,
   projectRoot: string,
-  routesPath: string,
+  routesFile: string | undefined,
   lazy: boolean,
   hmr: boolean
 ) => {
+  const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
+
+  if (!fs.existsSync(resolvedPagesDir)) {
+    throw new Error(`Pages directory not found: ${resolvedPagesDir}`)
+  }
+
+  const formattedRoutesFile = formatRoutesFile(
+    framework,
+    projectRoot,
+    routesFile
+  )
+
   const isUseTs = useTs(projectRoot)
 
-  const routesDir = routesPath.split('.')[0]
+  const routesDir = formattedRoutesFile.split('.')[0]
 
   deleteFile(routesDir + '.js')
   deleteFile(routesDir + '.ts')
@@ -24,9 +39,17 @@ export const generateRoutesTemplate = (
 
   framework === 'react'
     ? hmr
-      ? generateReactRoutesHMR(pagesDir, projectRoot, routesPath, lazy, isUseTs)
-      : generateReactRoutes(pagesDir, projectRoot, routesPath, lazy, isUseTs)
+      ? generateReactRoutesHMR(pagesDir, formattedRoutesFile, lazy, isUseTs)
+      : generateReactRoutes(
+          resolvedPagesDir,
+          projectRoot,
+          formattedRoutesFile,
+          lazy,
+          isUseTs
+        )
     : hmr
-      ? generateVueRoutesHMR(pagesDir, projectRoot, routesPath, isUseTs)
-      : generateVueRoutesHMR(pagesDir, projectRoot, routesPath, isUseTs)
+      ? generateVueRoutesHMR(pagesDir, formattedRoutesFile, isUseTs)
+      : generateVueRoutesHMR(pagesDir, formattedRoutesFile, isUseTs)
+
+  console.log(`[ono-auto-router] Routes file generated: ${formattedRoutesFile}`)
 }

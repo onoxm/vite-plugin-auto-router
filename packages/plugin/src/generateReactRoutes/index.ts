@@ -1,5 +1,4 @@
 import fg from 'fast-glob'
-import fs from 'node:fs'
 import path from 'node:path'
 import {
   convertFunctionToArrow,
@@ -212,20 +211,12 @@ function formatPagePath(
 }
 
 export const generateReactRoutes = async (
-  pagesDir: string,
+  resolvedPagesDir: string,
   projectRoot: string,
   routesDir: string,
   lazy: boolean,
   useTs: boolean
 ) => {
-  const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
-
-  if (!fs.existsSync(resolvedPagesDir)) {
-    throw new Error(
-      `[ono-auto-router] Pages directory does not exist: ${resolvedPagesDir}`
-    )
-  }
-
   const cachedRoutes: Map<string, CachedRoute> = new Map()
   const componentNames: Set<string> = new Set()
   const cachedFunctions: Map<string, string> = new Map()

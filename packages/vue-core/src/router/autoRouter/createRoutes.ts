@@ -100,7 +100,7 @@ const createBaseRoutes = (): MyRouteObject[] => {
     { eager: true, import: 'default' }
   )
 
-  const result: MyRouteObject[] = []
+  const result: (MyRouteObject & { isRoot?: boolean })[] = []
 
   for (const pagePath of Object.keys(pagesComponent)) {
     const configPath = getConfigFileName(pagePath)

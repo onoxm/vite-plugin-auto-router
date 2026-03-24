@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import { writeFile } from '../utils'
 import { buildRouteTreeTemplate } from './buildRouteTreeTemplate'
@@ -13,18 +12,9 @@ import { utilsTemplate } from './utilsTemplate'
 
 export const generateVueRoutesHMR = (
   pagesDir: string,
-  projectRoot: string,
   routesPath: string,
   useTs: boolean
 ) => {
-  const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
-
-  if (!fs.existsSync(resolvedPagesDir)) {
-    throw new Error(
-      `[ono-auto-router] Pages directory does not exist: ${resolvedPagesDir}`
-    )
-  }
-
   const routesDir = routesPath.split('.')[0]
 
   const indexTemp = indexTemplate(useTs)
