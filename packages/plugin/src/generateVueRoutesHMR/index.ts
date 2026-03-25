@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { writeFile } from '../utils'
+import { autoRouterTemplate } from './autoRouterTemplate'
 import { buildRouteTreeTemplate } from './buildRouteTreeTemplate'
 import { cleanIsRootTemplate } from './cleanIsRootTemplate'
 import { createRoutesTemplate } from './createRoutesTemplate'
@@ -13,12 +14,13 @@ import { utilsTemplate } from './utilsTemplate'
 export const generateVueRoutesHMR = (
   pagesDir: string,
   routesPath: string,
-  useTs: boolean
+  useTs: boolean,
+  lazy: boolean
 ) => {
   const routesDir = routesPath.split('.')[0]
 
   const indexTemp = indexTemplate(useTs)
-  const createRoutesTemp = createRoutesTemplate(pagesDir, useTs)
+  const createRoutesTemp = createRoutesTemplate(pagesDir, useTs, lazy)
   const buildRouteTreeTemp = buildRouteTreeTemplate(useTs)
   const cleanIsRootTemp = cleanIsRootTemplate(useTs)
   const removeEmptyChildrenTemp = removeEmptyChildrenTemplate(useTs)
@@ -26,36 +28,21 @@ export const generateVueRoutesHMR = (
   const getRoutesTemp = getRoutesTemplate()
   const typesTemp = useTs ? typesTemplate() : ''
   const utilsTemp = utilsTemplate(useTs)
-
-  writeFile(
-    path.resolve(routesDir, `./index.${useTs ? 'ts' : 'js'}`),
-    indexTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./createRoutes.${useTs ? 'ts' : 'js'}`),
-    createRoutesTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./buildRouteTree.${useTs ? 'ts' : 'js'}`),
-    buildRouteTreeTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./cleanIsRoot.${useTs ? 'ts' : 'js'}`),
-    cleanIsRootTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./removeEmptyChildren.${useTs ? 'ts' : 'js'}`),
-    removeEmptyChildrenTemp
-  )
-  defineConfigTemp &&
-    writeFile(path.resolve(routesDir, './defineConfig.ts'), defineConfigTemp)
-  typesTemp && writeFile(path.resolve(routesDir, './types.ts'), typesTemp)
-  writeFile(
-    path.resolve(routesDir, `./getRoutes.${useTs ? 'ts' : 'js'}`),
+  const autoRouterTemp = autoRouterTemplate(
+    typesTemp,
+    utilsTemp,
+    removeEmptyChildrenTemp,
+    cleanIsRootTemp,
+    buildRouteTreeTemp,
+    createRoutesTemp,
     getRoutesTemp
   )
-  writeFile(
-    path.resolve(routesDir, `./utils.${useTs ? 'ts' : 'js'}`),
-    utilsTemp
-  )
+
+  if (useTs) {
+    writeFile(path.resolve(routesDir, './index.ts'), indexTemp)
+    writeFile(path.resolve(routesDir, './autoRouter.ts'), autoRouterTemp)
+    writeFile(path.resolve(routesDir, './defineConfig.ts'), defineConfigTemp)
+  } else {
+    writeFile(routesPath, autoRouterTemp)
+  }
 }

@@ -51,29 +51,29 @@ export default {
       confirmCommit: '是否提交或修改commit?'
     },
     types: [
-      { value: 'feat', name: 'feat:     ✨  新增功能', emoji: ':sparkles:' },
-      { value: 'fix', name: 'fix:      🐛  修复bug', emoji: ':bug:' },
+      { value: 'feat', name: 'feat:     ✨  新增功能', emoji: '✨' },
+      { value: 'fix', name: 'fix:      🐛  修复bug', emoji: '🐛' },
       {
         value: 'chore',
         name: 'chore:    ⚙️   其他修改',
-        emoji: ':gear:'
+        emoji: '⚙️'
       },
-      { value: 'perf', name: 'perf:     ⚡️  性能优化', emoji: ':zap:' },
+      { value: 'perf', name: 'perf:     ⚡️  性能优化', emoji: '⚡️' },
       {
         value: 'refactor',
         name: 'refactor: ♻️   代码重构',
-        emoji: ':recycle:'
+        emoji: '♻'
       },
-      { value: 'style', name: 'style:    🎨  代码格式', emoji: ':art:' },
+      { value: 'style', name: 'style:    🎨  代码格式', emoji: '🎨' },
       {
         value: 'test',
         name: 'test:     🧪  测试',
-        emoji: ':test_tube:'
+        emoji: '🧪'
       },
-      { value: 'docs', name: 'docs:     📝  文档变更', emoji: ':memo:' },
-      { value: 'ci', name: 'ci:       🚀  CI相关', emoji: ':rocket:' },
-      { value: 'build', name: 'build:    📦  构建相关', emoji: ':package:' },
-      { value: 'revert', name: 'revert:   ⏪  回退提交', emoji: ':rewind:' }
+      { value: 'docs', name: 'docs:     📝  文档变更', emoji: '📝' },
+      { value: 'ci', name: 'ci:       🚀  CI相关', emoji: '🚀' },
+      { value: 'build', name: 'build:    📦  构建相关', emoji: '📦' },
+      { value: 'revert', name: 'revert:   ⏪  回退提交', emoji: '⏪' }
     ],
     useEmoji: true,
     themeColorCode: '',

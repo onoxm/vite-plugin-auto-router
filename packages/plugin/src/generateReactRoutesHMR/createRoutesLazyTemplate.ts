@@ -1,9 +1,18 @@
-export const createBaseRoutesTemplate = (pagesDir: string, useTs: boolean) => {
+export const createRoutesLazyTemplate = (pagesDir: string, useTs: boolean) => {
   return `
 const PATH_REPLACEMENTS${useTs ? ': Record<string, string>' : ''} = {
   '/home': '/',
   '/root': '/'
 }
+
+const cachedLazyComponents${
+    useTs
+      ? `: Record<
+  string,
+  LazyExoticComponent<ComponentType<unknown>>
+>`
+      : ''
+  } = {}
 
 const getConfigFileName = ${useTs ? '(pagePath: string): string' : '(pagePath)'} => {
   if (pagePath.endsWith('.${useTs ? 'tsx' : 'jsx'}')) {
@@ -15,7 +24,7 @@ const getConfigFileName = ${useTs ? '(pagePath: string): string' : '(pagePath)'}
 const formatPageModule = (${
     useTs
       ? `
-  pagesComponent: PagesComponentType,
+  pagesComponent: Record<string, ComponentType<unknown>>,
   pagesModule: Record<string, PageConfig>
 `
       : 'pagesComponent, pagesModule'
@@ -80,11 +89,11 @@ const getRawPathFromConfig = ${useTs ? '(configPath: string): string' : '(config
 }
 
 const getFileDefault = ${useTs ? '(modules: Record<string, { default: unknown }>)' : '(modules)'} => {
-  const result${useTs ? ': PagesComponentType | Record<string, PageConfig>' : ''} = {}
+  const result${useTs ? ': Record<string, unknown>' : ''} = {}
 
   for (const [path, module] of Object.entries(modules)) {
     if ('default' in module) {
-      result[path] = module.default${useTs ? ' as ComponentType<unknown> | PageConfig' : ''}
+      result[path] = module.default
     }
   }
 
@@ -103,12 +112,32 @@ const filterUnComponent = ${useTs ? `(pagesComponent: PagesComponentType)` : '(p
   return result
 }
 
-const createBaseRoutes = () => {
-  const pagesComponent = filterUnComponent(
-    getFileDefault({
-      ...import.meta.glob('/${pagesDir}/**/*.${useTs ? 'tsx' : 'jsx'}', { eager: true })
-    })${useTs ? ' as PagesComponentType' : ''}
+const LazyComponent = ({
+  Element
+}${
+    useTs
+      ? `: {
+  Element: LazyExoticComponent<ComponentType<unknown>>
+}`
+      : ''
+  }) => {
+  return (
+    <Suspense>
+      <Element />
+    </Suspense>
   )
+}
+
+const createBaseRoutes = () => {
+  const pagesComponent = filterUnComponent({
+    ...import.meta.glob('/${pagesDir}/**/*.${useTs ? 'tsx' : 'jsx'}')${useTs ? ' as PagesComponentType' : ''}
+  })
+
+  const pagesString = getFileDefault({
+    ...import.meta.glob('/${pagesDir}/**/*.${useTs ? 'tsx' : 'jsx'}', {
+      eager: true
+    })
+  })${useTs ? ' as Record<string, ComponentType<unknown>>' : ''}
 
   const pagesModule = getFileDefault({
     ...import.meta.glob('/${pagesDir}/**/*.config.${useTs ? 'ts' : 'js'}', {
@@ -118,7 +147,7 @@ const createBaseRoutes = () => {
 
   const result${useTs ? ': (MyRouteObject & { isRoot?: boolean })[]' : ''} = []
 
-  for (const [pagePath, page] of formatPageModule(pagesComponent, pagesModule)) {
+  for (const [pagePath, page] of formatPageModule(pagesString, pagesModule)) {
     const compPath = getCompPathFromConfig(pagePath)
 
     if (!pagesComponent[compPath]) continue
@@ -127,13 +156,18 @@ const createBaseRoutes = () => {
     const processedPath = replaceBracketsWithColon(rawPath)
     const routePath = normalizePath(processedPath)
 
-    const Component = pagesComponent[compPath]
+    let Component${useTs ? ": MyRouteObject['element']" : ''}
+    if (!cachedLazyComponents[compPath]) {
+      cachedLazyComponents[compPath] = lazy(pagesComponent[compPath])
+    }
+    Component = <LazyComponent Element={cachedLazyComponents[compPath]} />
+
     result.push({
       ...page,
       path: routePath,
       type: page?.type,
       isRoot: processedPath === '/root',
-      element: <Component />
+      element: Component
     })
   }
 

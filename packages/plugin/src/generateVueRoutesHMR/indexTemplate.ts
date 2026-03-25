@@ -5,6 +5,6 @@ export const indexTemplate = (useTs: boolean) => {
 export { defineConfig } from './defineConfig'`
       : ''
   }
-export { routes } from './getRoutes'
+export { routes } from './autoRouter'
 `
 }

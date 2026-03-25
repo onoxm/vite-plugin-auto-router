@@ -48,8 +48,8 @@ export const generateRoutesTemplate = (
           isUseTs
         )
     : hmr
-      ? generateVueRoutesHMR(pagesDir, formattedRoutesFile, isUseTs)
-      : generateVueRoutesHMR(pagesDir, formattedRoutesFile, isUseTs)
+      ? generateVueRoutesHMR(pagesDir, formattedRoutesFile, isUseTs, lazy)
+      : generateVueRoutesHMR(pagesDir, formattedRoutesFile, isUseTs, lazy)
 
   console.log(`[ono-auto-router] Routes file generated: ${formattedRoutesFile}`)
 }

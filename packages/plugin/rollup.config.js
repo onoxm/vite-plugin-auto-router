@@ -140,5 +140,10 @@ export default [
     'generateReactRoutesHMR',
     'generate-react-routes-hmr'
   ), // React 路由 HMR 生成模块
+  ...createDirBundleConfig('generateVueRoutes', 'generate-vue-routes'), // Vue 路由生成模块
+  ...createDirBundleConfig(
+    'generateVueRoutesHMR',
+    'generate-vue-routes-hmr'
+  ), // Vue 路由 HMR 生成模块
   ...createDirBundleConfig('utils', 'utils') // 工具函数模块
 ]

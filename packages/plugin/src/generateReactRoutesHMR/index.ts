@@ -3,8 +3,8 @@ import { writeFile } from '../utils'
 import { autoRouterTemplate } from './autoRouterTemplate'
 import { buildRouteTreeTemplate } from './buildRouteTreeTemplate'
 import { cleanIsRootTemplate } from './cleanIsRootTemplate'
-import { createBaseRoutesLazyTemplate } from './createBaseRoutesLazyTemplate'
-import { createBaseRoutesTemplate } from './createBaseRoutesTemplate'
+import { createRoutesLazyTemplate } from './createRoutesLazyTemplate'
+import { createRoutesTemplate } from './createRoutesTemplate'
 import { defineConfigTemplate } from './defineConfigTemplate'
 import { formatRoutesTemplate } from './formatRoutesTemplate'
 import { getRoutesTemplate } from './getRoutesTemplate'
@@ -22,9 +22,9 @@ export const generateReactRoutesHMR = (
   const routesDir = routesPath.split('.')[0]
 
   const indexTemp = indexTemplate(useTs)
-  const createBaseRoutesTemp = lazy
-    ? createBaseRoutesLazyTemplate(pagesDir, useTs)
-    : createBaseRoutesTemplate(pagesDir, useTs)
+  const createRoutesTemp = lazy
+    ? createRoutesLazyTemplate(pagesDir, useTs)
+    : createRoutesTemplate(pagesDir, useTs)
   const formatRoutesTemp = formatRoutesTemplate(useTs)
   const buildRouteTreeTemp = buildRouteTreeTemplate(useTs)
   const cleanIsRootTemp = cleanIsRootTemplate(useTs)
@@ -40,18 +40,15 @@ export const generateReactRoutesHMR = (
     cleanIsRootTemp,
     buildRouteTreeTemp,
     formatRoutesTemp,
-    createBaseRoutesTemp,
+    createRoutesTemp,
     getRoutesTemp
   )
 
-  writeFile(
-    path.resolve(routesDir, `./index.${useTs ? 'ts' : 'js'}`),
-    indexTemp
-  )
-  writeFile(
-    path.resolve(routesDir, `./autoRouter.${useTs ? 'tsx' : 'jsx'}`),
-    autoRouterTemp
-  )
-  defineConfigTemp &&
+  if (useTs) {
+    writeFile(path.resolve(routesDir, './index.ts'), indexTemp)
+    writeFile(path.resolve(routesDir, './autoRouter.tsx'), autoRouterTemp)
     writeFile(path.resolve(routesDir, './defineConfig.ts'), defineConfigTemp)
+  } else {
+    writeFile(routesPath, autoRouterTemp)
+  }
 }
