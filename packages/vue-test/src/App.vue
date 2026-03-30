@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { ref } from 'vue'
   import { RouterLink, RouterView } from 'vue-router'
+  import HelloWorld from './components/HelloWorld.vue'
 
   const currentItem = ref('')
 
@@ -37,6 +38,12 @@
       </nav>
     </div>
   </header>
+
+  <HelloWorld>
+    <template #header="{ msg }">
+      <div>{{ msg }}</div>
+    </template>
+  </HelloWorld>
 
   <RouterView />
 </template>

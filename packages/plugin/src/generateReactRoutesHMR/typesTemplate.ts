@@ -2,16 +2,16 @@ export const typesTemplate = (useTs: boolean, lazy: boolean) => {
   return useTs
     ? `
 ${
-        lazy
-          ? `import {
+  lazy
+    ? `import {
   lazy,
   Suspense,
   type ComponentType,
   type LazyExoticComponent
 } from 'react'`
-          : "import type { ComponentType } from 'react'"
-      }
-import type { RouteObject } from 'react-router'
+    : "import type { ComponentType } from 'react'"
+}
+import type { RouteObject } from 'react-router-dom'
 
 ${
   lazy
@@ -31,7 +31,7 @@ interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
 type RouteWithIsRoot = MyRouteObject & { isRoot?: boolean }
 
 export type PageConfig = Partial<
-  Omit<MyRouteObject, 'Component' | 'element' | 'children'>
+  Omit<MyRouteObject, 'Component' | 'element' | 'children' | 'path'>
 >`
     : lazy
       ? `

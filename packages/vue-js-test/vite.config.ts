@@ -13,7 +13,8 @@ export default defineConfig({
     tailwindcss(),
     onoVitePluginAutoRoutes({
       pagesDir: 'src/views',
-      hmr: true
+      lazy: false
+      // hmr: true
     })
   ],
   resolve: {

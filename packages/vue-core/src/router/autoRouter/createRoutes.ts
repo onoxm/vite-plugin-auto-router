@@ -106,7 +106,7 @@ const createBaseRoutes = (): MyRouteObject[] => {
     const configPath = getConfigFileName(pagePath)
     const content = pagesModule[configPath] || {}
     const { compPath, basePath } = getPathsFromConfig(configPath)
-    const path = replaceBracketsWithColon(content?.path || basePath || '/')
+    const path = replaceBracketsWithColon(basePath || '/')
     const name = path.split('/').filter(Boolean).join('-') || 'index'
 
     result.push({

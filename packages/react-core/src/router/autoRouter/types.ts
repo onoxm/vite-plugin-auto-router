@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { RouteObject } from 'react-router'
+import type { RouteObject } from 'react-router-dom'
 
 export type PagesComponentType = Record<string, ComponentType<unknown>>
 
@@ -15,5 +15,5 @@ export interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
 }
 
 export type PageConfig = Partial<
-  Omit<MyRouteObject, 'Component' | 'element' | 'children'>
+  Omit<MyRouteObject, 'Component' | 'element' | 'children' | 'path'>
 >

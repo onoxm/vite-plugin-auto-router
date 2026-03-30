@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { generateReactRoutes } from '../generateReactRoutes'
 import { generateReactRoutesHMR } from '../generateReactRoutesHMR'
+import { generateVueRoutes } from '../generateVueRoutes/index'
 import { generateVueRoutesHMR } from '../generateVueRoutesHMR'
 import { formatRoutesFile } from '../utils'
 import { deleteDir, deleteFile } from './deleteFile'
@@ -41,6 +42,7 @@ export const generateRoutesTemplate = (
     ? hmr
       ? generateReactRoutesHMR(pagesDir, formattedRoutesFile, lazy, isUseTs)
       : generateReactRoutes(
+          pagesDir,
           resolvedPagesDir,
           projectRoot,
           formattedRoutesFile,
@@ -49,7 +51,14 @@ export const generateRoutesTemplate = (
         )
     : hmr
       ? generateVueRoutesHMR(pagesDir, formattedRoutesFile, isUseTs, lazy)
-      : generateVueRoutesHMR(pagesDir, formattedRoutesFile, isUseTs, lazy)
+      : generateVueRoutes(
+          pagesDir,
+          resolvedPagesDir,
+          projectRoot,
+          formattedRoutesFile,
+          lazy,
+          isUseTs
+        )
 
   console.log(`[ono-auto-router] Routes file generated: ${formattedRoutesFile}`)
 }

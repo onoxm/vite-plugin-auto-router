@@ -1,5 +1,4 @@
-import type { JSX } from 'react'
-import type { RouteObject } from 'react-router'
+import type { RouteObject } from 'react-router-dom'
 
 export interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
   path: string
@@ -7,9 +6,7 @@ export interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
   children?: MyRouteObject[]
 }
 
-export interface PageConfig extends Partial<Omit<MyRouteObject, 'children'>> {
-  loading?: (() => JSX.Element) | true
-}
+export type PageConfig = Partial<Omit<MyRouteObject, 'path' | 'children'>>
 
 export interface CachedRoute {
   path: string

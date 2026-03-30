@@ -69,10 +69,14 @@ const getCompPathFromConfig = (configPath: string, useTs: boolean): string => {
   )
 }
 
-const getRawPathFromConfig = (configPath: string, useTs: boolean): string => {
+const getRawPathFromConfig = (
+  configPath: string,
+  pagesDir: string,
+  useTs: boolean
+): string => {
   if (configPath.endsWith(`.config.${useTs ? 'ts' : 'js'}`)) {
     const fileName = getBasename(configPath, `.config.${useTs ? 'ts' : 'js'}`)
-    const dirPath = getDirname(configPath).replace('/src/pages', '')
+    const dirPath = getDirname(configPath).replace(pagesDir, '')
     if (fileName === 'index') {
       return dirPath || '/'
     }
@@ -80,29 +84,30 @@ const getRawPathFromConfig = (configPath: string, useTs: boolean): string => {
   }
   return (
     configPath
-      .replace('/src/pages', '')
+      .replace(pagesDir, '')
       .replace(`/index.config.${useTs ? 'ts' : 'js'}`, '') || '/'
   )
 }
 
 export const createBaseRoutes = async (
-  pagesString: Record<string, string>,
-  pagesModule: Record<string, PageConfig>,
+  pagesComponent: Record<string, string>,
+  pagesConfig: Record<string, PageConfig>,
+  pagesDir: string,
   useTs: boolean
 ) => {
   const result: (MyRouteObject & { isRoot?: boolean })[] = []
 
   for (const [pagePath, page] of formatPageModule(
-    pagesString,
-    pagesModule,
+    pagesComponent,
+    pagesConfig,
     useTs
   )) {
     const compPath = getCompPathFromConfig(pagePath, useTs)
 
-    if (!pagesString[compPath]) continue
+    if (!pagesComponent[compPath]) continue
 
-    const rawPath = page?.path || getRawPathFromConfig(pagePath, useTs) || '/'
-    const processedPath = replaceBracketsWithColon(rawPath, useTs)
+    const rawPath = getRawPathFromConfig(pagePath, `/${pagesDir}`, useTs) || '/'
+    const processedPath = replaceBracketsWithColon(rawPath, useTs, 'react')
     const routePath = normalizePath(processedPath)
 
     result.push({
@@ -110,7 +115,7 @@ export const createBaseRoutes = async (
       path: routePath,
       type: page?.type,
       isRoot: processedPath === '/root',
-      element: pagesString[compPath]
+      element: pagesComponent[compPath]
     })
   }
 

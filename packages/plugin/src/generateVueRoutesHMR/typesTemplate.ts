@@ -9,6 +9,8 @@ interface MyRouteObject extends Omit<RouteRecordRaw, 'children'> {
   children?: MyRouteObject[]
 }
 
-export type PageConfig = Partial<Omit<MyRouteObject, 'component' | 'children'>>
+export type PageConfig = Partial<
+  Omit<MyRouteObject, 'component' | 'children' | 'path'>
+>
 `
 }

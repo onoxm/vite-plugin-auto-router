@@ -1,5 +1,5 @@
 import type { Plugin, ResolvedConfig } from 'vite'
-import { generateRoutesTemplate } from './utils'
+import { formatPagesDir, generateRoutesTemplate } from './utils'
 
 export interface OnoVitePluginOptions {
   pagesDir?: string
@@ -27,7 +27,7 @@ function onoVitePluginAutoRoutesVue(options?: OnoVitePluginOptions) {
 
       generateRoutesTemplate(
         'vue',
-        pagesDir,
+        formatPagesDir(pagesDir),
         projectRoot,
         routesFile,
         lazy,

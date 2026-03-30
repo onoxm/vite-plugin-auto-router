@@ -17,7 +17,6 @@ import PagesUserIdUid from './../pages/user/[id]/[uid].tsx'
 
 type PageConfig = Partial<
   Omit<RouteObject, 'path' | 'Component' | 'element' | 'children'> & {
-    path: string
     type?: 'single' | 'wrap'
   }
 >

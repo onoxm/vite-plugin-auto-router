@@ -55,14 +55,14 @@ export default {
       { value: 'fix', name: 'fix:      🐛  修复bug', emoji: '🐛' },
       {
         value: 'chore',
-        name: 'chore:    ⚙️   其他修改',
-        emoji: '⚙️'
+        name: 'chore:    🛠️   其他修改',
+        emoji: '🛠️'
       },
       { value: 'perf', name: 'perf:     ⚡️  性能优化', emoji: '⚡️' },
       {
         value: 'refactor',
         name: 'refactor: ♻️   代码重构',
-        emoji: '♻'
+        emoji: '♻️'
       },
       { value: 'style', name: 'style:    🎨  代码格式', emoji: '🎨' },
       {

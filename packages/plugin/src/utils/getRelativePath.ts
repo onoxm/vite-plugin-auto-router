@@ -18,10 +18,10 @@ export function getRelativePath(
     normalizedCurrent.endsWith('.js') ||
     normalizedCurrent.endsWith('.jsx') ||
     normalizedCurrent.endsWith('.ts') ||
-    normalizedCurrent.endsWith('.tsx')
+    normalizedCurrent.endsWith('.tsx') ||
+    normalizedCurrent.endsWith('.vue')
   ) {
-    const normalizedCurrentArr = normalizedCurrent.split('\\')
-    normalizedCurrent = normalizedCurrentArr.slice(0, -1).join('\\')
+    normalizedCurrent = path.dirname(normalizedCurrent)
   }
 
   const normalizedTarget = path.resolve(targetPath)

@@ -1,6 +1,0 @@
-import fs from 'node:fs'
-import path from 'node:path'
-
-export const useTs = (projectRoot: string) => {
-  return fs.existsSync(path.resolve(projectRoot, 'tsconfig.json'))
-}

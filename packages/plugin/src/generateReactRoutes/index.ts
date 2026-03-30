@@ -1,11 +1,14 @@
 import fg from 'fast-glob'
-import path from 'node:path'
 import {
-  convertFunctionToArrow,
+  formatFunction,
+  generateComponentName,
+  generateUniqueComponentName,
   getDefaultExportContent,
   getRelativePath,
   getRelativeProjectPath,
   hasDefaultExport,
+  INDEX_JS_SUFFIX,
+  INDEX_TS_SUFFIX,
   normalizePathWithWindows,
   writeFile
 } from '../utils'
@@ -19,13 +22,8 @@ import {
 import { generateReactRoutesTemplate } from './generateReactRoutesTemplate'
 import type { CachedRoute, PageConfig } from './types'
 
-const PATH_SEPARATOR_REGEX = /[/\\]/
-const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
-const LEADING_DIGIT_REGEX = /^(\d)/
 const INDEX_TSX_SUFFIX = 'index.tsx'
 const INDEX_JSX_SUFFIX = 'index.jsx'
-const INDEX_TS_SUFFIX = 'index.ts'
-const INDEX_JS_SUFFIX = 'index.js'
 
 /**
  * 规范化 index.tsx 为 index.ts
@@ -39,94 +37,7 @@ const normalizeIndexPath = (filePath: string, useTs: boolean): string => {
     : filePath
 }
 
-/**
- * 首字母大写
- */
-const capitalize = (str: string): string => {
-  if (!str) return ''
-  return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase()
-}
-
-/**
- * 清理路径部分，替换非字母数字字符
- */
-const cleanPathPart = (part: string): string => {
-  return part
-    .replace(NON_ALPHANUMERIC_REGEX, '_')
-    .replace(LEADING_DIGIT_REGEX, '_$1')
-}
-
-/**
- * 根据路径生成符合 React 组件规范的组件名
- * @param filePath 文件路径
- * @returns 符合 React 组件规范的组件名
- * @example
- * generateComponentName('/pages/user/[id]/index.tsx') // 返回 'User_Id_Index'
- * generateComponentName('/pages/about.tsx') // 返回 'About'
- * generateComponentName('/pages/lib/[id].tsx') // 返回 'Lib_Id'
- */
-export function generateComponentName(filePath: string): string {
-  const extname = path.extname(filePath)
-  const basename = path.basename(filePath, extname)
-  const dirname = path.dirname(filePath)
-
-  const parts = dirname.split(PATH_SEPARATOR_REGEX).filter(Boolean)
-
-  if (basename !== 'index' && basename !== 'Index') {
-    parts.push(basename)
-  }
-
-  const componentName = parts
-    .map(part => {
-      const cleaned = cleanPathPart(part)
-      return cleaned.split('_').map(capitalize).join('')
-    })
-    .join('')
-
-  return componentName || 'Component'
-}
-
-/**
- * 生成唯一的组件名
- */
-const generateUniqueComponentName = (
-  baseName: string,
-  componentNames: Set<string>
-): string => {
-  if (!componentNames.has(baseName)) {
-    componentNames.add(baseName)
-    return baseName
-  }
-
-  let counter = 1
-  while (componentNames.has(`${baseName}_${counter}`)) {
-    counter++
-  }
-  return `${baseName}_${counter}`
-}
-
-const formatFunction = <T extends Record<string, any>>(
-  filePath: string,
-  content: T,
-  cachedFunctions: Map<string, string>
-): Record<string, any> => {
-  const result: Record<string, any> = {}
-  for (const [key, value] of Object.entries(content)) {
-    if (typeof value === 'function') {
-      const functionKey = `${filePath}-${key}`
-      result[key] = functionKey
-      cachedFunctions.set(
-        functionKey,
-        `<start>${convertFunctionToArrow(value.toString())}</end>`
-      )
-    } else {
-      result[key] = value
-    }
-  }
-  return result
-}
-
-const processModuleFile = (
+const processComponentFile = (
   filePath: string,
   projectRoot: string,
   targetPath: string,
@@ -174,7 +85,7 @@ function formatPagePath(
   pageDir: string,
   projectRoot: string,
   targetPath: string,
-  type: 'module' | 'config',
+  type: 'component' | 'config',
   cachedRoutes: Map<string, CachedRoute>,
   componentNames: Set<string>,
   cachedFunctions: Map<string, string>,
@@ -191,9 +102,9 @@ function formatPagePath(
     .filter(hasDefaultExport)
 
   for (const filePath of files) {
-    if (type === 'module') {
+    if (type === 'component') {
       if (filePath.includes('.config.')) continue
-      processModuleFile(
+      processComponentFile(
         filePath,
         projectRoot,
         targetPath,
@@ -211,6 +122,7 @@ function formatPagePath(
 }
 
 export const generateReactRoutes = async (
+  pagesDir: string,
   resolvedPagesDir: string,
   projectRoot: string,
   routesDir: string,
@@ -221,18 +133,18 @@ export const generateReactRoutes = async (
   const componentNames: Set<string> = new Set()
   const cachedFunctions: Map<string, string> = new Map()
 
-  const pagesString = formatPagePath(
+  const pagesComponent = formatPagePath(
     '/**/*.{jsx,tsx}',
     resolvedPagesDir,
     projectRoot,
     routesDir,
-    'module',
+    'component',
     cachedRoutes,
     componentNames,
     cachedFunctions,
     useTs
   ) as Record<string, string>
-  const pagesModule = formatPagePath(
+  const pagesConfig = formatPagePath(
     '/**/*.config.{js,ts,jsx,tsx}',
     resolvedPagesDir,
     projectRoot,
@@ -244,7 +156,12 @@ export const generateReactRoutes = async (
     useTs
   ) as Record<string, PageConfig>
 
-  const baseRoutes = await createBaseRoutes(pagesString, pagesModule, useTs)
+  const baseRoutes = await createBaseRoutes(
+    pagesComponent,
+    pagesConfig,
+    pagesDir,
+    useTs
+  )
   const formattedRoutes = formatRoutes(baseRoutes)
 
   const temp = formatTemplate(

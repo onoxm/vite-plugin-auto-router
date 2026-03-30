@@ -124,7 +124,7 @@ export const createBaseRoutes = () => {
 
     if (!pagesComponent[compPath]) continue
 
-    const rawPath = page?.path || getRawPathFromConfig(pagePath) || '/'
+    const rawPath = getRawPathFromConfig(pagePath) || '/'
     const processedPath = replaceBracketsWithColon(rawPath)
     const routePath = normalizePath(processedPath)
 
