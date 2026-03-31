@@ -1,4 +1,4 @@
-export const utilsTemplate = ( useTs: boolean) => {
+export const utilsTemplate = (useTs: boolean) => {
   return `
 const hasDuplicateProperty = ${useTs ? '<T, K extends keyof T>(items: T[], propName: K)' : '(items, propName)'} => {
   const seenValues = new Set()

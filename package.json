@@ -1,9 +1,9 @@
 {
   "name": "@ono-auto-router/workspace",
-  "private": true,
   "version": "0.0.0",
-  "type": "module",
+  "private": true,
   "license": "MIT",
+  "type": "module",
   "scripts": {
     "dev:react-test": "pnpm --filter @ono-auto-router/react-test dev",
     "dev:vue-test": "pnpm --filter @ono-auto-router/vue-test dev",
@@ -11,14 +11,10 @@
     "dev:vue-js-test": "pnpm --filter @ono-auto-router/vue-js-test dev",
     "dev:react-core": "pnpm --filter @ono-auto-router/react-core dev",
     "dev:vue-core": "pnpm --filter @ono-auto-router/vue-core dev",
+    "fmt": "oxfmt",
     "build:lib": "pnpm --filter @onoxm/vite-plugin-auto-router build",
     "publish:lib": "pnpm --filter @onoxm/vite-plugin-auto-router publish",
     "commit": "git-cz"
-  },
-  "config": {
-    "commitizen": {
-      "path": "cz-git"
-    }
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
@@ -41,10 +37,16 @@
     "@vue/tsconfig": "^0.8.1",
     "commitizen": "^4.3.1",
     "cz-git": "^1.12.0",
+    "oxfmt": "^0.42.0",
     "typescript": "^5.8.2",
     "vite": "^8.0.1",
     "vite-bundle-visualizer": "^1.2.1",
     "vite-plugin-vue-setup-extend": "^0.4.0",
     "vue-tsc": "^3.1.4"
+  },
+  "config": {
+    "commitizen": {
+      "path": "cz-git"
+    }
   }
 }

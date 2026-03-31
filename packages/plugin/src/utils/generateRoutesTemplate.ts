@@ -60,5 +60,7 @@ export const generateRoutesTemplate = (
           isUseTs
         )
 
-  console.log(`[ono-auto-router] Routes file generated: ${formattedRoutesFile}`)
+  console.log(
+    `[ono-auto-router] Routes file generated: ${hmr ? formattedRoutesFile.replace('.tsx', '').replace('.ts', '') : formattedRoutesFile}`
+  )
 }

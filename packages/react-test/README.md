@@ -81,11 +81,11 @@ export default {
 
 #### 3. 路径自动转换规则
 
-| 原始路径         | 转换后路径 |
-|------------------|------------|
-| `/root`          | `/`        |
-| `/notFound`      | `/*`       |
-| `/users/[id]`    | `/users/:id` |
+| 原始路径      | 转换后路径   |
+| ------------- | ------------ |
+| `/root`       | `/`          |
+| `/notFound`   | `/*`         |
+| `/users/[id]` | `/users/:id` |
 
 ### 🔁 嵌套路由自动构建
 
@@ -96,13 +96,14 @@ export default {
 
 ``tsx
 {
-  path: '/users',
-  Component: () => <Users />,
+path: '/users',
+Component: () => <Users />,
 },
 {
-  path: '/users/profile',
-  Component: () => <Profile />,
+path: '/users/profile',
+Component: () => <Profile />,
 }
+
 ```
 
 会被自动构建成：
@@ -144,11 +145,12 @@ import ReactDOM from 'react-dom/client';
 import { RouterAutoProvider } from './router';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <RouterAutoProvider />
-  </React.StrictMode>
+<React.StrictMode>
+<RouterAutoProvider />
+</React.StrictMode>
 );
-```
+
+````
 
 #### 2. 添加新页面
 
@@ -169,7 +171,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 import { routes } from '@/router';
 
 console.log(routes);
-```
+````
 
 这将帮助你验证路由结构是否符合预期。
 
@@ -211,15 +213,15 @@ src/
 在你的入口文件中（如 `main.tsx`）创建并挂载路由：
 
 ```tsx
-import { RouterAutoProvider } from 'react-auto-router';
-import React from 'react';
-import ReactDOM from 'react-dom/client';
+import { RouterAutoProvider } from 'react-auto-router'
+import React from 'react'
+import ReactDOM from 'react-dom/client'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <RouterAutoProvider />
   </React.StrictMode>
-);
+)
 ```
 
 ### 3. 页面配置（可选）
@@ -263,8 +265,8 @@ export default {
 你可以通过如下方式查看当前生成的路由结构：
 
 ```ts
-import { routes } from 'react-auto-router';
-console.log(routes);
+import { routes } from 'react-auto-router'
+console.log(routes)
 ```
 
 ## ⚠️ 注意事项

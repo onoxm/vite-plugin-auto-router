@@ -1,7 +1,7 @@
 {
   "name": "@ono-auto-router/vue-test",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",

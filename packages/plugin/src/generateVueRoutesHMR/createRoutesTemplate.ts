@@ -1,4 +1,8 @@
-export const createRoutesTemplate = (pagesDir: string, useTs: boolean, lazy: boolean) => {
+export const createRoutesTemplate = (
+  pagesDir: string,
+  useTs: boolean,
+  lazy: boolean
+) => {
   return `
 const pathCache = new Map${useTs ? '<string, { compPath: string; basePath: string }>' : ''}()
 const basenameCache = new Map${useTs ? '<string, string>' : ''}()

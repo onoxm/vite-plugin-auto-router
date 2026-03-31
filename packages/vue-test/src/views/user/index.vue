@@ -5,7 +5,7 @@
 <template>
   <h1>this is user page</h1>
 
-  <RouterView/>
+  <RouterView />
 </template>
 
 <style lang="scss" scoped></style>

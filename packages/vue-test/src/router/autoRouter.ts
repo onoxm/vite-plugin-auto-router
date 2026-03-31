@@ -16,45 +16,45 @@ export const defineConfig = (config: PageConfig) => config
 
 export const routes: RouteRecordRaw[] = [
   {
-    "path": "/",
-    "children": [
+    path: '/',
+    children: [
       {
-        "path": "",
-        "name": "home",
-        "component": ViewsHome
+        path: '',
+        name: 'home',
+        component: ViewsHome
       }
     ]
   },
   {
-    "path": "/user",
-    "component": ViewsUser,
-    "children": [
+    path: '/user',
+    component: ViewsUser,
+    children: [
       {
-        "path": ":userId",
-        "children": [
+        path: ':userId',
+        children: [
           {
-            "path": "",
-            "component": ViewsUserUserid
+            path: '',
+            component: ViewsUserUserid
           }
         ]
       }
     ]
   },
   {
-    "path": "/about",
-    "children": [
+    path: '/about',
+    children: [
       {
-        "path": "",
-        "component": ViewsAbout
+        path: '',
+        component: ViewsAbout
       }
     ]
   },
   {
-    "path": "/:pathMatch(.*)*",
-    "children": [
+    path: '/:pathMatch(.*)*',
+    children: [
       {
-        "path": "",
-        "component": Views404
+        path: '',
+        component: Views404
       }
     ]
   }

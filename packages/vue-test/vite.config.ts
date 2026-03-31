@@ -14,7 +14,7 @@ export default defineConfig({
     onoVitePluginAutoRoutes({
       framework: 'vue',
       pagesDir: './src/views',
-      lazy: false,
+      lazy: false
       // hmr: true
     })
   ],

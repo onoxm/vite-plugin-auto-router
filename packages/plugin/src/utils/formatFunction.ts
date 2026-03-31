@@ -1,4 +1,4 @@
-import { convertFunctionToArrow } from "./convertFunctionToArrow"
+import { convertFunctionToArrow } from './convertFunctionToArrow'
 
 export const formatFunction = <T extends Record<string, any>>(
   filePath: string,

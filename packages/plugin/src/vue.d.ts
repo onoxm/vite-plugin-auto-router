@@ -7,6 +7,8 @@ export interface OnoVitePluginOptions {
   hmr?: boolean
 }
 
-declare function onoVitePluginAutoRoutesVue(options?: OnoVitePluginOptions): Plugin
+declare function onoVitePluginAutoRoutesVue(
+  options?: OnoVitePluginOptions
+): Plugin
 
 export default onoVitePluginAutoRoutesVue

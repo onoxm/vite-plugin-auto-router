@@ -10,7 +10,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     onoVitePluginAutoRoutes({
-      lazy: false,
+      lazy: false
       // hmr: true
     })
   ],
