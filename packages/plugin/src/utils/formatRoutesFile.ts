@@ -17,12 +17,14 @@ export const formatRoutesFile = (
   projectRoot: string,
   routesFile?: string
 ) => {
-  let innerRoutesFile = routesFile
-  if (!innerRoutesFile) {
-    innerRoutesFile = path.resolve(
+  let resultRoutesFile = routesFile
+  if (!resultRoutesFile) {
+    resultRoutesFile = path.resolve(
       projectRoot,
       ROUTER_FILE_MAP[framework][useTs(projectRoot) ? 'ts' : 'js']
     )
+  } else {
+    resultRoutesFile = path.resolve(projectRoot, resultRoutesFile)
   }
-  return innerRoutesFile
+  return resultRoutesFile
 }

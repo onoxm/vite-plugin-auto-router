@@ -13,6 +13,8 @@ export const generateRoutesTemplate = (
   pagesDir: string,
   projectRoot: string,
   routesFile: string | undefined,
+  // keepHome: boolean,
+  // keepRoot: boolean,
   lazy: boolean,
   hmr: boolean
 ) => {
@@ -61,6 +63,6 @@ export const generateRoutesTemplate = (
         )
 
   console.log(
-    `[ono-auto-router] Routes file generated: ${hmr ? formattedRoutesFile.replace('.tsx', '').replace('.ts', '') : formattedRoutesFile}`
+    `[ono-auto-router] Routes file generated: ${hmr ? path.resolve(formattedRoutesFile.replace('.tsx', '').replace('.ts', ''), `./autoRouter${framework === 'react' ? '.tsx' : '.ts'}`) : formattedRoutesFile}`
   )
 }

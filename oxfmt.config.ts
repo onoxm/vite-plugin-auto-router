@@ -25,6 +25,7 @@ export default defineConfig({
     'node_modules/**',
     'pnpm-lock.yaml',
     'pnpm-workspace.yaml',
-    '.gitignore'
+    '.gitignore',
+    '.gitattributes'
   ]
 })

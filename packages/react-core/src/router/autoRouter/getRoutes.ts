@@ -1,4 +1,4 @@
-import type { RouteObject } from 'react-router-dom'
+import type { RouteObject } from 'react-router'
 import { createBaseRoutes } from './createBaseRoutes'
 import { formatRoutes } from './formatRoutes'
 

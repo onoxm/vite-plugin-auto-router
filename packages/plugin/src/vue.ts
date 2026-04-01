@@ -4,14 +4,18 @@ import { formatPagesDir, generateRoutesTemplate } from './utils'
 export interface OnoVitePluginOptions {
   pagesDir?: string
   routesFile?: string
+  // keepHome?: boolean
+  // keepRoot?: boolean
   lazy?: boolean
   hmr?: boolean
 }
 
 function onoVitePluginAutoRoutesVue(options?: OnoVitePluginOptions) {
   const {
-    pagesDir = 'src/pages',
+    pagesDir = './src/pages',
     routesFile,
+    // keepHome = false,
+    // keepRoot = false,
     lazy = true,
     hmr = false
   } = options || {}
@@ -30,6 +34,8 @@ function onoVitePluginAutoRoutesVue(options?: OnoVitePluginOptions) {
         formatPagesDir(pagesDir),
         projectRoot,
         routesFile,
+        // keepHome,
+        // keepRoot,
         lazy,
         hmr
       )

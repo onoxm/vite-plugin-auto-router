@@ -5,7 +5,7 @@ export const useReactive = <T extends object>(initialState: T) => {
 
   const setState = (newState: Partial<T>) => {
     if (Array.isArray(state) && Array.isArray(newState)) {
-      state.length = 0
+      if (state.length !== 0) state.length = 0
       state.push(...newState)
     } else {
       Object.assign(state, newState)

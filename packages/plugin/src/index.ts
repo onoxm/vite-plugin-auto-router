@@ -5,6 +5,8 @@ export interface OnoVitePluginOptions {
   framework?: 'react' | 'vue'
   pagesDir?: string
   routesFile?: string
+  // keepHome?: boolean
+  // keepRoot?: boolean
   lazy?: boolean
   hmr?: boolean
 }
@@ -12,8 +14,10 @@ export interface OnoVitePluginOptions {
 function onoVitePluginAutoRoutes(options?: OnoVitePluginOptions) {
   const {
     framework = 'react',
-    pagesDir = 'src/pages',
+    pagesDir = './src/pages',
     routesFile,
+    // keepHome = false,
+    // keepRoot = false,
     lazy = true,
     hmr = false
   } = options || {}
@@ -32,6 +36,8 @@ function onoVitePluginAutoRoutes(options?: OnoVitePluginOptions) {
         formatPagesDir(pagesDir),
         projectRoot,
         routesFile,
+        // keepHome,
+        // keepRoot,
         lazy,
         hmr
       )
