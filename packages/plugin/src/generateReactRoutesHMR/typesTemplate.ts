@@ -1,4 +1,8 @@
-export const typesTemplate = (useTs: boolean, lazy: boolean) => {
+export const typesTemplate = (
+  useTs: boolean,
+  lazy: boolean,
+  keepRoot: boolean
+) => {
   return useTs
     ? `
 ${
@@ -28,9 +32,13 @@ interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
   children?: MyRouteObject[]
 }
 
-type RouteWithIsRoot = MyRouteObject & { isRoot?: boolean }
+${
+  keepRoot
+    ? ''
+    : `type RouteWithIsRoot = MyRouteObject & { isRoot?: boolean }
 
-export type PageConfig = Partial<
+`
+}export type PageConfig = Partial<
   Omit<MyRouteObject, 'Component' | 'element' | 'children' | 'path'>
 >`
     : lazy

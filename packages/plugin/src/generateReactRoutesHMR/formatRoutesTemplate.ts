@@ -1,12 +1,15 @@
-export const formatRoutesTemplate = (useTs: boolean) => {
+export const formatRoutesTemplate = (useTs: boolean, keepRoot: boolean) => {
   return `
 const processRoute = ${useTs ? '(route: MyRouteObject): MyRouteObject' : '(route)'} =>
-  cleanIsRoot(removeEmptyChildren(route))
+  ${keepRoot ? 'removeEmptyChildren(route)' : 'cleanIsRoot(removeEmptyChildren(route))'}
 
 const processRoutes = ${useTs ? '(routes: MyRouteObject[]): MyRouteObject[]' : '(routes)'} =>
   buildRouteTree(routes).map(processRoute)
 
-const handleRootRoute = ${useTs ? '(routes: (MyRouteObject & { isRoot?: boolean })[])' : '(routes)'} => {
+${
+  keepRoot
+    ? ''
+    : `const handleRootRoute = ${useTs ? '(routes: (MyRouteObject & { isRoot?: boolean })[])' : '(routes)'} => {
   let rootRoute${useTs ? ': MyRouteObject | undefined' : ' = undefined'}
   let homeRoute${useTs ? ': MyRouteObject | undefined' : ' = undefined'}
   let notFoundRoute${useTs ? ': MyRouteObject | undefined' : ' = undefined'}
@@ -47,12 +50,17 @@ const handleRootRoute = ${useTs ? '(routes: (MyRouteObject & { isRoot?: boolean 
   return result
 }
 
-const formatRoutes = (
-  routes${useTs ? ': (MyRouteObject & { isRoot?: boolean })[]' : ''}
+`
+}const formatRoutes = (
+  routes${useTs ? `: ${keepRoot ? 'MyRouteObject' : '(MyRouteObject & { isRoot?: boolean })'}[]` : ''}
 ) => {
-  if (routes.some(r => r.isRoot)) return handleRootRoute(routes)
+  ${
+    keepRoot
+      ? ''
+      : `if (routes.some(r => r.isRoot)) return handleRootRoute(routes)
 
-  if (hasDuplicateProperty(routes, 'path'))
+  `
+  }if (hasDuplicateProperty(routes, 'path'))
     throw new Error('There cannot be duplicate paths in a route')
 
   return processRoutes(routes)

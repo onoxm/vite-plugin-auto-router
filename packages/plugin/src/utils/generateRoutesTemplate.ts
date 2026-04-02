@@ -8,6 +8,59 @@ import { formatRoutesFile } from '../utils'
 import { deleteDir, deleteFile } from './deleteFile'
 import { useTs } from './useTs'
 
+const GENERATE_ROUTES = {
+  react: {
+    hmr: (
+      pagesDir: string,
+      _resolvedPagesDir: string,
+      _projectRoot: string,
+      routesPath: string,
+      lazy: boolean,
+      useTs: boolean,
+      keepHome: boolean,
+      keepRoot: boolean
+    ) =>
+      generateReactRoutesHMR(
+        pagesDir,
+        routesPath,
+        lazy,
+        useTs,
+        keepHome,
+        keepRoot
+      ),
+    normal: generateReactRoutes
+  },
+  vue: {
+    hmr: (
+      pagesDir: string,
+      _resolvedPagesDir: string,
+      _projectRoot: string,
+      routesPath: string,
+      lazy: boolean,
+      useTs: boolean,
+      keepHome: boolean,
+      keepRoot: boolean
+    ) =>
+      generateVueRoutesHMR(
+        pagesDir,
+        routesPath,
+        lazy,
+        useTs,
+        keepHome,
+        keepRoot
+      ),
+    normal: generateVueRoutes
+  }
+}
+
+const suffixArray = ['.js', '.ts', '.jsx', '.tsx'] as const
+const deleteRoutesFile = (routesDir: string) => {
+  for (const suffix of suffixArray) {
+    deleteFile(routesDir + suffix)
+  }
+  deleteDir(routesDir)
+}
+
 export const generateRoutesTemplate = (
   framework: 'react' | 'vue',
   pagesDir: string,
@@ -30,55 +83,20 @@ export const generateRoutesTemplate = (
     routesFile
   )
 
-  const isUseTs = useTs(projectRoot)
-
   const routesDir = formattedRoutesFile.split('.')[0]
 
-  deleteFile(routesDir + '.js')
-  deleteFile(routesDir + '.ts')
-  deleteFile(routesDir + '.jsx')
-  deleteFile(routesDir + '.tsx')
-  deleteDir(routesDir)
+  deleteRoutesFile(routesDir)
 
-  framework === 'react'
-    ? hmr
-      ? generateReactRoutesHMR(
-          pagesDir,
-          formattedRoutesFile,
-          lazy,
-          isUseTs,
-          keepHome,
-          keepRoot
-        )
-      : generateReactRoutes(
-          pagesDir,
-          resolvedPagesDir,
-          projectRoot,
-          formattedRoutesFile,
-          lazy,
-          isUseTs,
-          keepHome,
-          keepRoot
-        )
-    : hmr
-      ? generateVueRoutesHMR(
-          pagesDir,
-          formattedRoutesFile,
-          isUseTs,
-          lazy,
-          keepHome,
-          keepRoot
-        )
-      : generateVueRoutes(
-          pagesDir,
-          resolvedPagesDir,
-          projectRoot,
-          formattedRoutesFile,
-          lazy,
-          isUseTs,
-          keepHome,
-          keepRoot
-        )
+  GENERATE_ROUTES[framework][hmr ? 'hmr' : 'normal'](
+    pagesDir,
+    resolvedPagesDir,
+    projectRoot,
+    formattedRoutesFile,
+    lazy,
+    useTs(projectRoot),
+    keepHome,
+    keepRoot
+  )
 
   console.log(
     `[ono-auto-router] Routes file generated: ${hmr ? path.resolve(formattedRoutesFile.replace('.tsx', '').replace('.ts', ''), `./autoRouter${framework === 'react' ? '.tsx' : '.ts'}`) : formattedRoutesFile}`

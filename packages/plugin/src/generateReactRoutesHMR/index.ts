@@ -27,13 +27,13 @@ export const generateReactRoutesHMR = (
   const createRoutesTemp = lazy
     ? createRoutesLazyTemplate(pagesDir, useTs, keepHome, keepRoot)
     : createRoutesTemplate(pagesDir, useTs, keepHome, keepRoot)
-  const formatRoutesTemp = formatRoutesTemplate(useTs)
+  const formatRoutesTemp = formatRoutesTemplate(useTs, keepRoot)
   const buildRouteTreeTemp = buildRouteTreeTemplate(useTs)
-  const cleanIsRootTemp = cleanIsRootTemplate(useTs)
+  const cleanIsRootTemp = keepRoot ? '' : cleanIsRootTemplate(useTs)
   const removeEmptyChildrenTemp = removeEmptyChildrenTemplate(useTs)
   const defineConfigTemp = useTs ? defineConfigTemplate() : ''
   const getRoutesTemp = getRoutesTemplate(useTs)
-  const typesTemp = typesTemplate(useTs, lazy)
+  const typesTemp = typesTemplate(useTs, lazy, keepRoot)
   const utilsTemp = utilsTemplate(useTs)
   const autoRouterTemp = autoRouterTemplate(
     typesTemp,

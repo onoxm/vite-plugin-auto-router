@@ -14,8 +14,8 @@ import { utilsTemplate } from './utilsTemplate'
 export const generateVueRoutesHMR = (
   pagesDir: string,
   routesPath: string,
-  useTs: boolean,
   lazy: boolean,
+  useTs: boolean,
   keepHome: boolean,
   keepRoot: boolean
 ) => {
@@ -29,8 +29,8 @@ export const generateVueRoutesHMR = (
     keepHome,
     keepRoot
   )
-  const buildRouteTreeTemp = buildRouteTreeTemplate(useTs)
-  const cleanIsRootTemp = cleanIsRootTemplate(useTs)
+  const buildRouteTreeTemp = buildRouteTreeTemplate(useTs, keepRoot)
+  const cleanIsRootTemp = keepRoot ? '' : cleanIsRootTemplate(useTs)
   const removeEmptyChildrenTemp = removeEmptyChildrenTemplate(useTs)
   const defineConfigTemp = useTs ? defineConfigTemplate() : ''
   const getRoutesTemp = getRoutesTemplate()

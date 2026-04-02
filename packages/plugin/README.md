@@ -24,6 +24,22 @@ npm install -D @onoxm/vite-plugin-auto-router
 
 ## 📖 Usage Guide
 
+### Page Component Identification Rules
+
+The plugin identifies page components based on the following rules:
+
+#### React Project
+
+- **Page components**: Components with default export (`export default`) in the pages directory
+- **Regular components**: Components with named export (`export const`) in the pages directory
+
+#### Vue Project
+
+- **Page components**:
+  - Direct child components in the views directory (e.g., `src/views/about.vue`)
+  - In nested directories, only `index.vue` is considered a page component (e.g., `src/views/a/b/index.vue`)
+- **Regular components**: Non-`index.vue` files in nested directories (e.g., `src/views/a/b.vue`)
+
 ### React Project
 
 #### Install Dependencies

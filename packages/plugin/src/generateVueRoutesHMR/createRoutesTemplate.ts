@@ -105,7 +105,7 @@ const createBaseRoutes = ()${useTs ? ': MyRouteObject[]' : ''} => {
     { eager: true, import: 'default' }
   )
 
-  const result${useTs ? ': (MyRouteObject & { isRoot?: boolean })[]' : ''} = []
+  const result${useTs ? `: ${keepRoot ? 'MyRouteObject' : '(MyRouteObject & { isRoot?: boolean })'}[]` : ''} = []
 
   for (const pagePath of Object.keys(pagesComponent)) {
     const configPath = getConfigFileName(pagePath)
@@ -118,8 +118,12 @@ const createBaseRoutes = ()${useTs ? ': MyRouteObject[]' : ''} => {
       path: formatPath(path),
       name,
       component: pagesComponent[compPath],
-      isRoot: ${keepRoot ? false : "path === '/root'"},
-      ...content${useTs ? '!' : ''}
+      ${
+        keepRoot
+          ? ''
+          : `isRoot: path === '/root',
+      `
+      }...content${useTs ? '!' : ''}
     })
   }
 
@@ -134,17 +138,25 @@ const processRoutes = ${
 ): MyRouteObject[]`
       : '(routes, removeLeadingSlash)'
   } =>
-  buildRouteTree(routes, removeLeadingSlash)
+  ${
+    keepRoot
+      ? `buildRouteTree(routes, removeLeadingSlash)
+    .map(removeEmptyChildren)`
+      : `buildRouteTree(routes, removeLeadingSlash)
     .map(removeEmptyChildren)
-    .map(cleanIsRoot)
+    .map(cleanIsRoot)`
+  }
 
-const handleRootRoute = ${
-    useTs
-      ? `(
+${
+  keepRoot
+    ? ''
+    : `const handleRootRoute = ${
+        useTs
+          ? `(
   routes: (MyRouteObject & { isRoot?: boolean })[]
 ): MyRouteObject[]`
-      : '(routes)'
-  } => {
+          : '(routes)'
+      } => {
   let rootRoute${useTs ? ': (MyRouteObject & { isRoot?: boolean }) | undefined' : ' = undefined'}
   let homeRoute${useTs ? ': MyRouteObject | undefined' : ' = undefined'}
   let notFoundRoute${useTs ? ': MyRouteObject | undefined' : ' = undefined'}
@@ -179,16 +191,21 @@ const handleRootRoute = ${
 
   if (notFoundRoute) processedRoutes.push(notFoundRoute)
 
-  return processedRoutes.map(cleanIsRoot)
+  return ${keepRoot ? 'processedRoutes' : 'processedRoutes.map(cleanIsRoot)'}
 }
 
-const createRoutes = ()${useTs ? ': RouteRecordRaw[]' : ''} => {
+`
+}const createRoutes = ()${useTs ? ': RouteRecordRaw[]' : ''} => {
   const routes = createBaseRoutes()
 
-  if (routes.some((r${useTs ? ': MyRouteObject & { isRoot?: boolean }' : ''}) => r.isRoot))
+  ${
+    keepRoot
+      ? ''
+      : `if (routes.some((r${useTs ? ': MyRouteObject & { isRoot?: boolean }' : ''}) => r.isRoot))
     return handleRootRoute(routes)${useTs ? ' as RouteRecordRaw[]' : ''}
 
-  if (hasDuplicateProperty(routes, 'path'))
+  `
+  }if (hasDuplicateProperty(routes, 'path'))
     throw new Error('There cannot be duplicate paths in a route')
 
   return processRoutes(routes)${useTs ? ' as RouteRecordRaw[]' : ''}

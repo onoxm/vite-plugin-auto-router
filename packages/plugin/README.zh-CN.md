@@ -24,6 +24,22 @@ npm install -D @onoxm/vite-plugin-auto-router
 
 ## 📖 使用指南
 
+### 页面组件判定规则
+
+插件根据以下规则判定哪些组件是页面组件：
+
+#### React 项目
+
+- **页面组件**：在页面文件夹中使用默认导出（`export default`）的组件
+- **普通组件**：在页面文件夹中使用具名导出（`export const`）的组件
+
+#### Vue 项目
+
+- **页面组件**：
+  - 页面文件夹的直接子组件（如 `src/views/about.vue`）
+  - 嵌套文件夹中必须是 `index.vue` 才会被视为页面（如 `src/views/a/b/index.vue`）
+- **普通组件**：嵌套文件夹中非 `index.vue` 的文件（如 `src/views/a/b.vue`）
+
 ### React 项目
 
 #### 安装依赖

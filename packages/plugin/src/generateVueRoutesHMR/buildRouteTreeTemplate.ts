@@ -1,4 +1,4 @@
-export const buildRouteTreeTemplate = (useTs: boolean) => {
+export const buildRouteTreeTemplate = (useTs: boolean, keepRoot: boolean) => {
   return `
 const buildRouteTree = ${
     useTs
@@ -8,7 +8,7 @@ const buildRouteTree = ${
 )`
       : '(routes, removeLeadingSlash)'
   } => {
-  const routeMap = new Map${useTs ? '<string, MyRouteObject & { isRoot?: boolean }>' : ''}()
+  const routeMap = new Map${useTs ? `<string, ${keepRoot ? 'MyRouteObject' : 'MyRouteObject & { isRoot?: boolean }'}>` : ''}()
   const rootRoutes${useTs ? ': MyRouteObject[]' : ''} = []
 
   const sortedRoutes = [...routes].sort((a, b) => a.path.length - b.path.length)
@@ -25,8 +25,12 @@ const buildRouteTree = ${
     const slashIndex = path.lastIndexOf('/')
 
     if (slashIndex <= 0) {
-      const { isRoot, ...rest } = route
-      rootRoutes.push(rest)
+      ${
+        keepRoot
+          ? 'rootRoutes.push(route)'
+          : `const { isRoot, ...rest } = route
+      rootRoutes.push(rest)`
+      }
       continue
     }
 
@@ -38,8 +42,12 @@ const buildRouteTree = ${
       const childRoute = { ...route, path: relativePath }
       parentRoute.children${useTs ? '!' : ''}.push(childRoute)
     } else {
-      const { isRoot, ...rest } = route
-      rootRoutes.push(rest)
+      ${
+        keepRoot
+          ? 'rootRoutes.push(route)'
+          : `const { isRoot, ...rest } = route
+      rootRoutes.push(rest)`
+      }
     }
   }
 

@@ -5,6 +5,7 @@ export const createRoutesTemplate = (
   keepRoot: boolean
 ) => {
   return `
+
 ${
   keepHome && keepRoot
     ? ''
@@ -135,7 +136,7 @@ const createBaseRoutes = () => {
     })
   })${useTs ? ' as Record<string, PageConfig>' : ''}
 
-  const result${useTs ? ': (MyRouteObject & { isRoot?: boolean })[]' : ''} = []
+  const result${useTs ? `: ${keepRoot ? 'MyRouteObject' : '(MyRouteObject & { isRoot?: boolean })'}[]` : ''} = []
 
   for (const [pagePath, page] of formatPageModule(pagesComponent, pagesModule)) {
     const compPath = getCompPathFromConfig(pagePath)
@@ -151,8 +152,12 @@ const createBaseRoutes = () => {
       ...page,
       path: routePath,
       type: page?.type,
-      isRoot: ${keepRoot ? false : "processedPath === '/root'"},
-      element: <Component />
+      ${
+        keepRoot
+          ? ''
+          : `isRoot: processedPath === '/root',
+      `
+      }element: Component
     })
   }
 

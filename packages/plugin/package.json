@@ -1,6 +1,6 @@
 {
   "name": "@onoxm/vite-plugin-auto-router",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "a vite plugin for automatically generating react or vue route files",
   "keywords": [
     "auto-router",
