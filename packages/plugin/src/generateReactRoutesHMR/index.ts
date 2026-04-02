@@ -17,14 +17,16 @@ export const generateReactRoutesHMR = (
   pagesDir: string,
   routesPath: string,
   lazy: boolean,
-  useTs: boolean
+  useTs: boolean,
+  keepHome: boolean,
+  keepRoot: boolean
 ) => {
   const routesDir = routesPath.split('.')[0]
 
   const indexTemp = indexTemplate(useTs)
   const createRoutesTemp = lazy
-    ? createRoutesLazyTemplate(pagesDir, useTs)
-    : createRoutesTemplate(pagesDir, useTs)
+    ? createRoutesLazyTemplate(pagesDir, useTs, keepHome, keepRoot)
+    : createRoutesTemplate(pagesDir, useTs, keepHome, keepRoot)
   const formatRoutesTemp = formatRoutesTemplate(useTs)
   const buildRouteTreeTemp = buildRouteTreeTemplate(useTs)
   const cleanIsRootTemp = cleanIsRootTemplate(useTs)

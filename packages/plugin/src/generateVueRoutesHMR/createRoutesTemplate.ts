@@ -1,7 +1,9 @@
 export const createRoutesTemplate = (
   pagesDir: string,
   useTs: boolean,
-  lazy: boolean
+  lazy: boolean,
+  keepHome: boolean,
+  keepRoot: boolean
 ) => {
   return `
 const pathCache = new Map${useTs ? '<string, { compPath: string; basePath: string }>' : ''}()
@@ -71,8 +73,12 @@ const getPathsFromConfig = ${useTs ? '(configPath: string)' : '(configPath)'} =>
 
 const formatPath = ${useTs ? '(path: string): string' : '(path)'} => {
   const lowerPath = path.toLowerCase()
-  if (lowerPath === '/home') return '/'
-  if (lowerPath === '/notfound' || path === '/404') return '/:pathMatch(.*)*'
+  ${
+    keepHome
+      ? ''
+      : `if (lowerPath === '/home') return '/'
+  `
+  }if (lowerPath === '/notfound' || path === '/404') return '/:pathMatch(.*)*'
   return path.replace('/index.${useTs ? 'ts' : 'js'}', '') || '/'
 }
 
@@ -112,7 +118,7 @@ const createBaseRoutes = ()${useTs ? ': MyRouteObject[]' : ''} => {
       path: formatPath(path),
       name,
       component: pagesComponent[compPath],
-      isRoot: path === '/root',
+      isRoot: ${keepRoot ? false : "path === '/root'"},
       ...content${useTs ? '!' : ''}
     })
   }

@@ -33,10 +33,9 @@ const handleRootRoute = (routes: (MyRouteObject & { isRoot?: boolean })[]) => {
   if (hasDuplicateProperty(filteredRoutes, 'path'))
     throw new Error('There cannot be duplicate paths in a route')
 
-  const children = [
-    homeRoute && { ...homeRoute, index: true },
-    ...processRoutes(filteredRoutes)
-  ].filter((route): route is NonNullable<typeof route> => Boolean(route))
+  const children = [homeRoute, ...processRoutes(filteredRoutes)].filter(
+    (route): route is NonNullable<typeof route> => Boolean(route)
+  )
 
   const result: MyRouteObject[] = []
 

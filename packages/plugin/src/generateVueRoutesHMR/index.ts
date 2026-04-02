@@ -15,12 +15,20 @@ export const generateVueRoutesHMR = (
   pagesDir: string,
   routesPath: string,
   useTs: boolean,
-  lazy: boolean
+  lazy: boolean,
+  keepHome: boolean,
+  keepRoot: boolean
 ) => {
   const routesDir = routesPath.split('.')[0]
 
   const indexTemp = indexTemplate(useTs)
-  const createRoutesTemp = createRoutesTemplate(pagesDir, useTs, lazy)
+  const createRoutesTemp = createRoutesTemplate(
+    pagesDir,
+    useTs,
+    lazy,
+    keepHome,
+    keepRoot
+  )
   const buildRouteTreeTemp = buildRouteTreeTemplate(useTs)
   const cleanIsRootTemp = cleanIsRootTemplate(useTs)
   const removeEmptyChildrenTemp = removeEmptyChildrenTemplate(useTs)

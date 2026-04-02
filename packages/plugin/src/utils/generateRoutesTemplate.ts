@@ -13,8 +13,8 @@ export const generateRoutesTemplate = (
   pagesDir: string,
   projectRoot: string,
   routesFile: string | undefined,
-  // keepHome: boolean,
-  // keepRoot: boolean,
+  keepHome: boolean,
+  keepRoot: boolean,
   lazy: boolean,
   hmr: boolean
 ) => {
@@ -42,24 +42,42 @@ export const generateRoutesTemplate = (
 
   framework === 'react'
     ? hmr
-      ? generateReactRoutesHMR(pagesDir, formattedRoutesFile, lazy, isUseTs)
+      ? generateReactRoutesHMR(
+          pagesDir,
+          formattedRoutesFile,
+          lazy,
+          isUseTs,
+          keepHome,
+          keepRoot
+        )
       : generateReactRoutes(
           pagesDir,
           resolvedPagesDir,
           projectRoot,
           formattedRoutesFile,
           lazy,
-          isUseTs
+          isUseTs,
+          keepHome,
+          keepRoot
         )
     : hmr
-      ? generateVueRoutesHMR(pagesDir, formattedRoutesFile, isUseTs, lazy)
+      ? generateVueRoutesHMR(
+          pagesDir,
+          formattedRoutesFile,
+          isUseTs,
+          lazy,
+          keepHome,
+          keepRoot
+        )
       : generateVueRoutes(
           pagesDir,
           resolvedPagesDir,
           projectRoot,
           formattedRoutesFile,
           lazy,
-          isUseTs
+          isUseTs,
+          keepHome,
+          keepRoot
         )
 
   console.log(

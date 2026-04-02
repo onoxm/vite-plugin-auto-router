@@ -10,6 +10,8 @@ English | [中文](./README.zh-CN.md)
 - Supports both React and Vue frameworks
 - Convention-based routing, automatically mapped by directory structure
 - Supports dynamic route `[id]` syntax
+- `home` page path automatically converted to `/` (configurable)
+- `root` page as root route container (configurable)
 - Configurable lazy loading and hot module replacement
 - Supports page-level configuration files
 - TypeScript type safety
@@ -417,6 +419,8 @@ export const routes: RouteRecordRaw[] = [
 | `framework`  | `'react' \| 'vue'` | `'react'`       | Framework type                      |
 | `pagesDir`   | `string`           | `'./src/pages'` | Pages directory                     |
 | `routesFile` | `string`           | `undefined`     | Generated route file path           |
+| `keepHome`   | `boolean`          | `false`         | Whether to keep home page path      |
+| `keepRoot`   | `boolean`          | `false`         | Whether to keep root page path      |
 | `lazy`       | `boolean`          | `true`          | Whether to enable lazy loading      |
 | `hmr`        | `boolean`          | `false`         | Whether to enable hot module update |
 

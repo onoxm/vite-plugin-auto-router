@@ -133,7 +133,9 @@ export const generateVueRoutes = async (
   projectRoot: string,
   routesDir: string,
   lazy: boolean,
-  useTs: boolean
+  useTs: boolean,
+  keepHome: boolean,
+  keepRoot: boolean
 ) => {
   const cachedRoutes: Map<string, CachedRoute> = new Map()
   const componentNames: Set<string> = new Set()
@@ -166,7 +168,9 @@ export const generateVueRoutes = async (
     pagesComponent,
     pagesConfig,
     pagesDir,
-    useTs
+    useTs,
+    keepHome,
+    keepRoot
   )
   const formattedRoutes = formatRoutes(baseRoutes)
 

@@ -1,11 +1,26 @@
-export const createRoutesTemplate = (pagesDir: string, useTs: boolean) => {
+export const createRoutesTemplate = (
+  pagesDir: string,
+  useTs: boolean,
+  keepHome: boolean,
+  keepRoot: boolean
+) => {
   return `
-const PATH_REPLACEMENTS${useTs ? ': Record<string, string>' : ''} = {
-  '/home': '/',
-  '/root': '/'
+${
+  keepHome && keepRoot
+    ? ''
+    : `const PATH_REPLACEMENTS${useTs ? ': Record<string, string>' : ''} = {
+${
+  !keepHome && !keepRoot
+    ? `  '/home': '/',
+  '/root': '/'`
+    : keepHome
+      ? "'/root': '/'"
+      : "'/home': '/'"
+}
 }
 
-const getConfigFileName = ${useTs ? '(pagePath: string): string' : '(pagePath)'} => {
+`
+}const getConfigFileName = ${useTs ? '(pagePath: string): string' : '(pagePath)'} => {
   if (pagePath.endsWith('.${useTs ? 'tsx' : 'jsx'}')) {
     return pagePath.slice(0, -4) + '.config.${useTs ? 'ts' : 'js'}'
   }
@@ -27,11 +42,15 @@ const formatPageModule = (${
 }
 
 const normalizePath = ${useTs ? '(pathStr: string): string' : '(pathStr)'} => {
-  if (PATH_REPLACEMENTS[pathStr]) {
+${
+  keepHome && keepRoot
+    ? ''
+    : `  if (PATH_REPLACEMENTS[pathStr]) {
     return PATH_REPLACEMENTS[pathStr]
   }
 
-  const lowerPath = pathStr.toLowerCase()
+`
+}  const lowerPath = pathStr.toLowerCase()
   if (lowerPath === '/notfound' || pathStr === '/404') {
     return '/*'
   }
@@ -132,7 +151,7 @@ const createBaseRoutes = () => {
       ...page,
       path: routePath,
       type: page?.type,
-      isRoot: processedPath === '/root',
+      isRoot: ${keepRoot ? false : "processedPath === '/root'"},
       element: <Component />
     })
   }

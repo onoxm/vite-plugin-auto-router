@@ -42,8 +42,23 @@ const getDirname = (filePath: string): string => {
   return parts.join('/')
 }
 
-const normalizePath = (pathStr: string): string => {
-  const normalized = PATH_REPLACEMENTS[pathStr]
+const checkKeepSpecialPath = (
+  pathStr: string,
+  keepHome: boolean,
+  keepRoot: boolean
+) => {
+  if (keepHome && pathStr === '/home') return '/home'
+  if (keepRoot && pathStr === '/root') return '/root'
+
+  return PATH_REPLACEMENTS[pathStr]
+}
+
+const normalizePath = (
+  pathStr: string,
+  keepHome: boolean,
+  keepRoot: boolean
+): string => {
+  const normalized = checkKeepSpecialPath(pathStr, keepHome, keepRoot)
   if (normalized) return normalized
 
   const lowerPath = pathStr.toLowerCase()
@@ -93,7 +108,9 @@ export const createBaseRoutes = async (
   pagesComponent: Record<string, string>,
   pagesConfig: Record<string, PageConfig>,
   pagesDir: string,
-  useTs: boolean
+  useTs: boolean,
+  keepHome: boolean,
+  keepRoot: boolean
 ) => {
   const result: (MyRouteObject & { isRoot?: boolean })[] = []
 
@@ -108,13 +125,13 @@ export const createBaseRoutes = async (
 
     const rawPath = getRawPathFromConfig(pagePath, `/${pagesDir}`, useTs) || '/'
     const processedPath = replaceBracketsWithColon(rawPath, useTs, 'react')
-    const routePath = normalizePath(processedPath)
+    const routePath = normalizePath(processedPath, keepHome, keepRoot)
 
     result.push({
       ...page,
       path: routePath,
       type: page?.type,
-      isRoot: processedPath === '/root',
+      isRoot: keepRoot ? false : processedPath === '/root',
       element: pagesComponent[compPath]
     })
   }

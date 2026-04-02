@@ -10,6 +10,8 @@
 - 支持 React 和 Vue 双框架
 - 约定式路由，按目录结构自动映射
 - 支持动态路由 `[id]` 语法
+- `home` 页面路径自动转换为 `/`（可配置）
+- `root` 页面作为根路由容器（可配置）
 - 可配置懒加载和热更新
 - 支持页面级配置文件
 - TypeScript 类型安全
@@ -416,6 +418,8 @@ export const routes: RouteRecordRaw[] = [
 | `framework`  | `'react' \| 'vue'` | `'react'`       | 框架类型           |
 | `pagesDir`   | `string`           | `'./src/pages'` | 页面目录           |
 | `routesFile` | `string`           | `undefined`     | 生成的路由文件路径 |
+| `keepHome`   | `boolean`          | `false`         | 是否保留 home 页面 |
+| `keepRoot`   | `boolean`          | `false`         | 是否保留 root 页面 |
 | `lazy`       | `boolean`          | `true`          | 是否启用懒加载     |
 | `hmr`        | `boolean`          | `false`         | 是否启用热更新     |
 
