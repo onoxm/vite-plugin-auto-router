@@ -113,7 +113,7 @@ const createBaseRoutes = (): MyRouteObject[] => {
       path: formatPath(path),
       name,
       component: pagesComponent[compPath],
-      isRoot: path === '/root',
+      isRoot: path === '/__root__',
       ...content!
     })
   }

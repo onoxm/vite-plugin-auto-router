@@ -4,7 +4,7 @@ import { replaceBracketsWithColon } from './utils'
 
 const PATH_REPLACEMENTS: Record<string, string> = {
   '/home': '/',
-  '/root': '/'
+  '/__root__': '/'
 }
 
 const getConfigFileName = (pagePath: string): string => {
@@ -133,7 +133,7 @@ export const createBaseRoutes = () => {
       ...page,
       path: routePath,
       type: page?.type,
-      isRoot: processedPath === '/root',
+      isRoot: processedPath === '/__root__',
       element: <Component />
     })
   }

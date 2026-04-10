@@ -2,7 +2,7 @@
 
 A Vite plugin for automatically generating React or Vue route files.
 
-English | [中文](./README.zh-CN.md)
+English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
 
 ## ✨ Features
 
@@ -11,7 +11,7 @@ English | [中文](./README.zh-CN.md)
 - Convention-based routing, automatically mapped by directory structure
 - Supports dynamic route `[id]` syntax
 - `home` page path automatically converted to `/` (configurable)
-- `root` page as root route container (configurable)
+- `__root__` page as root route container (configurable)
 - Configurable lazy loading and hot module replacement
 - Supports page-level configuration files
 - TypeScript type safety
@@ -67,7 +67,7 @@ export default defineConfig({
 src/
 ├── pages/
 │   ├── index.tsx
-│   ├── root.tsx
+│   ├── __root__.tsx
 │   ├── 404.tsx
 │   └── user/
 │       ├── index.tsx
@@ -79,7 +79,7 @@ src/
 #### Special Pages
 
 - **`home` page**: Path automatically converted to `/`, used as home route
-- **`root` page**: Used as root route container, wrapping all other routes
+- **`__root__` page**: Used as root route container, wrapping all other routes
 - **`404` or `notfound` page**: Path automatically converted to `/*`, used as 404 route
 
 #### Page Configuration
@@ -109,7 +109,7 @@ Generated route structure:
 import type { RouteObject } from 'react-router'
 import Pages404 from './../pages/404.tsx'
 import Pages from './../pages/index.tsx'
-import PagesRoot from './../pages/root.tsx'
+import PagesRoot from './../pages/__root__.tsx'
 import PagesUser from './../pages/user/index.tsx'
 import PagesUserId from './../pages/user/[id]/index.tsx'
 
@@ -181,7 +181,7 @@ Generated route structure:
 import type { RouteObject } from 'react-router'
 import Pages404 from './../pages/404.tsx'
 import Pages from './../pages/index.tsx'
-import PagesRoot from './../pages/root.tsx'
+import PagesRoot from './../pages/__root__.tsx'
 import PagesUser from './../pages/user/index.tsx'
 import PagesUserId from './../pages/user/[id]/index.tsx'
 
@@ -275,7 +275,7 @@ src/
 #### Special Pages
 
 - **`home` page**: Path automatically converted to `/`, used as home route
-- **`root` page**: Used as root route container, wrapping all other routes
+- **`__root__` page**: Used as root route container, wrapping all other routes
 - **`404` or `notfound` page**: Path automatically converted to `/:pathMatch(.*)*`, used as 404 route
 
 #### Page Configuration
@@ -430,15 +430,15 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option       | Type               | Default         | Description                         |
-| ------------ | ------------------ | --------------- | ----------------------------------- |
-| `framework`  | `'react' \| 'vue'` | `'react'`       | Framework type                      |
-| `pagesDir`   | `string`           | `'./src/pages'` | Pages directory                     |
-| `routesFile` | `string`           | `undefined`     | Generated route file path           |
-| `keepHome`   | `boolean`          | `false`         | Whether to keep home page path      |
-| `keepRoot`   | `boolean`          | `false`         | Whether to keep root page path      |
-| `lazy`       | `boolean`          | `true`          | Whether to enable lazy loading      |
-| `hmr`        | `boolean`          | `false`         | Whether to enable hot module update |
+| Option       | Type               | Default         | Description                          |
+| ------------ | ------------------ | --------------- | ------------------------------------ |
+| `framework`  | `'react' \| 'vue'` | `'react'`       | Framework type                       |
+| `pagesDir`   | `string`           | `'./src/pages'` | Pages directory                      |
+| `routesFile` | `string`           | `undefined`     | Generated route file path            |
+| `keepHome`   | `boolean`          | `false`         | Whether to keep `home` page path     |
+| `keepRoot`   | `boolean`          | `false`         | Whether to keep `__root__` page path |
+| `lazy`       | `boolean`          | `true`          | Whether to enable lazy loading       |
+| `hmr`        | `boolean`          | `false`         | Whether to enable hot module update  |
 
 ### Page Configuration
 

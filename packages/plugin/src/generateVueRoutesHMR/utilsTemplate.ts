@@ -12,7 +12,7 @@ const hasDuplicateProperty = ${useTs ? '<T>(items: T[], propName: keyof T)' : '(
 }
 
 const replaceBracketsWithColon = ${useTs ? '(str: string)' : '(str)'} => {
-  return str.replace(/\\[([^\\]]+)\\]/g, ':$1').replace('.tsx', '')
+  return str.replace(/\\[([^\\]]+)\\]/g, ':$1').replace('.vue', '')
 }
 `
 }

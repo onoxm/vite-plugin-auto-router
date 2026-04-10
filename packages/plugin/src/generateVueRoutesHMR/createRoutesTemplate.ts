@@ -121,7 +121,7 @@ const createBaseRoutes = ()${useTs ? ': MyRouteObject[]' : ''} => {
       ${
         keepRoot
           ? ''
-          : `isRoot: path === '/root',
+          : `isRoot: path === '/__root__',
       `
       }...content${useTs ? '!' : ''}
     })

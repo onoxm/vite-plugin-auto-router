@@ -2,7 +2,7 @@
 
 一个用于自动生成 React 或 Vue 路由文件的 Vite 插件。
 
-[English](./README.md) | 中文
+[English](https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router) | 中文
 
 ## ✨ 特性
 
@@ -11,7 +11,7 @@
 - 约定式路由，按目录结构自动映射
 - 支持动态路由 `[id]` 语法
 - `home` 页面路径自动转换为 `/`（可配置）
-- `root` 页面作为根路由容器（可配置）
+- `__root__` 页面作为根路由容器（可配置）
 - 可配置懒加载和热更新
 - 支持页面级配置文件
 - TypeScript 类型安全
@@ -67,7 +67,7 @@ export default defineConfig({
 src/
 ├── pages/
 │   ├── index.tsx
-│   ├── root.tsx
+│   ├── __root__.tsx
 │   ├── 404.tsx
 │   └── user/
 │       ├── index.tsx
@@ -79,7 +79,7 @@ src/
 #### 特殊页面
 
 - **`home` 页面**：路径会自动转换为 `/`，作为首页路由
-- **`root` 页面**：作为根路由容器，包裹所有其他路由
+- **`__root__` 页面**：作为根路由容器，包裹所有其他路由
 - **`404` 或 `notfound` 页面**：路径会自动转换为 `/*`，作为 404 路由
 
 #### 页面配置
@@ -109,7 +109,7 @@ export default defineConfig({
 import type { RouteObject } from 'react-router'
 import Pages404 from './../pages/404.tsx'
 import Pages from './../pages/index.tsx'
-import PagesRoot from './../pages/root.tsx'
+import PagesRoot from './../pages/__root__.tsx'
 import PagesUser from './../pages/user/index.tsx'
 import PagesUserId from './../pages/user/[id]/index.tsx'
 
@@ -181,7 +181,7 @@ export default defineConfig({
 import type { RouteObject } from 'react-router'
 import Pages404 from './../pages/404.tsx'
 import Pages from './../pages/index.tsx'
-import PagesRoot from './../pages/root.tsx'
+import PagesRoot from './../pages/__root__.tsx'
 import PagesUser from './../pages/user/index.tsx'
 import PagesUserId from './../pages/user/[id]/index.tsx'
 
@@ -275,7 +275,7 @@ src/
 #### 特殊页面
 
 - **`home` 页面**：路径会自动转换为 `/`，作为首页路由
-- **`root` 页面**：作为根路由容器，包裹所有其他路由
+- **`__root__` 页面**：作为根路由容器，包裹所有其他路由
 - **`404` 或 `notfound` 页面**：路径会自动转换为 `/:pathMatch(.*)*`，作为 404 路由
 
 #### 页面配置
@@ -429,15 +429,15 @@ export const routes: RouteRecordRaw[] = [
 
 ### 插件配置
 
-| 选项         | 类型               | 默认值          | 说明               |
-| ------------ | ------------------ | --------------- | ------------------ |
-| `framework`  | `'react' \| 'vue'` | `'react'`       | 框架类型           |
-| `pagesDir`   | `string`           | `'./src/pages'` | 页面目录           |
-| `routesFile` | `string`           | `undefined`     | 生成的路由文件路径 |
-| `keepHome`   | `boolean`          | `false`         | 是否保留 home 页面 |
-| `keepRoot`   | `boolean`          | `false`         | 是否保留 root 页面 |
-| `lazy`       | `boolean`          | `true`          | 是否启用懒加载     |
-| `hmr`        | `boolean`          | `false`         | 是否启用热更新     |
+| 选项         | 类型               | 默认值          | 说明                     |
+| ------------ | ------------------ | --------------- | ------------------------ |
+| `framework`  | `'react' \| 'vue'` | `'react'`       | 框架类型                 |
+| `pagesDir`   | `string`           | `'./src/pages'` | 页面目录                 |
+| `routesFile` | `string`           | `undefined`     | 生成的路由文件路径       |
+| `keepHome`   | `boolean`          | `false`         | 是否保留 `home` 页面     |
+| `keepRoot`   | `boolean`          | `false`         | 是否保留 `__root__` 页面 |
+| `lazy`       | `boolean`          | `true`          | 是否启用懒加载           |
+| `hmr`        | `boolean`          | `false`         | 是否启用热更新           |
 
 ### 页面配置
 

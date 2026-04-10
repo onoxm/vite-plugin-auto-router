@@ -3,7 +3,7 @@ import type { MyRouteObject, PageConfig } from './types'
 
 const PATH_REPLACEMENTS: Record<string, string> = {
   '/home': '/',
-  '/root': '/'
+  '/__root__': '/'
 }
 
 const getConfigFileName = (pagePath: string, useTs: boolean): string => {
@@ -48,7 +48,7 @@ const checkKeepSpecialPath = (
   keepRoot: boolean
 ) => {
   if (keepHome && pathStr === '/home') return '/home'
-  if (keepRoot && pathStr === '/root') return '/root'
+  if (keepRoot && pathStr === '/__root__') return '/__root__'
 
   return PATH_REPLACEMENTS[pathStr]
 }
@@ -131,7 +131,7 @@ export const createBaseRoutes = async (
       ...page,
       path: routePath,
       type: page?.type,
-      isRoot: keepRoot ? false : processedPath === '/root',
+      isRoot: keepRoot ? false : processedPath === '/__root__',
       element: pagesComponent[compPath]
     })
   }

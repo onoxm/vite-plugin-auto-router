@@ -4,7 +4,7 @@
   const msg = ref('Hello World!')
 </script>
 
-<template v-slot:header>
+<template #header>
   {{ msg }}
 </template>
 

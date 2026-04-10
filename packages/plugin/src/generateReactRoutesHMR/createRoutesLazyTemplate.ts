@@ -13,9 +13,9 @@ ${
 ${
   !keepHome && !keepRoot
     ? `  '/home': '/',
-  '/root': '/'`
+  '/__root__': '/'`
     : keepHome
-      ? "'/root': '/'"
+      ? "'/__root__': '/'"
       : "'/home': '/'"
 }
 }
@@ -189,7 +189,7 @@ const createBaseRoutes = () => {
       ${
         keepRoot
           ? ''
-          : `isRoot: processedPath === '/root',
+          : `isRoot: processedPath === '/__root__',
       `
       }element: Component
     })
