@@ -121,14 +121,12 @@ export const createBaseRoutes = async (
     const rawPath = getRawPathFromConfig(pagePath, `/${pagesDir}`, useTs) || '/'
     const processedPath = replaceBracketsWithColon(rawPath, useTs, 'vue')
     const routePath = normalizePath(processedPath, keepHome, keepRoot)
-    const name = processedPath.split('/').filter(Boolean).join('-') || 'index'
 
     const { path: replacePath, ...rest } = page
 
     result.push(
       Object.assign(
         {
-          name,
           path: routePath,
           isRoot: keepRoot ? false : processedPath === '/__root__',
           component: pagesComponent[compPath],

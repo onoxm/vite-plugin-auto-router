@@ -133,7 +133,6 @@ const createBaseRoutes = (): MyRouteObject[] => {
     const content = pagesModule[configPath] || {}
     const { compPath, basePath } = getPathsFromConfig(configPath)
     const path = replaceBracketsWithColon(basePath || '/')
-    const name = path.split('/').filter(Boolean).join('-') || 'index'
 
     const { path: replacePath, ...rest } = content
     const formattedPath = formatPath(path)
@@ -142,7 +141,6 @@ const createBaseRoutes = (): MyRouteObject[] => {
       Object.assign(
         {
           path: formattedPath,
-          name,
           component: pagesComponent[compPath],
           isRoot: path === '/__root__',
           ...rest
