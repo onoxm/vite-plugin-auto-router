@@ -154,7 +154,6 @@ const createBaseRoutes = () => {
     result.push(
       Object.assign(
         {
-          ...rest,
           path: routePath,
           type: page?.type,
           ${
@@ -162,7 +161,8 @@ const createBaseRoutes = () => {
               ? ''
               : `isRoot: processedPath === '/__root__',
             `
-          }element: <Component />
+          }element: <Component />,
+          ...rest
         },
         (replacePath && { replacePath }) || {}
       )

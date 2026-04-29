@@ -132,11 +132,10 @@ export const createBaseRoutes = async (
     result.push(
       Object.assign(
         {
-          ...rest,
           path: routePath,
-          type: page?.type,
           isRoot: keepRoot ? false : processedPath === '/__root__',
-          element: pagesComponent[compPath]
+          element: pagesComponent[compPath],
+          ...rest
         },
         replacePath
           ? {

@@ -29,10 +29,12 @@ export const routes: RouteRecordRaw[] = [
     ]
   },
   {
+    name: 'a',
     path: '/a',
     component: ViewsA,
     children: [
       {
+        name: 'b',
         path: 'ba',
         component: ViewsAB,
         children: [
@@ -41,6 +43,7 @@ export const routes: RouteRecordRaw[] = [
             children: [
               {
                 path: '',
+                name: 'a-b-c',
                 component: ViewsABC
               }
             ]
@@ -50,6 +53,7 @@ export const routes: RouteRecordRaw[] = [
     ]
   },
   {
+    name: 'user',
     path: '/user',
     component: ViewsUser,
     children: [
@@ -58,6 +62,7 @@ export const routes: RouteRecordRaw[] = [
         children: [
           {
             path: '',
+            name: 'user-:userId',
             component: ViewsUserUserid
           }
         ]
@@ -69,6 +74,7 @@ export const routes: RouteRecordRaw[] = [
     children: [
       {
         path: '/about1',
+        name: 'about',
         component: ViewsAbout
       }
     ]
@@ -78,6 +84,7 @@ export const routes: RouteRecordRaw[] = [
     children: [
       {
         path: '',
+        name: '404',
         component: Views404
       }
     ]
