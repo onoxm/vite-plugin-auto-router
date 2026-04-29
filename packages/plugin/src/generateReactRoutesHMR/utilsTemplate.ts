@@ -13,5 +13,33 @@ const hasDuplicateProperty = ${useTs ? '<T, K extends keyof T>(items: T[], propN
 
 const replaceBracketsWithColon = ${useTs ? '(str: string)' : '(str)'} => {
   return str.replace(/\\[([^\\]]+)\\]/g, ':$1').replace('.tsx', '')
+}
+
+export const replacePaths = ${useTs ? '(routes: MyRouteObject[]): RouteObject[]' : '(routes)'} => {
+  return routes.map(route => {
+    if (!('replacePath' in route) && !route.children?.length) {
+      return route${useTs ? ' as RouteObject' : ''}
+    }
+
+    const { replacePath, children, ...rest } = route
+    const newRoute = { ...rest }
+
+    if (replacePath) {
+      if (replacePath.includes('[currentPath]')) {
+        const currentPath = newRoute.path
+        newRoute.path = replacePath.replace('[currentPath]', currentPath)
+      } else {
+        newRoute.path = replacePath
+      }
+    }
+
+    if (children?.length) {
+      ${useTs ? ';(newRoute as MyRouteObject)' : 'newRoute'}.children = replacePaths(
+        children
+      )${useTs ? ' as RouteObject[]' : ''}
+    }
+
+    return newRoute${useTs ? ' as RouteObject' : ''}
+  })
 }`
 }

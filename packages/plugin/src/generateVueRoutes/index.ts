@@ -16,6 +16,7 @@ import { createBaseRoutes } from './createBaseRoutes'
 import { formatRoutes } from './formatRoutes'
 import { formatTemplate, generateImportList } from './formatTemplate'
 import { generateVueRoutesTemplate } from './generateVueRoutesTemplate'
+import { replacePaths } from './replacePaths'
 import type { CachedRoute, PageConfig } from './types'
 
 const INDEX_VUE_SUFFIX = 'index.vue'
@@ -172,7 +173,7 @@ export const generateVueRoutes = async (
     keepHome,
     keepRoot
   )
-  const formattedRoutes = formatRoutes(baseRoutes)
+  const formattedRoutes = replacePaths(formatRoutes(baseRoutes))
 
   const temp = formatTemplate(
     generateVueRoutesTemplate(

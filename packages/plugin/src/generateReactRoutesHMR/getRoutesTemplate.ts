@@ -1,9 +1,8 @@
-export const getRoutesTemplate = (useTs: boolean) => {
+export const getRoutesTemplate = () => {
   return `
 const getRoutes = () => {
   const baseRoutes = createBaseRoutes()
-  const formattedRoutes = formatRoutes(baseRoutes)${useTs ? ' as RouteObject[]' : ''}
-  return formattedRoutes
+  return replacePaths(formatRoutes(baseRoutes))
 }
 
 export const routes = getRoutes()`

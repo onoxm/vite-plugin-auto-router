@@ -148,17 +148,25 @@ const createBaseRoutes = () => {
     const routePath = normalizePath(processedPath)
 
     const Component = pagesComponent[compPath]
-    result.push({
-      ...page,
-      path: routePath,
-      type: page?.type,
-      ${
-        keepRoot
-          ? ''
-          : `isRoot: processedPath === '/__root__',
-      `
-      }element: Component
-    })
+
+    const { path: replacePath, ...rest } = page
+
+    result.push(
+      Object.assign(
+        {
+          ...rest,
+          path: routePath,
+          type: page?.type,
+          ${
+            keepRoot
+              ? ''
+              : `isRoot: processedPath === '/__root__',
+            `
+          }element: <Component />
+        },
+        (replacePath && { replacePath }) || {}
+      )
+    )
   }
 
   return result

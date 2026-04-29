@@ -9,6 +9,32 @@ export const createRoutesTemplate = (
 const pathCache = new Map${useTs ? '<string, { compPath: string; basePath: string }>' : ''}()
 const basenameCache = new Map${useTs ? '<string, string>' : ''}()
 
+const replacePaths = ${useTs ? '(routes: MyRouteObject[]): RouteRecordRaw[]' : '(routes)'} => {
+  return routes.map(route => {
+    if (!('replacePath' in route) && !route.children?.length) {
+      return route${useTs ? ' as RouteRecordRaw' : ''}
+    }
+
+    const { replacePath, children, ...rest } = route
+    const newRoute = { ...rest }
+
+    if (replacePath) {
+      if (replacePath.includes('[currentPath]')) {
+        const currentPath = newRoute.path
+        newRoute.path = replacePath.replace('[currentPath]', currentPath)
+      } else {
+        newRoute.path = replacePath
+      }
+    }
+
+    if (children?.length) {
+      ${useTs ? ';(newRoute as MyRouteObject)' : 'newRoute'}.children = replacePaths(children)
+    }
+
+    return newRoute${useTs ? ' as RouteRecordRaw' : ''}
+  })
+}
+
 const normalizePagePath = ${useTs ? '(key: string): string' : '(key)'} => {
   if (key.includes('index.vue')) return key.replace('index.vue', 'index.${useTs ? 'ts' : 'js'}')
   if (key.includes('root.vue')) return key.replace('root.vue', 'root/index.${useTs ? 'ts' : 'js'}')
@@ -114,17 +140,25 @@ const createBaseRoutes = ()${useTs ? ': MyRouteObject[]' : ''} => {
     const path = replaceBracketsWithColon(basePath || '/')
     const name = path.split('/').filter(Boolean).join('-') || 'index'
 
-    result.push({
-      path: formatPath(path),
-      name,
-      component: pagesComponent[compPath],
-      ${
-        keepRoot
-          ? ''
-          : `isRoot: path === '/__root__',
-      `
-      }...content${useTs ? '!' : ''}
-    })
+    const { path: replacePath, ...rest } = content
+    const formattedPath = formatPath(path)
+
+    result.push(
+      Object.assign(
+        {
+          path: formattedPath,
+          name,
+          component: pagesComponent[compPath],
+          ${
+            keepRoot
+              ? ''
+              : `isRoot: path === '/__root__',
+          `
+          }...rest
+        },
+        replacePath ? { replacePath } : {}
+      )
+    )
   }
 
   return result
@@ -202,13 +236,13 @@ ${
     keepRoot
       ? ''
       : `if (routes.some((r${useTs ? ': MyRouteObject & { isRoot?: boolean }' : ''}) => r.isRoot))
-    return handleRootRoute(routes)${useTs ? ' as RouteRecordRaw[]' : ''}
+    return replacePaths(handleRootRoute(routes))
 
   `
   }if (hasDuplicateProperty(routes, 'path'))
     throw new Error('There cannot be duplicate paths in a route')
 
-  return processRoutes(routes)${useTs ? ' as RouteRecordRaw[]' : ''}
+  return replacePaths(processRoutes(routes))
 }
 `
 }

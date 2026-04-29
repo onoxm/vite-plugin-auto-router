@@ -16,7 +16,7 @@ import PagesUserId from './../pages/user/[id]/index.tsx'
 import PagesUserIdUid from './../pages/user/[id]/[uid].tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'path' | 'Component' | 'element' | 'children'> & {
+  Omit<RouteObject, 'Component' | 'element' | 'children'> & {
     type?: 'single' | 'wrap'
   }
 >
@@ -34,7 +34,7 @@ export const routes: RouteObject[] = [
         index: true
       },
       {
-        path: '/a',
+        path: '/ab',
         element: <PagesA />,
         children: [
           {
@@ -131,7 +131,7 @@ export const routes: RouteObject[] = [
         ]
       },
       {
-        path: '/about',
+        path: '/about1',
         element: <PagesAbout />,
         children: [
           {

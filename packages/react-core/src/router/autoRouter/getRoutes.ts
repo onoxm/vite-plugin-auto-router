@@ -1,11 +1,10 @@
-import type { RouteObject } from 'react-router'
 import { createBaseRoutes } from './createBaseRoutes'
 import { formatRoutes } from './formatRoutes'
+import { replacePaths } from './utils'
 
 const getRoutes = () => {
   const baseRoutes = createBaseRoutes()
-  const formattedRoutes = formatRoutes(baseRoutes) as RouteObject[]
-  return formattedRoutes
+  return replacePaths(formatRoutes(baseRoutes))
 }
 
 export const routes = getRoutes()

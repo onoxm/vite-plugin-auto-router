@@ -11,9 +11,10 @@ export type PageComponentLazy = Record<
 export interface MyRouteObject extends Omit<RouteObject, 'path' | 'children'> {
   path: string
   type?: 'single' | 'wrap'
+  replacePath?: string
   children?: MyRouteObject[]
 }
 
 export type PageConfig = Partial<
-  Omit<MyRouteObject, 'Component' | 'element' | 'children' | 'path'>
+  Omit<MyRouteObject, 'Component' | 'element' | 'children' | 'replacePath'>
 >

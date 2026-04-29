@@ -1,8 +1,8 @@
 import { hasDuplicateProperty } from '../utils'
-import type { MyRouteObject } from './types'
 import { buildRouteTree } from './buildRouteTree'
 import { cleanIsRoot } from './cleanIsRoot'
 import { removeEmptyChildren } from './removeEmptyChildren'
+import type { MyRouteObject } from './types'
 
 const processRoute = (route: MyRouteObject): MyRouteObject =>
   cleanIsRoot(removeEmptyChildren(route))

@@ -23,22 +23,28 @@
 </script>
 
 <template>
-  <header>
-    <div>
-      <nav>
-        <RouterLink
-          v-for="{ href, name, onclick } in menuList"
-          :key="name"
-          :to="href"
-          @click="onclick"
-        >
-          {{ name }}
-        </RouterLink>
-      </nav>
-    </div>
-  </header>
+  <div class="body">
+    <header>
+      <div>
+        <nav>
+          <RouterLink
+            v-for="{ href, name, onclick } in menuList"
+            :key="name"
+            :to="href"
+            @click="onclick"
+          >
+            {{ name }}
+          </RouterLink>
+        </nav>
+      </div>
+    </header>
 
-  <RouterView />
+    <RouterView />
+  </div>
 </template>
 
-<style scoped></style>
+<style scoped>
+  .body {
+    display: grid;
+  }
+</style>

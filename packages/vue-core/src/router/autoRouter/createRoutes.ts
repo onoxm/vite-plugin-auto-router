@@ -8,6 +8,32 @@ import { hasDuplicateProperty, replaceBracketsWithColon } from './utils'
 const pathCache = new Map<string, { compPath: string; basePath: string }>()
 const basenameCache = new Map<string, string>()
 
+const replacePaths = (routes: MyRouteObject[]): RouteRecordRaw[] => {
+  return routes.map(route => {
+    if (!('replacePath' in route) && !route.children?.length) {
+      return route as RouteRecordRaw
+    }
+
+    const { replacePath, children, ...rest } = route
+    const newRoute = { ...rest }
+
+    if (replacePath) {
+      if (replacePath.includes('[currentPath]')) {
+        const currentPath = newRoute.path
+        newRoute.path = replacePath.replace('[currentPath]', currentPath)
+      } else {
+        newRoute.path = replacePath
+      }
+    }
+
+    if (children?.length) {
+      ;(newRoute as MyRouteObject).children = replacePaths(children)
+    }
+
+    return newRoute as RouteRecordRaw
+  })
+}
+
 const normalizePagePath = (key: string): string => {
   if (key.includes('index.vue')) return key.replace('index.vue', 'index.ts')
   if (key.includes('root.vue')) return key.replace('root.vue', 'root/index.ts')
@@ -109,13 +135,21 @@ const createBaseRoutes = (): MyRouteObject[] => {
     const path = replaceBracketsWithColon(basePath || '/')
     const name = path.split('/').filter(Boolean).join('-') || 'index'
 
-    result.push({
-      path: formatPath(path),
-      name,
-      component: pagesComponent[compPath],
-      isRoot: path === '/__root__',
-      ...content!
-    })
+    const { path: replacePath, ...rest } = content
+    const formattedPath = formatPath(path)
+
+    result.push(
+      Object.assign(
+        {
+          path: formattedPath,
+          name,
+          component: pagesComponent[compPath],
+          isRoot: path === '/__root__',
+          ...rest
+        },
+        replacePath ? { replacePath } : {}
+      )
+    )
   }
 
   return result
@@ -173,10 +207,10 @@ export const createRoutes = (): RouteRecordRaw[] => {
   const routes = createBaseRoutes()
 
   if (routes.some((r: MyRouteObject & { isRoot?: boolean }) => r.isRoot))
-    return handleRootRoute(routes) as RouteRecordRaw[]
+    return replacePaths(handleRootRoute(routes))
 
   if (hasDuplicateProperty(routes, 'path'))
     throw new Error('There cannot be duplicate paths in a route')
 
-  return processRoutes(routes) as RouteRecordRaw[]
+  return replacePaths(processRoutes(routes))
 }

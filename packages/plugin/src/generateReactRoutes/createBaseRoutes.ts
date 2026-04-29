@@ -127,13 +127,24 @@ export const createBaseRoutes = async (
     const processedPath = replaceBracketsWithColon(rawPath, useTs, 'react')
     const routePath = normalizePath(processedPath, keepHome, keepRoot)
 
-    result.push({
-      ...page,
-      path: routePath,
-      type: page?.type,
-      isRoot: keepRoot ? false : processedPath === '/__root__',
-      element: pagesComponent[compPath]
-    })
+    const { path: replacePath, ...rest } = page
+
+    result.push(
+      Object.assign(
+        {
+          ...rest,
+          path: routePath,
+          type: page?.type,
+          isRoot: keepRoot ? false : processedPath === '/__root__',
+          element: pagesComponent[compPath]
+        },
+        replacePath
+          ? {
+              replacePath
+            }
+          : {}
+      )
+    )
   }
 
   return result

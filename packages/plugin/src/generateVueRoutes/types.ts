@@ -6,11 +6,12 @@ export interface MyRouteObject extends Omit<
 > {
   path: string
   component?: string
+  replacePath?: string
   type?: 'single' | 'wrap'
   children?: MyRouteObject[]
 }
 
-export type PageConfig = Partial<Omit<MyRouteObject, 'path' | 'children'>>
+export type PageConfig = Partial<Omit<MyRouteObject, 'children'>>
 
 export interface CachedRoute {
   path: string

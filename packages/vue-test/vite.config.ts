@@ -1,4 +1,4 @@
-import onoVitePluginAutoRoutes from '@onoxm/vite-plugin-auto-router'
+import onoVitePluginAutoRoutes from '@onoxm/vite-plugin-auto-router/vue'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'node:path'
@@ -12,7 +12,6 @@ export default defineConfig({
     VueSetupExtend(),
     tailwindcss(),
     onoVitePluginAutoRoutes({
-      framework: 'vue',
       pagesDir: './src/views',
       lazy: false
       // hmr: true

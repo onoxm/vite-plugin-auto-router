@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { MyRouteObject, PagesComponentType, PageConfig } from './types'
+import type { MyRouteObject, PageConfig, PagesComponentType } from './types'
 import { replaceBracketsWithColon } from './utils'
 
 const PATH_REPLACEMENTS: Record<string, string> = {
@@ -129,13 +129,21 @@ export const createBaseRoutes = () => {
     const routePath = normalizePath(processedPath)
 
     const Component = pagesComponent[compPath]
-    result.push({
-      ...page,
-      path: routePath,
-      type: page?.type,
-      isRoot: processedPath === '/__root__',
-      element: <Component />
-    })
+
+    const { path: replacePath, ...rest } = page
+
+    result.push(
+      Object.assign(
+        {
+          ...rest,
+          path: routePath,
+          type: page?.type,
+          isRoot: processedPath === '/__root__',
+          element: <Component />
+        },
+        replacePath ? { replacePath } : {}
+      )
+    )
   }
 
   return result

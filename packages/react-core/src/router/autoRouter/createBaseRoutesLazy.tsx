@@ -164,13 +164,20 @@ export const createBaseRoutes = () => {
 
     Component = <LazyComponent Element={cachedLazyComponents[compPath]} />
 
-    result.push({
-      ...page,
-      path: routePath,
-      type: page?.type,
-      isRoot: processedPath === '/__root__',
-      element: Component
-    })
+    const { path: replacePath, ...rest } = page
+
+    result.push(
+      Object.assign(
+        {
+          ...rest,
+          path: routePath,
+          type: page?.type,
+          isRoot: processedPath === '/__root__',
+          element: Component
+        },
+        replacePath ? { replacePath } : {}
+      )
+    )
   }
 
   return result

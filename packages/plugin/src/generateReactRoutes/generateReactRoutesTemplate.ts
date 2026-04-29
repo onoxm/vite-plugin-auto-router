@@ -1,7 +1,7 @@
 const typeCode = `
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'path' | 'Component' | 'element' | 'children'> & {
+  Omit<RouteObject, 'Component' | 'element' | 'children'> & {
     type?: 'single' | 'wrap'
   }
 >

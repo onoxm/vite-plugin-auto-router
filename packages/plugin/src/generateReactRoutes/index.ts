@@ -20,6 +20,7 @@ import {
   generateImportList
 } from './formatTemplate'
 import { generateReactRoutesTemplate } from './generateReactRoutesTemplate'
+import { replacePaths } from './replacePaths'
 import type { CachedRoute, PageConfig } from './types'
 
 const INDEX_TSX_SUFFIX = 'index.tsx'
@@ -166,7 +167,7 @@ export const generateReactRoutes = async (
     keepHome,
     keepRoot
   )
-  const formattedRoutes = formatRoutes(baseRoutes)
+  const formattedRoutes = replacePaths(formatRoutes(baseRoutes))
 
   const temp = formatTemplate(
     generateReactRoutesTemplate(
