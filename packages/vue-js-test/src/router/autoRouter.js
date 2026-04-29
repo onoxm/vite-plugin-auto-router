@@ -14,8 +14,8 @@ export const routes = [
     children: [
       {
         path: '',
-        name: 'home',
-        component: ViewsHome
+        component: ViewsHome,
+        name: 'home'
       }
     ]
   },

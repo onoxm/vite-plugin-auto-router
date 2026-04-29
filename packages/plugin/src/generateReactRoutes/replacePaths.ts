@@ -22,7 +22,7 @@ export const replacePaths = (routes: MyRouteObject[]): RouteObject[] => {
     if (children?.length) {
       ;(newRoute as RouteObject).children = replacePaths(
         children as MyRouteObject[]
-      ) as RouteObject[]
+      )
     }
 
     return newRoute as RouteObject

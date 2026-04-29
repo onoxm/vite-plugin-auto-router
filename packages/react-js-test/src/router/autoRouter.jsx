@@ -64,10 +64,10 @@ export const routes = [
               {
                 path: '',
                 index: true,
+                element: <PagesLibId />,
                 loader: ({ params }) => {
                   return { params }
-                },
-                element: <PagesLibId />
+                }
               }
             ]
           }
@@ -97,12 +97,12 @@ export const routes = [
               {
                 path: '',
                 index: true,
+                element: <PagesUserId />,
                 action: async () => {
                   const abc = () => {}
                   return abc()
                 },
-                loader: async ({ params }) => await { params },
-                element: <PagesUserId />
+                loader: async ({ params }) => await { params }
               },
               {
                 path: ':uid',
@@ -110,10 +110,10 @@ export const routes = [
                   {
                     path: '',
                     index: true,
+                    element: <PagesUserIdUid />,
                     loader: ({ params }) => {
                       return { params }
-                    },
-                    element: <PagesUserIdUid />
+                    }
                   }
                 ]
               }

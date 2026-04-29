@@ -7,6 +7,9 @@ export interface OnoVitePluginOptions {
   keepRoot?: boolean
   lazy?: boolean
   hmr?: boolean
+  developmentHmr?: boolean
+  productionHmr?: boolean
+  onGenerated?: (filePaths: string[]) => Promise<void> | void
 }
 
 declare function onoVitePluginAutoRoutesReact(

@@ -8,6 +8,9 @@ export interface OnoVitePluginOptions {
   keepRoot?: boolean
   lazy?: boolean
   hmr?: boolean
+  developmentHmr?: boolean
+  productionHmr?: boolean
+  onGenerated?: (filePaths: string[]) => Promise<void> | void
 }
 
 function onoVitePluginAutoRoutesReact(options?: OnoVitePluginOptions) {
@@ -17,7 +20,10 @@ function onoVitePluginAutoRoutesReact(options?: OnoVitePluginOptions) {
     keepHome = false,
     keepRoot = false,
     lazy = true,
-    hmr = false
+    hmr,
+    developmentHmr = true,
+    productionHmr = false,
+    onGenerated
   } = options || {}
 
   let config: ResolvedConfig
@@ -29,6 +35,11 @@ function onoVitePluginAutoRoutesReact(options?: OnoVitePluginOptions) {
       config = resolvedConfig
       projectRoot = config.root
 
+      const formattedHmr =
+        config.command === 'serve'
+          ? hmr || developmentHmr
+          : hmr || productionHmr
+
       generateRoutesTemplate(
         'react',
         formatPagesDir(pagesDir),
@@ -37,7 +48,8 @@ function onoVitePluginAutoRoutesReact(options?: OnoVitePluginOptions) {
         keepHome,
         keepRoot,
         lazy,
-        hmr
+        formattedHmr,
+        onGenerated
       )
     }
   } satisfies Plugin

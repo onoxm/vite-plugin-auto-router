@@ -34,7 +34,7 @@ export const replacePaths = ${useTs ? '(routes: MyRouteObject[]): RouteObject[]'
     }
 
     if (children?.length) {
-      ${useTs ? ';(newRoute as MyRouteObject)' : 'newRoute'}.children = replacePaths(
+      ${useTs ? ';(newRoute as RouteObject)' : 'newRoute'}.children = replacePaths(
         children
       )${useTs ? ' as RouteObject[]' : ''}
     }

@@ -54,10 +54,19 @@ npm install react-router
 // vite.config.ts
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import autoRouter from '@onoxm/vite-plugin-auto-router'
+import autoRouter from '@onoxm/vite-plugin-auto-router/react'
 
 export default defineConfig({
-  plugins: [react(), autoRouter()]
+  plugins: [
+    react(),
+    autoRouter({
+      onGenerated: async filePaths => {
+        for (const filePath of filePaths) {
+          console.log('Generated:', filePath)
+        }
+      }
+    })
+  ]
 })
 ```
 
@@ -114,7 +123,7 @@ import PagesUser from './../pages/user/index.tsx'
 import PagesUserId from './../pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'path' | 'Component' | 'element' | 'children'> & {
+  Omit<RouteObject, 'Component' | 'element' | 'children'> & {
     type?: 'single' | 'wrap'
   }
 >
@@ -186,7 +195,7 @@ import PagesUser from './../pages/user/index.tsx'
 import PagesUserId from './../pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'path' | 'Component' | 'element' | 'children'> & {
+  Omit<RouteObject, 'Component' | 'element' | 'children'> & {
     type?: 'single' | 'wrap'
   }
 >
@@ -243,14 +252,18 @@ npm install vue-router
 // vite.config.ts
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import autoRouter from '@onoxm/vite-plugin-auto-router'
+import autoRouter from '@onoxm/vite-plugin-auto-router/vue'
 
 export default defineConfig({
   plugins: [
     vue(),
     autoRouter({
-      framework: 'vue',
-      pagesDir: './src/views'
+      pagesDir: './src/views',
+      onGenerated: async filePaths => {
+        for (const filePath of filePaths) {
+          console.log('Generated:', filePath)
+        }
+      }
     })
   ]
 })
@@ -309,7 +322,7 @@ import ViewsUser from './../views/user/index.vue'
 import ViewsUserId from './../views/user/[id]/index.vue'
 
 type PageConfig = Partial<
-  Omit<RouteRecordRaw, 'path' | 'component' | 'children'> & {
+  Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
   }
 >
@@ -381,7 +394,7 @@ import ViewsUser from './../views/user/index.vue'
 import ViewsUserId from './../views/user/[id]/index.vue'
 
 type PageConfig = Partial<
-  Omit<RouteRecordRaw, 'path' | 'component' | 'children'> & {
+  Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
   }
 >
@@ -430,15 +443,18 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option       | Type               | Default         | Description                          |
-| ------------ | ------------------ | --------------- | ------------------------------------ |
-| `framework`  | `'react' \| 'vue'` | `'react'`       | Framework type                       |
-| `pagesDir`   | `string`           | `'./src/pages'` | Pages directory                      |
-| `routesFile` | `string`           | `undefined`     | Generated route file path            |
-| `keepHome`   | `boolean`          | `false`         | Whether to keep `home` page path     |
-| `keepRoot`   | `boolean`          | `false`         | Whether to keep `__root__` page path |
-| `lazy`       | `boolean`          | `true`          | Whether to enable lazy loading       |
-| `hmr`        | `boolean`          | `false`         | Whether to enable hot module update  |
+| Option           | Type                                             | Default         | Description                          |
+| ---------------- | ------------------------------------------------ | --------------- | ------------------------------------ |
+| `framework`      | `'react' \| 'vue'`                               | `'react'`       | Framework type                       |
+| `pagesDir`       | `string`                                         | `'./src/pages'` | Pages directory                      |
+| `routesFile`     | `string`                                         | `undefined`     | Generated route file path            |
+| `keepHome`       | `boolean`                                        | `false`         | Whether to keep `home` page path     |
+| `keepRoot`       | `boolean`                                        | `false`         | Whether to keep `__root__` page path |
+| `lazy`           | `boolean`                                        | `true`          | Whether to enable lazy loading       |
+| `hmr`            | `boolean`                                        | `undefined`     | Whether to enable hot module update  |
+| `developmentHmr` | `boolean`                                        | `true`          | Enable HMR in development mode       |
+| `productionHmr`  | `boolean`                                        | `false`         | Enable HMR in production mode        |
+| `onGenerated`    | `(filePaths: string[]) => Promise<void> \| void` | `undefined`     | Callback after routes generated      |
 
 ### Page Configuration
 

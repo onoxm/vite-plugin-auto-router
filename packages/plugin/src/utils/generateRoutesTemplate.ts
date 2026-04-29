@@ -69,7 +69,8 @@ export const generateRoutesTemplate = (
   keepHome: boolean,
   keepRoot: boolean,
   lazy: boolean,
-  hmr: boolean
+  hmr: boolean,
+  onGenerated?: (filePaths: string[]) => Promise<void> | void
 ) => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
@@ -98,7 +99,14 @@ export const generateRoutesTemplate = (
     keepRoot
   )
 
-  console.log(
-    `[ono-auto-router] Routes file generated: ${hmr ? path.resolve(formattedRoutesFile.replace('.tsx', '').replace('.ts', ''), `./autoRouter${framework === 'react' ? '.tsx' : '.ts'}`) : formattedRoutesFile}`
-  )
+  const generatedFilePath = hmr
+    ? path.resolve(
+        formattedRoutesFile.replace('.tsx', '').replace('.ts', ''),
+        `./autoRouter${framework === 'react' ? '.tsx' : '.ts'}`
+      )
+    : formattedRoutesFile
+
+  console.log(`[ono-auto-router] Routes file generated: ${generatedFilePath}`)
+
+  onGenerated?.([generatedFilePath])
 }
