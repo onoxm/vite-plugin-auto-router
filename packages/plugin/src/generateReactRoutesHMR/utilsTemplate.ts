@@ -15,7 +15,7 @@ const replaceBracketsWithColon = ${useTs ? '(str: string)' : '(str)'} => {
   return str.replace(/\\[([^\\]]+)\\]/g, ':$1').replace('.tsx', '')
 }
 
-export const replacePaths = ${useTs ? '(routes: MyRouteObject[]): RouteObject[]' : '(routes)'} => {
+const replacePaths = ${useTs ? '(routes: MyRouteObject[]): RouteObject[]' : '(routes)'} => {
   return routes.map(route => {
     if (!('replacePath' in route) && !route.children?.length) {
       return route${useTs ? ' as RouteObject' : ''}
@@ -41,5 +41,6 @@ export const replacePaths = ${useTs ? '(routes: MyRouteObject[]): RouteObject[]'
 
     return newRoute${useTs ? ' as RouteObject' : ''}
   })
-}`
+}
+`
 }
