@@ -1,0 +1,7 @@
+type PageConfig = Partial<
+  Omit<RouteRecordRaw, 'component' | 'children'> & {
+    type?: 'single' | 'wrap'
+  }
+>
+
+export const defineConfig = (config: PageConfig) => config

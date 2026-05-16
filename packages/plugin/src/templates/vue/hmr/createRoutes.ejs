@@ -1,0 +1,235 @@
+const pathCache = new Map<% if (useTs) { %><string, { compPath: string; basePath: string }><% } %>()
+const basenameCache = new Map<% if (useTs) { %><string, string><% } %>()
+
+const replacePaths = <% if (useTs) { %>(routes: MyRouteObject[]): RouteRecordRaw[] => {
+<% } else { %>(routes) => {
+<% } %>
+  return routes.map(route => {
+    if (!('replacePath' in route) && !route.children?.length) {
+      return route<% if (useTs) { %> as RouteRecordRaw<% } %>
+    }
+
+    const { replacePath, children, ...rest } = route
+    const newRoute = { ...rest }
+
+    if (replacePath) {
+      if (replacePath.includes('[currentPath]')) {
+        const currentPath = newRoute.path
+        newRoute.path = replacePath.replace('[currentPath]', currentPath)
+      } else {
+        newRoute.path = replacePath
+      }
+    }
+
+    if (children?.length) {
+      <% if (useTs) { %>;(newRoute as MyRouteObject)
+<% } else { %>newRoute
+<% } %>.children = replacePaths(children)
+    }
+
+    return newRoute<% if (useTs) { %> as RouteRecordRaw<% } %>
+  })
+}
+
+const normalizePagePath = <% if (useTs) { %>(key: string): string => {
+<% } else { %>(key) => {
+<% } %>
+  if (key.includes('index.vue')) return key.replace('index.vue', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+  if (key.includes('root.vue')) return key.replace('root.vue', 'root/index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+  if (key.includes('404.vue')) return key.replace('404.vue', '404/index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+  if (key.toLowerCase().includes('notfound.vue'))
+    return key.toLowerCase().replace('notfound.vue', 'notfound/index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+  return key
+}
+
+const getBasename = <% if (useTs) { %>(filePath: string, ext?: string): string => {
+<% } else { %>(filePath, ext) => {
+<% } %>
+  const cacheKey = ext ? filePath + ':' + ext : filePath
+  if (basenameCache.has(cacheKey)) {
+    return basenameCache.get(cacheKey)<% if (useTs) { %>!<% } %>
+  }
+  const parts = filePath.split('/')
+  const lastPart = parts[parts.length - 1] || ''
+  let result = lastPart
+  if (ext && lastPart.endsWith(ext)) { result = lastPart.slice(0, -ext.length) }
+  basenameCache.set(cacheKey, result)
+  return result
+}
+
+const getDirname = <% if (useTs) { %>(filePath: string): string => {
+<% } else { %>(filePath) => {
+<% } %>
+  const parts = filePath.split('/')
+  parts.pop()
+  return parts.join('/')
+}
+
+const getPathsFromConfig = <% if (useTs) { %>(configPath: string) => {
+<% } else { %>(configPath) => {
+<% } %>
+  const cacheKey = configPath
+  if (pathCache.has(cacheKey)) {
+    return pathCache.get(cacheKey)<% if (useTs) { %>!<% } %>
+  }
+
+  let compPath<% if (useTs) { %>: string
+<% } else { %> = ''
+<% } %>
+  let basePath<% if (useTs) { %>: string
+<% } else { %> = ''
+<% } %>
+
+  if (configPath.endsWith('.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')) {
+    const fileName = getBasename(configPath, '.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+    const dirPath = getDirname(configPath).replace('/<%- pagesDir %>', '')
+
+    if (fileName === 'index') {
+      compPath = configPath.replace('index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+      basePath = dirPath || '/'
+    } else {
+      compPath = configPath.slice(0, -10) + '.vue'
+      basePath = dirPath ? dirPath + '/' + fileName : '/' + fileName
+    }
+  } else {
+    compPath = configPath.replace('index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+    basePath =
+      configPath.replace('/<%- pagesDir %>', '').replace('/index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', '') || '/'
+  }
+
+  const result = { compPath, basePath }
+  pathCache.set(cacheKey, result)
+  return result
+}
+
+const formatPath = <% if (useTs) { %>(path: string): string => {
+<% } else { %>(path) => {
+<% } %>
+  const lowerPath = path.toLowerCase()
+<% if (!keepHome) { %>
+  if (lowerPath === '/home') return '/'
+<% } %>
+  if (lowerPath === '/notfound' || path === '/404') return '/:pathMatch(.*)*'
+  return path.replace('/index.<% if (useTs) { %>ts<% } else { %>js<% } %>', '') || '/'
+}
+
+const getConfigFileName = <% if (useTs) { %>(pagePath: string): string => {
+<% } else { %>(pagePath) => {
+<% } %>
+  if (pagePath.endsWith('.vue')) {
+    return pagePath.slice(0, -4) + '.config.<% if (useTs) { %>ts<% } else { %>js<% } %>'
+  }
+  return pagePath.replace('index.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+}
+
+const createBaseRoutes = ()<% if (useTs) { %>: MyRouteObject[]<% } %> => {
+  const pagesComponent = Object.fromEntries(
+    Object.entries({
+      ...import.meta.glob('/<%- pagesDir %>/**/index.vue'<% if (!lazy) { %>, { eager: true, import: 'default' }<% } %>),
+      ...import.meta.glob('/<%- pagesDir %>/*.vue'<% if (!lazy) { %>, { eager: true, import: 'default' }<% } %>)
+    }<% if (useTs) { %> as PagesComponentType<% } %>).map(([key, value]) => [
+      normalizePagePath(key),
+      value
+    ])
+  )
+
+  const pagesModule<% if (useTs) { %>: Record<string, PageConfig><% } %> = import.meta.glob(
+    '/<%- pagesDir %>/**/*.config.<% if (useTs) { %>ts<% } else { %>js<% } %>',
+    { eager: true, import: 'default' }
+  )
+
+  const result<% if (useTs) { %>: <% if (keepRoot) { %>MyRouteObject<% } else { %>(MyRouteObject & { isRoot?: boolean })<% } %>[]<% } %> = []
+
+  for (const pagePath of Object.keys(pagesComponent)) {
+    const configPath = getConfigFileName(pagePath)
+    const content = pagesModule[configPath] || {}
+    const { compPath, basePath } = getPathsFromConfig(configPath)
+    const path = replaceBracketsWithColon(basePath || '/')
+
+    const { path: replacePath, ...rest } = content
+    const formattedPath = formatPath(path)
+
+    result.push(
+      Object.assign(
+        {
+          path: formattedPath,
+          component: pagesComponent[compPath],<% if (!keepRoot) { %>
+          isRoot: path === '/__root__',
+<% } %>
+          ...rest
+        },
+        replacePath ? { replacePath } : {}
+      )
+    )
+  }
+
+  return result
+}
+
+const processRoutes = <% if (useTs) { %>(
+  routes: MyRouteObject[],
+  removeLeadingSlash = false
+): MyRouteObject[] => <% } else { %>(routes, removeLeadingSlash) => <% } %>
+<% if (keepRoot) { %>
+  buildRouteTree(routes, removeLeadingSlash)
+    .map(removeEmptyChildren)
+<% } else { %>
+  buildRouteTree(routes, removeLeadingSlash)
+    .map(removeEmptyChildren)
+    .map(cleanIsRoot)
+<% } %>
+<% if (!keepRoot) { %>
+const handleRootRoute = <% if (useTs) { %>(
+  routes: (MyRouteObject & { isRoot?: boolean })[]
+): MyRouteObject[] => {
+<% } else { %>(routes) => {
+<% } %>
+  let rootRoute<% if (useTs) { %>: (MyRouteObject & { isRoot?: boolean }) | undefined<% } else { %> = undefined<% } %>
+  let homeRoute<% if (useTs) { %>: MyRouteObject | undefined<% } else { %> = undefined<% } %>
+  let notFoundRoute<% if (useTs) { %>: MyRouteObject | undefined<% } else { %> = undefined<% } %>
+  const filteredRoutes<% if (useTs) { %>: (MyRouteObject & { isRoot?: boolean })[]<% } %> = []
+
+  for (const route of routes) {
+    if (route.isRoot) {
+      if (rootRoute) throw new Error('There cannot be multiple root routes in a route')
+      rootRoute = route
+    } else if (route.path === '/') {
+      homeRoute = route
+    } else if (route.path === '/:pathMatch(.*)*') {
+      notFoundRoute = route
+    } else {
+      filteredRoutes.push(route)
+    }
+  }
+
+  if (hasDuplicateProperty(filteredRoutes, 'path'))
+    throw new Error('There cannot be duplicate paths in a route')
+
+  const processedRoutes<% if (useTs) { %>: (MyRouteObject & { isRoot?: boolean })[]<% } %> = []
+
+  if (rootRoute) {
+    const children = [
+      homeRoute && { ...homeRoute, path: '' },
+      ...processRoutes(filteredRoutes, true)
+    ].filter(Boolean)<% if (useTs) { %> as MyRouteObject[]<% } %>
+    processedRoutes.push({ ...rootRoute, path: '/', children })
+  }
+
+  if (notFoundRoute) processedRoutes.push(notFoundRoute)
+
+  return <% if (keepRoot) { %>processedRoutes<% } else { %>processedRoutes.map(cleanIsRoot)<% } %>
+}
+<% } %>
+const createRoutes = ()<% if (useTs) { %>: RouteRecordRaw[]<% } %> => {
+  const routes = createBaseRoutes()
+
+<% if (!keepRoot) { %>
+  if (routes.some((r<% if (useTs) { %>: MyRouteObject & { isRoot?: boolean }<% } %>) => r.isRoot))
+    return replacePaths(handleRootRoute(routes))
+
+<% } %>
+  if (hasDuplicateProperty(routes, 'path'))
+    throw new Error('There cannot be duplicate paths in a route')
+
+  return replacePaths(processRoutes(routes))
+}

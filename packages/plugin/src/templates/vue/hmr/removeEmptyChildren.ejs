@@ -1,6 +1,4 @@
-export const removeEmptyChildrenTemplate = (useTs: boolean) => {
-  return `
-const removeEmptyChildren = ${useTs ? '(route: MyRouteObject): MyRouteObject' : '(route)'} => {
+const removeEmptyChildren = <% if (useTs) { %>(route: MyRouteObject): MyRouteObject<% } else { %>(route)<% } %> => {
   if (!route.children?.length) {
     const { children, ...rest } = route
     return rest
@@ -22,7 +20,7 @@ const removeEmptyChildren = ${useTs ? '(route: MyRouteObject): MyRouteObject' : 
     return {
       path,
       children: [
-        { path: '', component, ...rest }${useTs ? ' as MyRouteObject' : ''},
+        { path: '', component, ...rest }<% if (useTs) { %> as MyRouteObject<% } %>,
         ...route.children.map(removeEmptyChildren)
       ]
     }
@@ -37,6 +35,4 @@ const removeEmptyChildren = ${useTs ? '(route: MyRouteObject): MyRouteObject' : 
   }
 
   return { ...route, children: route.children.map(removeEmptyChildren) }
-}
-`
 }

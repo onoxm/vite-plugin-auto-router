@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Compiled templates
+packages/plugin/src/templates-compiled
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

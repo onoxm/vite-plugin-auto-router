@@ -14,6 +14,7 @@ export * from './hasDuplicateProperty'
 export * from './normalizePathWithWindows'
 export * from './removeCustomTagFunctionFromJSX'
 export * from './replaceBracketsWithColon'
+export * from './template'
 export * from './useTs'
 export * from './writeFile'
 

@@ -1,0 +1,155 @@
+<% /* TypeScript */ %>
+
+<% if (!keepHome || !keepRoot) { %>
+const PATH_REPLACEMENTS<% if (useTs) { %>: Record<string, string><% } %> = {
+<% if (!keepHome && !keepRoot) { %>
+  '/home': '/',
+  '/__root__': '/'
+<% } else if (keepHome) { %>
+  '/__root__': '/'
+<% } else { %>
+  '/home': '/'
+<% } %>
+}
+
+<% } %>
+const getConfigFileName = <% if (useTs) { %>(pagePath: string): string<% } else { %>(pagePath)<% } %> => {
+  if (pagePath.endsWith('.<% if (useTs) { %>tsx<% } else { %>jsx<% } %>')) {
+    return pagePath.slice(0, -4) + '.config.<% if (useTs) { %>ts<% } else { %>js<% } %>'
+  }
+  return pagePath.replace('index.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+}
+
+const formatPageModule = <% if (useTs) { %>(
+  pagesComponent: PagesComponentType,
+  pagesModule: Record<string, PageConfig>
+): [string, PageConfig][] => {<% } else { %>(pagesComponent, pagesModule) => {<% } %>
+  return Object.keys(pagesComponent).map(page => {
+    const configKey = getConfigFileName(page)
+    return [configKey, pagesModule[configKey] || {}]
+  })
+}
+
+const normalizePath = <% if (useTs) { %>(pathStr: string): string<% } else { %>(pathStr)<% } %> => {
+<% if (!keepHome || !keepRoot) { %>
+  if (PATH_REPLACEMENTS[pathStr]) {
+    return PATH_REPLACEMENTS[pathStr]
+  }
+
+<% } %>
+  const lowerPath = pathStr.toLowerCase()
+  if (lowerPath === '/notfound' || pathStr === '/404') {
+    return '/*'
+  }
+
+  return pathStr
+}
+
+const getBasename = <% if (useTs) { %>(filePath: string, ext?: string): string<% } else { %>(filePath, ext)<% } %> => {
+  const parts = filePath.split('/')
+  const lastPart = parts[parts.length - 1]
+  if (ext && lastPart.endsWith(ext)) {
+    return lastPart.slice(0, -ext.length)
+  }
+  return lastPart
+}
+
+const getDirname = <% if (useTs) { %>(filePath: string): string<% } else { %>(filePath)<% } %> => {
+  const parts = filePath.split('/')
+  parts.pop()
+  return parts.join('/')
+}
+
+const getCompPathFromConfig = <% if (useTs) { %>(configPath: string): string<% } else { %>(configPath)<% } %> => {
+  if (configPath.endsWith('.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')) {
+    const fileName = getBasename(configPath, '.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+    if (fileName === 'index') {
+      return configPath.replace('index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>tsx<% } else { %>jsx<% } %>')
+    }
+    return configPath.slice(0, -10) + '.<% if (useTs) { %>tsx<% } else { %>jsx<% } %>'
+  }
+  return configPath.replace('index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>tsx<% } else { %>jsx<% } %>')
+}
+
+const getRawPathFromConfig = <% if (useTs) { %>(configPath: string): string<% } else { %>(configPath)<% } %> => {
+  if (configPath.endsWith('.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')) {
+    const fileName = getBasename(configPath, '.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+    const dirPath = getDirname(configPath).replace('/<%= pagesDir %>', '')
+    if (fileName === 'index') {
+      return dirPath || '/'
+    }
+    return dirPath ? dirPath + '/' + fileName : '/' + fileName
+  }
+  return (
+    configPath.replace('/<%= pagesDir %>', '').replace('/index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', '') || '/'
+  )
+}
+
+const getFileDefault = <% if (useTs) { %>(modules: Record<string, { default: unknown }>)<% } else { %>(modules)<% } %> => {
+  const result<% if (useTs) { %>: PagesComponentType | Record<string, PageConfig><% } %> = {}
+
+  for (const [path, module] of Object.entries(modules)) {
+    if ('default' in module) {
+      result[path] = module.default<% if (useTs) { %> as ComponentType<unknown> | PageConfig<% } %>
+    }
+  }
+
+  return result
+}
+
+const filterUnComponent = <% if (useTs) { %>(pagesComponent: PagesComponentType)<% } else { %>(pagesComponent)<% } %> => {
+  const result<% if (useTs) { %>: PagesComponentType<% } %> = {}
+
+  for (const key of Object.keys(pagesComponent)) {
+    if (!key.includes('.config.<% if (useTs) { %>tsx<% } else { %>jsx<% } %>')) {
+      result[key] = pagesComponent[key]
+    }
+  }
+
+  return result
+}
+
+const createBaseRoutes = () => {
+  const pagesComponent = filterUnComponent(
+    getFileDefault({
+      ...import.meta.glob('/<%= pagesDir %>/**/*.<% if (useTs) { %>tsx<% } else { %>jsx<% } %>', { eager: true })
+    })<% if (useTs) { %> as PagesComponentType<% } %>
+  )
+
+  const pagesModule = getFileDefault({
+    ...import.meta.glob('/<%= pagesDir %>/**/*.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', {
+      eager: true
+    })
+  })<% if (useTs) { %> as Record<string, PageConfig><% } %>
+
+  const result<% if (useTs) { %>: <% if (keepRoot) { %>MyRouteObject<% } else { %>(MyRouteObject & { isRoot?: boolean })<% } %>[]<% } %> = []
+
+  for (const [pagePath, page] of formatPageModule(pagesComponent, pagesModule)) {
+    const compPath = getCompPathFromConfig(pagePath)
+
+    if (!pagesComponent[compPath]) continue
+
+    const rawPath = getRawPathFromConfig(pagePath) || '/'
+    const processedPath = replaceBracketsWithColon(rawPath)
+    const routePath = normalizePath(processedPath)
+
+    const Component = pagesComponent[compPath]
+
+    const { path: replacePath, ...rest } = page
+
+    result.push(
+      Object.assign(
+        {
+          path: routePath,
+          type: page?.type,
+          <% if (!keepRoot) { %>isRoot: processedPath === '/__root__',
+          <% } %>element: <Component />,
+          ...rest
+        },
+        (replacePath && { replacePath }) || {}
+      )
+    )
+  }
+
+  return result
+}

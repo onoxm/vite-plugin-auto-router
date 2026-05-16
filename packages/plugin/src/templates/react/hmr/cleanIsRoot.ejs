@@ -1,0 +1,15 @@
+
+const cleanIsRoot = <% if (useTs) { %>(route: RouteWithIsRoot): MyRouteObject<% } else { %>(route)<% } %> => {
+  const { isRoot, type, children, ...rest } = route<% if (useTs) { %> as RouteWithIsRoot & {
+    type?: unknown
+  }<% } %>
+
+  if (!children?.length) {
+    return rest
+  }
+
+  return {
+    ...rest,
+    children: children.map(cleanIsRoot)
+  }
+}

@@ -1,0 +1,14 @@
+const hasDuplicateProperty = <% if (useTs) { %><T>(items: T[], propName: keyof T)<% } else { %>(items, propName)<% } %> => {
+  const seenValues = new Set()
+  return items.some(item => {
+    if (seenValues.has(item[propName])) {
+      return true
+    }
+    seenValues.add(item[propName])
+    return false
+  })
+}
+
+const replaceBracketsWithColon = <% if (useTs) { %>(str: string)<% } else { %>(str)<% } %> => {
+  return str.replace(/\[([^\]]+)\]/g, ':$1').replace('.vue', '')
+}
