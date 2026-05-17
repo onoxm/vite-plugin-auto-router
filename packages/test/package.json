@@ -1,0 +1,14 @@
+{
+  "name": "@ono-auto-router/test",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest",
+    "test:ui": "vitest --ui"
+  },
+  "devDependencies": {
+    "@onoxm/vite-plugin-auto-router": "workspace:*",
+    "vitest": "^3.0.0"
+  }
+}

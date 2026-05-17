@@ -1,9 +1,15 @@
+/**
+ * 热模块替换生成器
+ * @description 生成支持 HMR 的路由模块，用于开发环境
+ */
+
 import path from 'node:path'
 import { renderTemplate, writeFile } from '../utils'
 
 export interface HMRConfig {
   framework: 'react' | 'vue'
   pagesDir: string
+  projectRoot: string
   routesPath: string
   lazy: boolean
   useTs: boolean
@@ -12,10 +18,15 @@ export interface HMRConfig {
   createRoutesTemplate?: string
 }
 
+/**
+ * 生成 HMR 路由模块
+ * @description 使用 EJS 模板生成支持热更新的路由代码
+ */
 export const generateHMRRoutes = (config: HMRConfig) => {
   const {
     framework,
     pagesDir,
+    projectRoot,
     routesPath,
     lazy,
     useTs,
@@ -119,13 +130,18 @@ export const generateHMRRoutes = (config: HMRConfig) => {
   const autoRouterExtension = framework === 'react' && useTs ? '.tsx' : '.ts'
 
   if (useTs) {
-    writeFile(path.resolve(routesDir, './index.ts'), indexTemp)
+    writeFile(path.resolve(routesDir, './index.ts'), indexTemp, projectRoot)
     writeFile(
       path.resolve(routesDir, `./autoRouter${autoRouterExtension}`),
-      autoRouterTemp
+      autoRouterTemp,
+      projectRoot
     )
-    writeFile(path.resolve(routesDir, './defineConfig.ts'), defineConfigTemp)
+    writeFile(
+      path.resolve(routesDir, './defineConfig.ts'),
+      defineConfigTemp,
+      projectRoot
+    )
   } else {
-    writeFile(routesPath, autoRouterTemp)
+    writeFile(routesPath, autoRouterTemp, projectRoot)
   }
 }

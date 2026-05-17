@@ -8,24 +8,7 @@ export default defineConfig({
       entry: {
         index: resolve(__dirname, 'src/index.ts'), // 主入口
         react: resolve(__dirname, 'src/react.ts'), // React 入口
-        vue: resolve(__dirname, 'src/vue.ts'), // Vue 入口
-        'generate-react-routes': resolve(
-          __dirname,
-          'src/generateReactRoutes/index.ts'
-        ),
-        'generate-react-routes-hmr': resolve(
-          __dirname,
-          'src/generateReactRoutesHMR/index.ts'
-        ),
-        'generate-vue-routes': resolve(
-          __dirname,
-          'src/generateVueRoutes/index.ts'
-        ),
-        'generate-vue-routes-hmr': resolve(
-          __dirname,
-          'src/generateVueRoutesHMR/index.ts'
-        ),
-        utils: resolve(__dirname, 'src/utils/index.ts')
+        vue: resolve(__dirname, 'src/vue.ts') // Vue 入口
       },
       formats: ['es', 'cjs']
     },
@@ -33,7 +16,6 @@ export default defineConfig({
       external: [
         /^vite$/,
         /^node:/,
-        /^fast-glob$/,
         /^react-router($|\/)/,
         /^vue-router($|\/)/
       ],

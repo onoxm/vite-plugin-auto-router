@@ -22,9 +22,9 @@ const replacePaths = <% if (useTs) { %>(routes: MyRouteObject[]): RouteRecordRaw
     }
 
     if (children?.length) {
-      <% if (useTs) { %>;(newRoute as MyRouteObject)
-<% } else { %>newRoute
-<% } %>.children = replacePaths(children)
+      <% if (useTs) { %>;(newRoute as MyRouteObject).children = replacePaths(children)
+<% } else { %>newRoute.children = replacePaths(children)
+<% } %>
     }
 
     return newRoute<% if (useTs) { %> as RouteRecordRaw<% } %>
@@ -73,12 +73,8 @@ const getPathsFromConfig = <% if (useTs) { %>(configPath: string) => {
     return pathCache.get(cacheKey)<% if (useTs) { %>!<% } %>
   }
 
-  let compPath<% if (useTs) { %>: string
-<% } else { %> = ''
-<% } %>
-  let basePath<% if (useTs) { %>: string
-<% } else { %> = ''
-<% } %>
+  let compPath<% if (useTs) { %>: string<% } else { %> = ''<% } %>
+  let basePath<% if (useTs) { %>: string<% } else { %> = ''<% } %>
 
   if (configPath.endsWith('.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')) {
     const fileName = getBasename(configPath, '.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')

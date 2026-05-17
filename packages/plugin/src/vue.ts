@@ -1,58 +1,19 @@
-import type { Plugin, ResolvedConfig } from 'vite'
-import { formatPagesDir, generateRoutesTemplate } from './utils'
+/**
+ * Vue 插件入口
+ * @description 提供专为 Vue 项目设计的自动路由插件入口
+ */
+import { createVitePlugin } from './vite-plugin'
 
-export interface OnoVitePluginOptions {
-  pagesDir?: string
-  routesFile?: string
-  keepHome?: boolean
-  keepRoot?: boolean
-  lazy?: boolean
-  hmr?: boolean
-  developmentHmr?: boolean
-  productionHmr?: boolean
-  onGenerated?: (filePaths: string[]) => Promise<void> | void
+export { type OnoVitePluginOptions } from './vite-plugin'
+
+/**
+ * 创建 Vue 自动路由 Vite 插件
+ * @param options - 插件配置选项（不需要指定 framework）
+ * @returns Vite 插件对象
+ */
+export default function onoVitePluginAutoRoutesVue(
+  options?: Parameters<ReturnType<typeof createVitePlugin>>[0]
+) {
+  const pluginFn = createVitePlugin('vue')
+  return pluginFn(options)
 }
-
-function onoVitePluginAutoRoutesVue(options?: OnoVitePluginOptions) {
-  const {
-    pagesDir = './src/pages',
-    routesFile,
-    keepHome = false,
-    keepRoot = false,
-    lazy = true,
-    hmr,
-    developmentHmr = true,
-    productionHmr = false,
-    onGenerated
-  } = options || {}
-
-  let config: ResolvedConfig
-  let projectRoot: string
-
-  return {
-    name: 'ono-vite-plugin-auto-router-vue',
-    configResolved: async (resolvedConfig: ResolvedConfig) => {
-      config = resolvedConfig
-      projectRoot = config.root
-
-      const formattedHmr =
-        config.command === 'serve'
-          ? hmr || developmentHmr
-          : hmr || productionHmr
-
-      generateRoutesTemplate(
-        'vue',
-        formatPagesDir(pagesDir),
-        projectRoot,
-        routesFile,
-        keepHome,
-        keepRoot,
-        lazy,
-        formattedHmr,
-        onGenerated
-      )
-    }
-  } satisfies Plugin
-}
-
-export default onoVitePluginAutoRoutesVue

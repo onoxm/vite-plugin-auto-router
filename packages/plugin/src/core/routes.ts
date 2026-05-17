@@ -1,3 +1,8 @@
+/**
+ * 路由处理核心模块
+ * @description 负责路由创建、格式化、树结构构建等
+ */
+
 import { hasDuplicateProperty, replaceBracketsWithColon } from '../utils'
 import type { PageConfigBase } from './types'
 
@@ -146,6 +151,10 @@ const getRawPathFromConfig = (
   )
 }
 
+/**
+ * 创建基础路由数组
+ * @description 从扫描的组件和配置文件中生成初始路由
+ */
 export const createBaseRoutes = async (
   pagesComponent: Record<string, string>,
   pagesConfig: Record<string, PageConfigBase>,
@@ -207,7 +216,9 @@ export const replacePaths = (routes: RouteObject[]): RouteObject[] => {
     if (replacePath) {
       if (replacePath.includes('[currentPath]')) {
         const currentPath = newRoute.path
-        newRoute.path = replacePath.replace('[currentPath]', currentPath)
+        let newPath = replacePath.replace('[currentPath]', currentPath)
+        newPath = newPath.replace(/\/+/g, '/')
+        newRoute.path = newPath
       } else {
         newRoute.path = replacePath
       }

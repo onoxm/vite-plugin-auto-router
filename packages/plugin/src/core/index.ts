@@ -1,4 +1,6 @@
+export * from './generator'
 export * from './hmr'
 export * from './routes'
 export * from './scanner'
 export * from './types'
+export * from './generateRoutesTemplate'

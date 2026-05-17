@@ -1,4 +1,9 @@
-import fg from 'fast-glob'
+/**
+ * 文件扫描器
+ * @description 用于扫描 pages 目录下的组件文件和配置文件
+ * 支持 React 和 Vue 两种框架的差异化处理
+ */
+
 import {
   formatFunction,
   generateComponentName,
@@ -6,6 +11,7 @@ import {
   getDefaultExportContent,
   getRelativePath,
   getRelativeProjectPath,
+  globSync,
   hasDefaultExport,
   INDEX_JS_SUFFIX,
   INDEX_TS_SUFFIX,
@@ -21,9 +27,18 @@ export interface FileHandlerConfig {
   componentKeyPrefix: string
 }
 
+/**
+ * 创建文件扫描器工厂函数
+ * @param handlerConfig 文件处理配置（组件扩展名、配置文件扩展名等）
+ * @returns 扫描函数
+ */
 export function createScanner<T>(handlerConfig: FileHandlerConfig) {
   const normalizeIndexPath = handlerConfig.normalizeIndexPath
 
+  /**
+   * 处理组件文件
+   * @description 提取组件信息并生成唯一名称
+   */
   function processComponentFile(
     filePath: string,
     projectRoot: string,
@@ -53,6 +68,10 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
     })
   }
 
+  /**
+   * 处理配置文件
+   * @description 解析 defineConfig 导出的配置项
+   */
   function processConfigFile(
     filePath: string,
     projectRoot: string,
@@ -60,13 +79,20 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
     cachedFunctions: Map<string, string>
   ): void {
     const relativeProjectPath = getRelativeProjectPath(filePath, projectRoot)
-    configsMap[`/${relativeProjectPath}`] = formatFunction(
-      relativeProjectPath,
-      getDefaultExportContent(filePath),
-      cachedFunctions
-    )
+    const content = getDefaultExportContent(filePath)
+    if (content && typeof content === 'object') {
+      configsMap[`/${relativeProjectPath}`] = formatFunction(
+        relativeProjectPath,
+        content,
+        cachedFunctions
+      )
+    }
   }
 
+  /**
+   * 格式化页面路径
+   * @description 查找匹配的文件并处理
+   */
   function formatPagePath(
     pageRule: string,
     pageDir: string,
@@ -81,11 +107,7 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
   ): Record<string, T> | Record<string, PageConfigBase> {
     const result: Record<string, any> = {}
     const normalizedPattern = pageRule.replace(/^\/+/, '')
-    let files = fg.sync(normalizedPattern, {
-      cwd: pageDir,
-      absolute: true,
-      onlyFiles: true
-    })
+    let files = globSync(normalizedPattern, pageDir)
 
     if (filterFiles) {
       files = filterFiles(files)
@@ -113,6 +135,10 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
     return result
   }
 
+  /**
+   * 执行文件扫描
+   * @description 扫描组件文件和配置文件，返回完整结果
+   */
   return function scan(
     options: ScanOptions,
     filterFiles?: (files: string[]) => string[]
@@ -159,6 +185,9 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
   }
 }
 
+/**
+ * React 框架文件处理配置
+ */
 export const reactHandlerConfig: FileHandlerConfig = {
   componentExts: ['jsx', 'tsx'],
   configExts: ['js', 'ts', 'jsx', 'tsx'],
@@ -176,6 +205,9 @@ export const reactHandlerConfig: FileHandlerConfig = {
   componentKeyPrefix: 'element'
 }
 
+/**
+ * Vue 框架文件处理配置
+ */
 export const vueHandlerConfig: FileHandlerConfig = {
   componentExts: ['vue'],
   configExts: ['js', 'ts'],
