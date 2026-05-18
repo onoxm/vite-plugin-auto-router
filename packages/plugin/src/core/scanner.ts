@@ -5,6 +5,7 @@
  */
 
 import {
+  extractIdentifier,
   formatFunction,
   generateComponentName,
   generateUniqueComponentName,
@@ -15,8 +16,7 @@ import {
   hasDefaultExport,
   INDEX_JS_SUFFIX,
   INDEX_TS_SUFFIX,
-  normalizePathWithWindows,
-  extractIdentifier
+  normalizePathWithWindows
 } from '../utils'
 import type { PageConfigBase, ScanOptions, ScanResult } from './types'
 
@@ -107,7 +107,7 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
     configPattern: string,
     filterFiles?: (files: string[]) => string[]
   ): Record<string, T> | Record<string, PageConfigBase> {
-    const result: Record<string, any> = {}
+    const result: Record<string, unknown> = {}
     const normalizedPattern = pageRule.replace(/^\/+/, '')
     let files = globSync(normalizedPattern, pageDir)
 
@@ -126,17 +126,22 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
           filePath,
           projectRoot,
           targetPath,
-          result,
+          result as Record<string, T>,
           cachedRoutes,
           componentNames,
           useTs
         )
       } else {
-        processConfigFile(filePath, projectRoot, result, cachedFunctions)
+        processConfigFile(
+          filePath,
+          projectRoot,
+          result as Record<string, PageConfigBase>,
+          cachedFunctions
+        )
       }
     }
 
-    return result
+    return result as Record<string, T> | Record<string, PageConfigBase>
   }
 
   /**

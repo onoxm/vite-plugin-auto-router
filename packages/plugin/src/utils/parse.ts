@@ -169,12 +169,12 @@ function findMatchingParen(str: string, startIndex: number): number {
  * @param cachedFunctions - 缓存函数字符串的 Map
  * @returns 格式化后的配置对象
  */
-export const formatFunction = <T extends Record<string, any>>(
+export const formatFunction = <T extends Record<string, unknown>>(
   filePath: string,
   content: T,
   cachedFunctions: Map<string, string>
-): Record<string, any> => {
-  const result: Record<string, any> = {}
+): Record<string, unknown> => {
+  const result: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(content)) {
     if (typeof value === 'function') {
       const functionKey = `${filePath}-${key}`

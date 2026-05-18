@@ -1,16 +1,18 @@
 import * as templates from '../templates-compiled/index.js'
 
 /**
+ * 模板数据类型
+ */
+type TemplateData = Record<string, unknown>
+
+/**
  * 简单的模板解析器
  * 支持：
  * - <% code %> - 执行 JavaScript 代码
  * - <%= expr %> - 输出表达式结果
  * - <%- expr %> - 输出原始表达式结果（不转义）
  */
-export const render = (
-  template: string,
-  data: Record<string, any> = {}
-): string => {
+export const render = (template: string, data: TemplateData = {}): string => {
   const keys = Object.keys(data)
   const values = Object.values(data)
 
@@ -66,6 +68,11 @@ export const render = (
 }
 
 /**
+ * 模板键类型（从 templates 模块导出中提取）
+ */
+type TemplateKey = keyof typeof templates
+
+/**
  * 渲染模板
  * @param templatePath - 模板相对路径，例如 'react/hmr/defineConfig.ejs'
  * @param data - 模板数据
@@ -73,15 +80,15 @@ export const render = (
  */
 export const renderTemplate = (
   templatePath: string,
-  data: Record<string, any> = {}
+  data: TemplateData = {}
 ): string => {
   // 把路径转换成 export 名称
   const templateKey = templatePath
     .replace(/\.ejs$/, '')
     .replace(/\//g, '_')
-    .replace(/[^a-zA-Z0-9_]/g, '')
+    .replace(/[^a-zA-Z0-9_]/g, '') as TemplateKey
 
-  const template = (templates as any)[templateKey]
+  const template = templates[templateKey]
 
   if (!template) {
     throw new Error(

@@ -12,7 +12,7 @@ import path from 'node:path'
  * @returns 是否存在重复
  */
 export const hasDuplicateProperty = <T>(items: T[], propName: keyof T) => {
-  const seenValues = new Set()
+  const seenValues = new Set<T[keyof T]>()
   return items.some(item => {
     if (seenValues.has(item[propName])) {
       return true

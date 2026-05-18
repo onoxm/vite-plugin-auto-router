@@ -212,7 +212,7 @@ export interface GeneratorConfig {
   normalizeIndexPath?: (filePath: string, useTs: boolean) => string
   filterComponentFiles?: (pageDir: string, files: string[]) => string[]
   generateTemplate: (
-    formattedRoutes: any[],
+    formattedRoutes: unknown[],
     importList: string[],
     componentList: string[],
     useTs: boolean,
@@ -353,7 +353,7 @@ const formatPagePath = (
   config: GeneratorConfig,
   configPattern: string
 ): Record<string, string> | Record<string, PageConfig> => {
-  const result: Record<string, any> = {}
+  const result: Record<string, unknown> = {}
   const normalizedPattern = pageRule.replace(/^\/+/, '')
   let files = globSync(normalizedPattern, pageDir)
 
@@ -376,18 +376,23 @@ const formatPagePath = (
         filePath,
         projectRoot,
         targetPath,
-        result,
+        result as Record<string, string>,
         cachedRoutes,
         componentNames,
         useTs,
         config
       )
     } else {
-      processConfigFile(filePath, projectRoot, result, cachedFunctions)
+      processConfigFile(
+        filePath,
+        projectRoot,
+        result as Record<string, PageConfig>,
+        cachedFunctions
+      )
     }
   }
 
-  return result
+  return result as Record<string, string> | Record<string, PageConfig>
 }
 
 /**
