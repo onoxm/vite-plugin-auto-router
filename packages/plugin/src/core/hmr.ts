@@ -4,7 +4,7 @@
  */
 
 import path from 'node:path'
-import { renderTemplate, writeFile } from '../utils'
+import { extractIdentifier, renderTemplate, writeFile } from '../utils'
 
 export interface HMRConfig {
   framework: 'react' | 'vue'
@@ -16,6 +16,7 @@ export interface HMRConfig {
   keepHome: boolean
   keepRoot: boolean
   createRoutesTemplate?: string
+  configPattern: string
 }
 
 /**
@@ -32,30 +33,31 @@ export const generateHMRRoutes = (config: HMRConfig) => {
     useTs,
     keepHome,
     keepRoot,
-    createRoutesTemplate
+    createRoutesTemplate,
+    configPattern
   } = config
-  const routesDir = routesPath.split('.')[0]
-  const frameworkPrefix = framework === 'react' ? 'react' : 'vue'
+  const identifier = extractIdentifier(configPattern)
+  // 预先处理 configPattern，去掉开头的斜杠，避免在模板中使用正则表达式
+  const processedConfigPattern = configPattern.replace(/^\/+/, '')
 
-  const indexTemp = renderTemplate(`${frameworkPrefix}/hmr/index.ejs`, {
+  const routesDir = routesPath.split('.')[0]
+
+  const indexTemp = renderTemplate(`${framework}/hmr/index.ejs`, {
     useTs
   })
   const defineConfigTemp = useTs
-    ? renderTemplate(`${frameworkPrefix}/hmr/defineConfig.ejs`, {})
+    ? renderTemplate(`${framework}/hmr/defineConfig.ejs`, {})
     : ''
-  const getRoutesTemp = renderTemplate(
-    `${frameworkPrefix}/hmr/getRoutes.ejs`,
-    {}
-  )
+  const getRoutesTemp = renderTemplate(`${framework}/hmr/getRoutes.ejs`, {})
   const removeEmptyChildrenTemp = renderTemplate(
-    `${frameworkPrefix}/hmr/removeEmptyChildren.ejs`,
+    `${framework}/hmr/removeEmptyChildren.ejs`,
     { useTs }
   )
-  const utilsTemp = renderTemplate(`${frameworkPrefix}/hmr/utils.ejs`, {
+  const utilsTemp = renderTemplate(`${framework}/hmr/utils.ejs`, {
     useTs
   })
   const typesTemp = useTs
-    ? renderTemplate(`${frameworkPrefix}/hmr/types.ejs`, {
+    ? renderTemplate(`${framework}/hmr/types.ejs`, {
         useTs,
         lazy,
         keepRoot: framework === 'react' ? keepRoot : undefined
@@ -63,9 +65,9 @@ export const generateHMRRoutes = (config: HMRConfig) => {
     : ''
   const cleanIsRootTemp = keepRoot
     ? ''
-    : renderTemplate(`${frameworkPrefix}/hmr/cleanIsRoot.ejs`, { useTs })
+    : renderTemplate(`${framework}/hmr/cleanIsRoot.ejs`, { useTs })
   const buildRouteTreeTemp = renderTemplate(
-    `${frameworkPrefix}/hmr/buildRouteTree.ejs`,
+    `${framework}/hmr/buildRouteTree.ejs`,
     {
       useTs,
       keepRoot: framework === 'vue' ? keepRoot : undefined
@@ -75,57 +77,36 @@ export const generateHMRRoutes = (config: HMRConfig) => {
   let createRoutesTemp: string
   if (createRoutesTemplate) {
     createRoutesTemp = createRoutesTemplate
-  } else if (framework === 'react') {
-    createRoutesTemp = lazy
-      ? renderTemplate(`${frameworkPrefix}/hmr/createRoutesLazy.ejs`, {
-          pagesDir,
-          useTs,
-          keepHome,
-          keepRoot
-        })
-      : renderTemplate(`${frameworkPrefix}/hmr/createRoutes.ejs`, {
-          pagesDir,
-          useTs,
-          keepHome,
-          keepRoot
-        })
   } else {
-    createRoutesTemp = renderTemplate(
-      `${frameworkPrefix}/hmr/createRoutes.ejs`,
-      {
-        pagesDir,
-        useTs,
-        lazy,
-        keepHome,
-        keepRoot
-      }
-    )
+    createRoutesTemp = renderTemplate(`${framework}/hmr/createRoutes.ejs`, {
+      pagesDir,
+      useTs,
+      lazy,
+      keepHome,
+      keepRoot,
+      identifier,
+      configPattern: processedConfigPattern
+    })
   }
 
   let formatRoutesTemp = ''
   if (framework === 'react') {
-    formatRoutesTemp = renderTemplate(
-      `${frameworkPrefix}/hmr/formatRoutes.ejs`,
-      {
-        useTs,
-        keepRoot
-      }
-    )
+    formatRoutesTemp = renderTemplate(`${framework}/hmr/formatRoutes.ejs`, {
+      useTs,
+      keepRoot
+    })
   }
 
-  const autoRouterTemp = renderTemplate(
-    `${frameworkPrefix}/hmr/autoRouter.ejs`,
-    {
-      typesTemp,
-      utilsTemp,
-      removeEmptyChildrenTemp,
-      cleanIsRootTemp,
-      buildRouteTreeTemp,
-      formatRoutesTemp,
-      createRoutesTemp,
-      getRoutesTemp
-    }
-  )
+  const autoRouterTemp = renderTemplate(`${framework}/hmr/autoRouter.ejs`, {
+    typesTemp,
+    utilsTemp,
+    removeEmptyChildrenTemp,
+    cleanIsRootTemp,
+    buildRouteTreeTemp,
+    formatRoutesTemp,
+    createRoutesTemp,
+    getRoutesTemp
+  })
 
   const autoRouterExtension = framework === 'react' && useTs ? '.tsx' : '.ts'
 

@@ -15,7 +15,8 @@ import {
   hasDefaultExport,
   INDEX_JS_SUFFIX,
   INDEX_TS_SUFFIX,
-  normalizePathWithWindows
+  normalizePathWithWindows,
+  extractIdentifier
 } from '../utils'
 import type { PageConfigBase, ScanOptions, ScanResult } from './types'
 
@@ -103,6 +104,7 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
     componentNames: Set<string>,
     cachedFunctions: Map<string, string>,
     useTs: boolean,
+    configPattern: string,
     filterFiles?: (files: string[]) => string[]
   ): Record<string, T> | Record<string, PageConfigBase> {
     const result: Record<string, any> = {}
@@ -115,9 +117,11 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
       files = files.filter(hasDefaultExport)
     }
 
+    const identifier = extractIdentifier(configPattern)
+
     for (const filePath of files) {
       if (type === 'component') {
-        if (filePath.includes('.config.')) continue
+        if (filePath.includes(identifier)) continue
         processComponentFile(
           filePath,
           projectRoot,
@@ -140,10 +144,16 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
    * @description 扫描组件文件和配置文件，返回完整结果
    */
   return function scan(
-    options: ScanOptions,
+    options: ScanOptions & { configPattern: string },
     filterFiles?: (files: string[]) => string[]
   ): ScanResult<T> {
-    const { resolvedPagesDir, projectRoot, targetPath, useTs = false } = options
+    const {
+      resolvedPagesDir,
+      projectRoot,
+      targetPath,
+      useTs = false,
+      configPattern
+    } = options
 
     const cachedRoutes: Map<string, { path: string; componentName: string }> =
       new Map()
@@ -160,11 +170,12 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
       componentNames,
       cachedFunctions,
       useTs,
+      configPattern,
       filterFiles
     ) as Record<string, T>
 
     const pagesConfig = formatPagePath(
-      `/**/*.config.{${handlerConfig.configExts.join(',')}}`,
+      configPattern,
       resolvedPagesDir,
       projectRoot,
       targetPath,
@@ -172,7 +183,8 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
       cachedRoutes,
       componentNames,
       cachedFunctions,
-      useTs
+      useTs,
+      configPattern
     ) as Record<string, PageConfigBase>
 
     return {

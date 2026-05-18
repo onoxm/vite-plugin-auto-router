@@ -16,5 +16,6 @@ export interface OnoVitePluginOptions {
   hmr?: boolean
   developmentHmr?: boolean
   productionHmr?: boolean
+  configPattern?: string
   onGenerated?: (filePaths: string[]) => Promise<void> | void
 }

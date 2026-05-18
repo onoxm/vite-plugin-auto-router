@@ -10,7 +10,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     onoVitePluginAutoRoutes({
-      lazy: false
+      lazy: false,
+      configPattern: '**/*.meta.js'
       // hmr: true
     })
   ],

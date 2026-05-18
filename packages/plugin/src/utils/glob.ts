@@ -42,6 +42,40 @@ export function globSync(pattern: string, cwd: string): string[] {
 }
 
 /**
+ * 从 glob 模式中提取中间的标识部分
+ * @param pattern glob 模式字符串
+ * @returns 提取出的中间标识部分，格式为 ".标识."
+ */
+export function extractIdentifier(pattern: string): string {
+  // 防御性处理：非字符串或空字符串返回默认值
+  if (typeof pattern !== 'string' || pattern === '') {
+    return '.config.'
+  }
+
+  // 提取 "**/*." 之后的所有内容
+  const afterStar = pattern.match(/\*\*\/\*\.(.*)$/)?.[1]
+  if (!afterStar) return '.config.'
+
+  let identifier: string
+  const braceIndex = afterStar.indexOf('{')
+
+  if (braceIndex !== -1) {
+    // 有花括号：取花括号之前的部分，并移除末尾可能存在的点号
+    identifier = afterStar.slice(0, braceIndex).replace(/\.$/, '')
+  } else {
+    // 无花括号：取最后一个点之前的部分（保留中间的点号）
+    const lastDotIndex = afterStar.lastIndexOf('.')
+    identifier =
+      lastDotIndex !== -1 ? afterStar.slice(0, lastDotIndex) : afterStar
+  }
+
+  // 如果最终标识符为空，返回默认值
+  if (!identifier) return '.config.'
+
+  return `.${identifier}.`
+}
+
+/**
  * 解析文件模式
  * @param pattern 模式字符串，如 '**\/*.{js,ts,jsx,tsx}'
  * @returns 扩展名数组

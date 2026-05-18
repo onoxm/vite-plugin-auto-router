@@ -4,6 +4,7 @@
  */
 
 import {
+  extractIdentifier,
   formatFunction,
   generateComponentName,
   generateUniqueComponentName,
@@ -349,7 +350,8 @@ const formatPagePath = (
   componentNames: Set<string>,
   cachedFunctions: Map<string, string>,
   useTs: boolean,
-  config: GeneratorConfig
+  config: GeneratorConfig,
+  configPattern: string
 ): Record<string, string> | Record<string, PageConfig> => {
   const result: Record<string, any> = {}
   const normalizedPattern = pageRule.replace(/^\/+/, '')
@@ -365,9 +367,11 @@ const formatPagePath = (
     files = files.filter(hasDefaultExport)
   }
 
+  const identifier = extractIdentifier(configPattern)
+
   for (const filePath of files) {
     if (type === 'component') {
-      if (filePath.includes('.config.')) continue
+      if (filePath.includes(identifier)) continue
       processComponentFile(
         filePath,
         projectRoot,
@@ -399,14 +403,14 @@ export const generateRoutes = async (
   useTs: boolean,
   keepHome: boolean,
   keepRoot: boolean,
-  config: GeneratorConfig
+  config: GeneratorConfig,
+  configPattern: string
 ) => {
   const cachedRoutes: Map<string, CachedRoute> = new Map()
   const componentNames: Set<string> = new Set()
   const cachedFunctions: Map<string, string> = new Map()
 
   const componentPattern = `/**/*.{${config.componentExts.map(ext => ext.slice(1)).join(',')}}`
-  const configPattern = '/**/*.config.{js,ts,jsx,tsx}'
 
   const pagesComponent = formatPagePath(
     componentPattern,
@@ -418,7 +422,8 @@ export const generateRoutes = async (
     componentNames,
     cachedFunctions,
     useTs,
-    config
+    config,
+    configPattern
   ) as Record<string, string>
   const pagesConfig = formatPagePath(
     configPattern,
@@ -430,7 +435,8 @@ export const generateRoutes = async (
     componentNames,
     cachedFunctions,
     useTs,
-    config
+    config,
+    configPattern
   ) as Record<string, PageConfig>
 
   const frameworkConfig =
@@ -443,7 +449,8 @@ export const generateRoutes = async (
     keepHome,
     keepRoot,
     config.framework,
-    frameworkConfig
+    frameworkConfig,
+    configPattern
   )
   const formattedRoutes = replacePaths(
     formatRoutes(baseRoutes, config.framework, frameworkConfig)

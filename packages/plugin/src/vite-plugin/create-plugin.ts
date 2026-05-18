@@ -3,8 +3,8 @@
  * @description 提供创建插件的核心逻辑，支持框架配置
  */
 import type { Plugin, ResolvedConfig } from 'vite'
-import { formatPagesDir } from '../utils'
 import { generateRoutesTemplate } from '../core'
+import { formatPagesDir } from '../utils'
 import type { OnoVitePluginOptions } from './types'
 
 /**
@@ -23,6 +23,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       hmr,
       developmentHmr = true,
       productionHmr = false,
+      configPattern = '/**/*.config.{js,ts}',
       onGenerated
     } = options || {}
 
@@ -49,6 +50,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           keepRoot,
           lazy,
           formattedHmr,
+          configPattern,
           onGenerated
         )
       }

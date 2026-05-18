@@ -10,7 +10,7 @@ import {
   generateReactRoutesHMR
 } from '../generators/react'
 import { generateVueRoutes, generateVueRoutesHMR } from '../generators/vue'
-import { formatRoutesFile, deleteDir, deleteFile, useTs } from '../utils'
+import { deleteDir, deleteFile, formatRoutesFile, useTs } from '../utils'
 
 const GENERATE_ROUTES = {
   react: {
@@ -22,7 +22,8 @@ const GENERATE_ROUTES = {
       lazy: boolean,
       useTs: boolean,
       keepHome: boolean,
-      keepRoot: boolean
+      keepRoot: boolean,
+      configPattern: string
     ) =>
       generateReactRoutesHMR(
         pagesDir,
@@ -31,7 +32,8 @@ const GENERATE_ROUTES = {
         lazy,
         useTs,
         keepHome,
-        keepRoot
+        keepRoot,
+        configPattern
       ),
     normal: generateReactRoutes
   },
@@ -44,7 +46,8 @@ const GENERATE_ROUTES = {
       lazy: boolean,
       useTs: boolean,
       keepHome: boolean,
-      keepRoot: boolean
+      keepRoot: boolean,
+      configPattern: string
     ) =>
       generateVueRoutesHMR(
         pagesDir,
@@ -53,7 +56,8 @@ const GENERATE_ROUTES = {
         lazy,
         useTs,
         keepHome,
-        keepRoot
+        keepRoot,
+        configPattern
       ),
     normal: generateVueRoutes
   }
@@ -80,6 +84,7 @@ export const generateRoutesTemplate = (
   keepRoot: boolean,
   lazy: boolean,
   hmr: boolean,
+  configPattern: string,
   onGenerated?: (filePaths: string[]) => Promise<void> | void
 ) => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
@@ -98,16 +103,31 @@ export const generateRoutesTemplate = (
 
   deleteRoutesFile(routesDir)
 
-  GENERATE_ROUTES[framework][hmr ? 'hmr' : 'normal'](
-    pagesDir,
-    resolvedPagesDir,
-    projectRoot,
-    formattedRoutesFile,
-    lazy,
-    useTs(projectRoot),
-    keepHome,
-    keepRoot
-  )
+  if (hmr) {
+    GENERATE_ROUTES[framework].hmr(
+      pagesDir,
+      resolvedPagesDir,
+      projectRoot,
+      formattedRoutesFile,
+      lazy,
+      useTs(projectRoot),
+      keepHome,
+      keepRoot,
+      configPattern
+    )
+  } else {
+    GENERATE_ROUTES[framework].normal(
+      pagesDir,
+      resolvedPagesDir,
+      projectRoot,
+      formattedRoutesFile,
+      lazy,
+      useTs(projectRoot),
+      keepHome,
+      keepRoot,
+      configPattern
+    )
+  }
 
   const generatedFilePath = hmr
     ? path.resolve(

@@ -18,7 +18,8 @@ export default defineConfig({
     onoVitePluginAutoRoutes({
       pagesDir: './src/views',
       lazy: false,
-      // hmr: true
+      configPattern: '**/*.meta.ts',
+      hmr: false,
       onGenerated: async filePaths => {
         for (const filePath of filePaths) {
           try {

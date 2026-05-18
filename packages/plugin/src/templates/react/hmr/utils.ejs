@@ -11,7 +11,7 @@ const hasDuplicateProperty = <% if (useTs) { %><T, K extends keyof T>(items: T[]
 }
 
 const replaceBracketsWithColon = <% if (useTs) { %>(str: string)<% } else { %>(str)<% } %> => {
-  return str.replace(/\[([^\]]+)\]/g, ':$1').replace('.tsx', '')
+  return str.replace(/\[([^\]]+)\]/g, ':$1').replace(<% if (useTs) { %>'.tsx'<% } else { %>'.jsx'<% } %>, '')
 }
 
 const replacePaths = <% if (useTs) { %>(routes: MyRouteObject[]): RouteObject[]<% } else { %>(routes)<% } %> => {

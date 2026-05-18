@@ -3,8 +3,8 @@
  * @description 提供 Vue 项目的路由文件生成和热更新支持
  */
 import {
-  generateRoutes,
   generateHMRRoutes,
+  generateRoutes,
   VUE_GENERATOR_CONFIG
 } from '../core'
 
@@ -27,7 +27,8 @@ export const generateVueRoutes = async (
   lazy: boolean,
   useTs: boolean,
   keepHome: boolean,
-  keepRoot: boolean
+  keepRoot: boolean,
+  configPattern: string
 ) => {
   return generateRoutes(
     pagesDir,
@@ -38,7 +39,8 @@ export const generateVueRoutes = async (
     useTs,
     keepHome,
     keepRoot,
-    VUE_GENERATOR_CONFIG
+    VUE_GENERATOR_CONFIG,
+    configPattern
   )
 }
 
@@ -59,7 +61,8 @@ export const generateVueRoutesHMR = (
   lazy: boolean,
   useTs: boolean,
   keepHome: boolean,
-  keepRoot: boolean
+  keepRoot: boolean,
+  configPattern: string
 ) => {
   generateHMRRoutes({
     framework: 'vue',
@@ -69,6 +72,7 @@ export const generateVueRoutesHMR = (
     lazy,
     useTs,
     keepHome,
-    keepRoot
+    keepRoot,
+    configPattern
   })
 }

@@ -1,3 +1,4 @@
+const IDENTIFIER = '<%= identifier %>'
 const pathCache = new Map<% if (useTs) { %><string, { compPath: string; basePath: string }><% } %>()
 const basenameCache = new Map<% if (useTs) { %><string, string><% } %>()
 
@@ -76,21 +77,21 @@ const getPathsFromConfig = <% if (useTs) { %>(configPath: string) => {
   let compPath<% if (useTs) { %>: string<% } else { %> = ''<% } %>
   let basePath<% if (useTs) { %>: string<% } else { %> = ''<% } %>
 
-  if (configPath.endsWith('.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')) {
-    const fileName = getBasename(configPath, '.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+  if (configPath.endsWith(IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>')) {
+    const fileName = getBasename(configPath, IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>')
     const dirPath = getDirname(configPath).replace('/<%- pagesDir %>', '')
 
     if (fileName === 'index') {
-      compPath = configPath.replace('index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+      compPath = configPath.replace('index' + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
       basePath = dirPath || '/'
     } else {
-      compPath = configPath.slice(0, -10) + '.vue'
+      compPath = configPath.slice(0, -(IDENTIFIER.length + 2)) + '.vue'
       basePath = dirPath ? dirPath + '/' + fileName : '/' + fileName
     }
   } else {
-    compPath = configPath.replace('index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+    compPath = configPath.replace('index' + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
     basePath =
-      configPath.replace('/<%- pagesDir %>', '').replace('/index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>', '') || '/'
+      configPath.replace('/<%- pagesDir %>', '').replace('/index' + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>', '') || '/'
   }
 
   const result = { compPath, basePath }
@@ -113,9 +114,9 @@ const getConfigFileName = <% if (useTs) { %>(pagePath: string): string => {
 <% } else { %>(pagePath) => {
 <% } %>
   if (pagePath.endsWith('.vue')) {
-    return pagePath.slice(0, -4) + '.config.<% if (useTs) { %>ts<% } else { %>js<% } %>'
+    return pagePath.slice(0, -4) + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>'
   }
-  return pagePath.replace('index.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.config.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+  return pagePath.replace('index.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index' + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>')
 }
 
 const createBaseRoutes = ()<% if (useTs) { %>: MyRouteObject[]<% } %> => {
@@ -130,7 +131,7 @@ const createBaseRoutes = ()<% if (useTs) { %>: MyRouteObject[]<% } %> => {
   )
 
   const pagesModule<% if (useTs) { %>: Record<string, PageConfig><% } %> = import.meta.glob(
-    '/<%- pagesDir %>/**/*.config.<% if (useTs) { %>ts<% } else { %>js<% } %>',
+    '/<%- pagesDir %>/<%= configPattern %>',
     { eager: true, import: 'default' }
   )
 

@@ -3,8 +3,8 @@
  * @description 提供 React 项目的路由文件生成和热更新支持
  */
 import {
-  generateRoutes,
   generateHMRRoutes,
+  generateRoutes,
   REACT_GENERATOR_CONFIG
 } from '../core'
 
@@ -27,7 +27,8 @@ export const generateReactRoutes = async (
   lazy: boolean,
   useTs: boolean,
   keepHome: boolean,
-  keepRoot: boolean
+  keepRoot: boolean,
+  configPattern: string
 ) => {
   return generateRoutes(
     pagesDir,
@@ -38,7 +39,8 @@ export const generateReactRoutes = async (
     useTs,
     keepHome,
     keepRoot,
-    REACT_GENERATOR_CONFIG
+    REACT_GENERATOR_CONFIG,
+    configPattern
   )
 }
 
@@ -59,7 +61,8 @@ export const generateReactRoutesHMR = (
   lazy: boolean,
   useTs: boolean,
   keepHome: boolean,
-  keepRoot: boolean
+  keepRoot: boolean,
+  configPattern: string
 ) => {
   generateHMRRoutes({
     framework: 'react',
@@ -69,6 +72,7 @@ export const generateReactRoutesHMR = (
     lazy,
     useTs,
     keepHome,
-    keepRoot
+    keepRoot,
+    configPattern
   })
 }
