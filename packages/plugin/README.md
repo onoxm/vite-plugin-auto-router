@@ -95,7 +95,7 @@ src/
 
 Inherits from [React Router RouteObject](https://reactrouter.com/start/data/route-object), with the following modifications:
 
-- **Removed**: `path`, `Component`, `element`, `children`
+- **Removed**: `Component`, `element`, `children`
 - **Added**: `type?: 'single' | 'wrap'`
 
 ##### type: 'single'
@@ -259,6 +259,7 @@ export default defineConfig({
     vue(),
     autoRouter({
       pagesDir: './src/views',
+      configPattern: '/**/*.meta.ts',
       onGenerated: async filePaths => {
         for (const filePath of filePaths) {
           console.log('Generated:', filePath)
@@ -277,12 +278,12 @@ src/
 │   ├── 404.vue
 │   ├── home/
 │   │   ├── index.vue
-│   │   └── index.config.ts
+│   │   └── index.meta.ts
 │   └── user/
 │       ├── index.vue
-│       ├── index.config.ts
+│       ├── index.meta.ts
 │       ├── [id].vue
-│       └── [id].config.ts
+│       └── [id].meta.ts
 ```
 
 #### Special Pages
@@ -295,7 +296,7 @@ src/
 
 Inherits from [Vue Router RouteRecordRaw](https://router.vuejs.org/api/#routerecordraw), with the following modifications:
 
-- **Removed**: `path`, `component`, `children`
+- **Removed**: `component`, `children`
 - **Added**: `type?: 'single' | 'wrap'`
 
 ##### type: 'single'
@@ -303,7 +304,7 @@ Inherits from [Vue Router RouteRecordRaw](https://router.vuejs.org/api/#routerec
 When `type` is set to `single`, the page component will be generated as an independent route:
 
 ```typescript
-// src/views/user/index.config.ts
+// src/views/user/index.meta.ts
 import { defineConfig } from '../../router/autoRouter'
 
 export default defineConfig({
@@ -375,7 +376,7 @@ export const routes: RouteRecordRaw[] = [
 When `type` is set to `wrap`, the page component will act as a parent route container wrapping its child routes:
 
 ```typescript
-// src/views/user/index.config.ts
+// src/views/user/index.meta.ts
 import { defineConfig } from '../../router/autoRouter'
 
 export default defineConfig({
@@ -443,18 +444,19 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option           | Type                                             | Default         | Description                          |
-| ---------------- | ------------------------------------------------ | --------------- | ------------------------------------ |
-| `framework`      | `'react' \| 'vue'`                               | `'react'`       | Framework type                       |
-| `pagesDir`       | `string`                                         | `'./src/pages'` | Pages directory                      |
-| `routesFile`     | `string`                                         | `undefined`     | Generated route file path            |
-| `keepHome`       | `boolean`                                        | `false`         | Whether to keep `home` page path     |
-| `keepRoot`       | `boolean`                                        | `false`         | Whether to keep `__root__` page path |
-| `lazy`           | `boolean`                                        | `true`          | Whether to enable lazy loading       |
-| `hmr`            | `boolean`                                        | `undefined`     | Whether to enable hot module update  |
-| `developmentHmr` | `boolean`                                        | `true`          | Enable HMR in development mode       |
-| `productionHmr`  | `boolean`                                        | `false`         | Enable HMR in production mode        |
-| `onGenerated`    | `(filePaths: string[]) => Promise<void> \| void` | `undefined`     | Callback after routes generated      |
+| Option           | Type                                             | Default           | Description                          |
+| ---------------- | ------------------------------------------------ | ----------------- | ------------------------------------ |
+| `framework`      | `'react' \| 'vue'`                               | `'react'`         | Framework type                       |
+| `pagesDir`       | `string`                                         | `'./src/pages'`   | Pages directory                      |
+| `routesFile`     | `string`                                         | `undefined`       | Generated route file path            |
+| `keepHome`       | `boolean`                                        | `false`           | Whether to keep `home` page path     |
+| `keepRoot`       | `boolean`                                        | `false`           | Whether to keep `__root__` page path |
+| `lazy`           | `boolean`                                        | `true`            | Whether to enable lazy loading       |
+| `hmr`            | `boolean`                                        | `undefined`       | Whether to enable hot module update  |
+| `developmentHmr` | `boolean`                                        | `true`            | Enable HMR in development mode       |
+| `productionHmr`  | `boolean`                                        | `false`           | Enable HMR in production mode        |
+| `configPattern`  | `string`                                         | `/**/*.config.ts` | Config file format                   |
+| `onGenerated`    | `(filePaths: string[]) => Promise<void> \| void` | `undefined`       | Callback after routes generated      |
 
 ### Page Configuration
 

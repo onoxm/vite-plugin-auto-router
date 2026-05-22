@@ -4,18 +4,8 @@
  */
 
 import {
-  extractIdentifier,
-  formatFunction,
-  generateComponentName,
-  generateUniqueComponentName,
-  getDefaultExportContent,
-  getRelativePath,
-  getRelativeProjectPath,
-  globSync,
-  hasDefaultExport,
   INDEX_JS_SUFFIX,
   INDEX_TS_SUFFIX,
-  normalizePathWithWindows,
   removeCustomTagFunctionFromJSXAll,
   writeFile
 } from '../utils'
@@ -26,6 +16,7 @@ import {
   replacePaths,
   VUE_CONFIG
 } from './routes'
+import { formatPagePath as formatPagePathShared } from './shared'
 import type { CachedRoute, PageConfig } from './types'
 
 interface ComponentInfo {
@@ -33,6 +24,17 @@ interface ComponentInfo {
   component: string
   lazy?: string
   lazyComponent?: string
+}
+
+interface TemplateFormatParams {
+  temp: string
+  cachedRoutes: Map<string, CachedRoute>
+  cachedFunctions: Map<string, string>
+  lazy: boolean
+  getComponentInfo: (
+    componentName: string,
+    relativePath: string
+  ) => ComponentInfo
 }
 
 const getReactComponentInfo = (
@@ -58,7 +60,28 @@ const getVueComponentInfo = (
   }
 }
 
-const generateReactImportList = (
+const formatTemplateCommon = ({
+  temp,
+  cachedRoutes,
+  cachedFunctions,
+  lazy,
+  getComponentInfo
+}: TemplateFormatParams): string => {
+  let result = temp
+
+  for (const [key, value] of cachedRoutes) {
+    const info = getComponentInfo(value.componentName, value.path)
+    result = result.replace(key, lazy ? info.lazyComponent! : info.component)
+  }
+
+  for (const [key, value] of cachedFunctions) {
+    result = result.replace(key, value)
+  }
+
+  return removeCustomTagFunctionFromJSXAll(result)
+}
+
+export const generateReactImportList = (
   lazy: boolean,
   cachedRoutes: Map<string, CachedRoute>
 ): string[] => {
@@ -71,7 +94,7 @@ const generateReactImportList = (
   return result
 }
 
-const generateReactComponentList = (
+export const generateReactComponentList = (
   lazy: boolean,
   cachedRoutes: Map<string, CachedRoute>
 ): string[] => {
@@ -84,7 +107,7 @@ const generateReactComponentList = (
   return result
 }
 
-const generateVueImportList = (
+export const generateVueImportList = (
   lazy: boolean,
   cachedRoutes: Map<string, CachedRoute>
 ): string[] => {
@@ -122,7 +145,7 @@ const vueDefineConfigCode = `
 export const defineConfig = (config: PageConfig) => config
 `
 
-const generateReactTemplate = (
+export const generateReactTemplate = (
   routes: unknown[],
   importList: string[],
   componentList: string[],
@@ -142,7 +165,7 @@ export const routes${useTs ? ': RouteObject[]' : ''} = ${JSON.stringify(routes, 
 `
 }
 
-const generateVueTemplate = (
+export const generateVueTemplate = (
   routes: unknown[],
   importList: string[],
   _componentList: string[],
@@ -164,44 +187,34 @@ export const routes${useTs ? ': RouteRecordRaw[]' : ''} = ${JSON.stringify(route
 `
 }
 
-const formatReactTemplate = (
+export const formatReactTemplate = (
   temp: string,
   cachedRoutes: Map<string, CachedRoute>,
   cachedFunctions: Map<string, string>,
   lazy: boolean
 ): string => {
-  let result = temp
-
-  for (const [key, value] of cachedRoutes) {
-    const info = getReactComponentInfo(value.componentName, value.path)
-    result = result.replace(key, lazy ? info.lazyComponent! : info.component)
-  }
-
-  for (const [key, value] of cachedFunctions) {
-    result = result.replace(key, value)
-  }
-
-  return removeCustomTagFunctionFromJSXAll(result)
+  return formatTemplateCommon({
+    temp,
+    cachedRoutes,
+    cachedFunctions,
+    lazy,
+    getComponentInfo: getReactComponentInfo
+  })
 }
 
-const formatVueTemplate = (
+export const formatVueTemplate = (
   temp: string,
   cachedRoutes: Map<string, CachedRoute>,
   cachedFunctions: Map<string, string>,
   lazy: boolean
 ): string => {
-  let result = temp
-
-  for (const [key, value] of cachedRoutes) {
-    const info = getVueComponentInfo(value.componentName, value.path)
-    result = result.replace(key, lazy ? info.lazyComponent! : info.component)
-  }
-
-  for (const [key, value] of cachedFunctions) {
-    result = result.replace(key, value)
-  }
-
-  return removeCustomTagFunctionFromJSXAll(result)
+  return formatTemplateCommon({
+    temp,
+    cachedRoutes,
+    cachedFunctions,
+    lazy,
+    getComponentInfo: getVueComponentInfo
+  })
 }
 
 export interface GeneratorConfig {
@@ -209,7 +222,7 @@ export interface GeneratorConfig {
   componentKey: string
   componentExts: string[]
   indexExts: string[]
-  normalizeIndexPath?: (filePath: string, useTs: boolean) => string
+  normalizeIndexPath: (filePath: string, useTs: boolean) => string
   filterComponentFiles?: (pageDir: string, files: string[]) => string[]
   generateTemplate: (
     formattedRoutes: unknown[],
@@ -291,109 +304,7 @@ export const VUE_GENERATOR_CONFIG: GeneratorConfig = {
   generateImportList: generateVueImportList
 }
 
-const processComponentFile = (
-  filePath: string,
-  projectRoot: string,
-  targetPath: string,
-  routesMap: Record<string, string>,
-  cachedRoutes: Map<string, CachedRoute>,
-  componentNames: Set<string>,
-  useTs: boolean,
-  config: GeneratorConfig
-): void => {
-  const relativeProjectPath = getRelativeProjectPath(filePath, projectRoot)
-  const normalizedPath = config.normalizeIndexPath
-    ? config.normalizeIndexPath(relativeProjectPath, useTs)
-    : relativeProjectPath
-  const relativeTargetPath = normalizePathWithWindows(
-    getRelativePath(targetPath, filePath)
-  )
-
-  const baseComponentName = generateComponentName(relativeTargetPath)
-  const componentName = generateUniqueComponentName(
-    baseComponentName,
-    componentNames
-  )
-  const key = `${config.componentKey}(${relativeTargetPath})`
-
-  routesMap[`/${normalizedPath}`] = key
-  cachedRoutes.set(key, {
-    path: relativeTargetPath,
-    componentName
-  })
-}
-
-const processConfigFile = (
-  filePath: string,
-  projectRoot: string,
-  configsMap: Record<string, PageConfig>,
-  cachedFunctions: Map<string, string>
-): void => {
-  const relativeProjectPath = getRelativeProjectPath(filePath, projectRoot)
-  const content = getDefaultExportContent(filePath)
-  if (content && typeof content === 'object') {
-    configsMap[`/${relativeProjectPath}`] = formatFunction(
-      relativeProjectPath,
-      content,
-      cachedFunctions
-    )
-  }
-}
-
-const formatPagePath = (
-  pageRule: string,
-  pageDir: string,
-  projectRoot: string,
-  targetPath: string,
-  type: 'component' | 'config',
-  cachedRoutes: Map<string, CachedRoute>,
-  componentNames: Set<string>,
-  cachedFunctions: Map<string, string>,
-  useTs: boolean,
-  config: GeneratorConfig,
-  configPattern: string
-): Record<string, string> | Record<string, PageConfig> => {
-  const result: Record<string, unknown> = {}
-  const normalizedPattern = pageRule.replace(/^\/+/, '')
-  let files = globSync(normalizedPattern, pageDir)
-
-  if (type === 'component') {
-    if (config.filterComponentFiles) {
-      files = config.filterComponentFiles(pageDir, files)
-    } else {
-      files = files.filter(hasDefaultExport)
-    }
-  } else {
-    files = files.filter(hasDefaultExport)
-  }
-
-  const identifier = extractIdentifier(configPattern)
-
-  for (const filePath of files) {
-    if (type === 'component') {
-      if (filePath.includes(identifier)) continue
-      processComponentFile(
-        filePath,
-        projectRoot,
-        targetPath,
-        result as Record<string, string>,
-        cachedRoutes,
-        componentNames,
-        useTs,
-        config
-      )
-    } else {
-      processConfigFile(
-        filePath,
-        projectRoot,
-        result as Record<string, PageConfig>,
-        cachedFunctions
-      )
-    }
-  }
-
-  return result as Record<string, string> | Record<string, PageConfig>
-}
+export { INDEX_JS_SUFFIX, INDEX_TS_SUFFIX }
 
 /**
  * 生成路由文件核心函数
@@ -417,32 +328,40 @@ export const generateRoutes = async (
 
   const componentPattern = `/**/*.{${config.componentExts.map(ext => ext.slice(1)).join(',')}}`
 
-  const pagesComponent = formatPagePath(
-    componentPattern,
-    resolvedPagesDir,
+  const pagesComponent = formatPagePathShared({
+    pageRule: componentPattern,
+    pageDir: resolvedPagesDir,
     projectRoot,
-    routesDir,
-    'component',
+    targetPath: routesDir,
+    type: 'component',
     cachedRoutes,
     componentNames,
     cachedFunctions,
     useTs,
-    config,
-    configPattern
-  ) as Record<string, string>
-  const pagesConfig = formatPagePath(
     configPattern,
-    resolvedPagesDir,
+    componentKeyPrefix: config.componentKey,
+    normalizeIndexPath: config.normalizeIndexPath,
+    filterFiles: config.filterComponentFiles
+      ? (files: string[]) =>
+          config.filterComponentFiles!(resolvedPagesDir, files)
+      : undefined,
+    skipDefaultExportCheck: !!config.filterComponentFiles
+  }) as Record<string, string>
+
+  const pagesConfig = formatPagePathShared({
+    pageRule: configPattern,
+    pageDir: resolvedPagesDir,
     projectRoot,
-    routesDir,
-    'config',
+    targetPath: routesDir,
+    type: 'config',
     cachedRoutes,
     componentNames,
     cachedFunctions,
     useTs,
-    config,
-    configPattern
-  ) as Record<string, PageConfig>
+    configPattern,
+    componentKeyPrefix: config.componentKey,
+    normalizeIndexPath: config.normalizeIndexPath
+  }) as Record<string, PageConfig>
 
   const frameworkConfig =
     config.framework === 'react' ? REACT_CONFIG : VUE_CONFIG

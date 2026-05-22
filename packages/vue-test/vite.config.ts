@@ -19,7 +19,7 @@ export default defineConfig({
       pagesDir: './src/views',
       lazy: false,
       configPattern: '**/*.meta.ts',
-      hmr: false,
+      // hmr: false
       onGenerated: async filePaths => {
         for (const filePath of filePaths) {
           try {

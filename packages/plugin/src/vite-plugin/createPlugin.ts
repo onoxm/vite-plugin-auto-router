@@ -27,19 +27,15 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       onGenerated
     } = options || {}
 
-    let config: ResolvedConfig
-    let projectRoot: string
-
     return {
       name: 'ono-vite-plugin-auto-router',
       configResolved: async (resolvedConfig: ResolvedConfig) => {
-        config = resolvedConfig
-        projectRoot = config.root
+        const projectRoot = resolvedConfig.root
 
         const formattedHmr =
-          config.command === 'serve'
-            ? hmr || developmentHmr
-            : hmr || productionHmr
+          resolvedConfig.command === 'serve'
+            ? (hmr ?? developmentHmr)
+            : (hmr ?? productionHmr)
 
         generateRoutesTemplate(
           framework,

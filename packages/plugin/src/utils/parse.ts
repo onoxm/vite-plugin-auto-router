@@ -49,7 +49,9 @@ export function getDefaultExportContent(filePath: string) {
         const getObject = new Function(`return ${defaultExportContent}`)
         return getObject()
       } else if (defaultExportContent.includes('defineConfig(')) {
-        const configMatch = defaultExportContent.match(/defineConfig([\s\S]*)$/)
+        const configMatch = defaultExportContent.match(
+          /defineConfig\(([\s\S]*)\)$/
+        )
         if (configMatch) {
           const getConfig = new Function(`return ${configMatch[1]}`)
           return getConfig()

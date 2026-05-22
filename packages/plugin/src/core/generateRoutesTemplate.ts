@@ -12,19 +12,30 @@ import {
 import { generateVueRoutes, generateVueRoutesHMR } from '../generators/vue'
 import { deleteDir, deleteFile, formatRoutesFile, useTs } from '../utils'
 
+interface GenerateRoutesParams {
+  pagesDir: string
+  resolvedPagesDir: string
+  projectRoot: string
+  routesPath: string
+  lazy: boolean
+  useTs: boolean
+  keepHome: boolean
+  keepRoot: boolean
+  configPattern: string
+}
+
 const GENERATE_ROUTES = {
   react: {
-    hmr: (
-      pagesDir: string,
-      _resolvedPagesDir: string,
-      projectRoot: string,
-      routesPath: string,
-      lazy: boolean,
-      useTs: boolean,
-      keepHome: boolean,
-      keepRoot: boolean,
-      configPattern: string
-    ) =>
+    hmr: ({
+      pagesDir,
+      projectRoot,
+      routesPath,
+      lazy,
+      useTs,
+      keepHome,
+      keepRoot,
+      configPattern
+    }: GenerateRoutesParams) =>
       generateReactRoutesHMR(
         pagesDir,
         projectRoot,
@@ -38,17 +49,16 @@ const GENERATE_ROUTES = {
     normal: generateReactRoutes
   },
   vue: {
-    hmr: (
-      pagesDir: string,
-      _resolvedPagesDir: string,
-      projectRoot: string,
-      routesPath: string,
-      lazy: boolean,
-      useTs: boolean,
-      keepHome: boolean,
-      keepRoot: boolean,
-      configPattern: string
-    ) =>
+    hmr: ({
+      pagesDir,
+      projectRoot,
+      routesPath,
+      lazy,
+      useTs,
+      keepHome,
+      keepRoot,
+      configPattern
+    }: GenerateRoutesParams) =>
       generateVueRoutesHMR(
         pagesDir,
         projectRoot,
@@ -100,21 +110,24 @@ export const generateRoutesTemplate = (
   )
 
   const routesDir = formattedRoutesFile.split('.')[0]
+  const isTs = useTs(projectRoot)
 
   deleteRoutesFile(routesDir)
 
+  const params: GenerateRoutesParams = {
+    pagesDir,
+    resolvedPagesDir,
+    projectRoot,
+    routesPath: formattedRoutesFile,
+    lazy,
+    useTs: isTs,
+    keepHome,
+    keepRoot,
+    configPattern
+  }
+
   if (hmr) {
-    GENERATE_ROUTES[framework].hmr(
-      pagesDir,
-      resolvedPagesDir,
-      projectRoot,
-      formattedRoutesFile,
-      lazy,
-      useTs(projectRoot),
-      keepHome,
-      keepRoot,
-      configPattern
-    )
+    GENERATE_ROUTES[framework].hmr(params)
   } else {
     GENERATE_ROUTES[framework].normal(
       pagesDir,
@@ -122,7 +135,7 @@ export const generateRoutesTemplate = (
       projectRoot,
       formattedRoutesFile,
       lazy,
-      useTs(projectRoot),
+      isTs,
       keepHome,
       keepRoot,
       configPattern

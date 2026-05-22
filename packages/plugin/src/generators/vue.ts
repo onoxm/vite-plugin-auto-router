@@ -2,11 +2,8 @@
  * Vue 路由生成器
  * @description 提供 Vue 项目的路由文件生成和热更新支持
  */
-import {
-  generateHMRRoutes,
-  generateRoutes,
-  VUE_GENERATOR_CONFIG
-} from '../core'
+import { generateHMRRoutes, generateRoutes } from '../core'
+import { vueAdapter } from '../adapters/vue'
 
 /**
  * 生成 Vue 路由文件（普通模式）
@@ -39,7 +36,7 @@ export const generateVueRoutes = async (
     useTs,
     keepHome,
     keepRoot,
-    VUE_GENERATOR_CONFIG,
+    vueAdapter,
     configPattern
   )
 }

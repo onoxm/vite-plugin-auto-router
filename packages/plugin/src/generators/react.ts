@@ -2,11 +2,8 @@
  * React 路由生成器
  * @description 提供 React 项目的路由文件生成和热更新支持
  */
-import {
-  generateHMRRoutes,
-  generateRoutes,
-  REACT_GENERATOR_CONFIG
-} from '../core'
+import { generateHMRRoutes, generateRoutes } from '../core'
+import { reactAdapter } from '../adapters/react'
 
 /**
  * 生成 React 路由文件（普通模式）
@@ -39,7 +36,7 @@ export const generateReactRoutes = async (
     useTs,
     keepHome,
     keepRoot,
-    REACT_GENERATOR_CONFIG,
+    reactAdapter,
     configPattern
   )
 }

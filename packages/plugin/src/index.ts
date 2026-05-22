@@ -15,6 +15,5 @@ export default function onoVitePluginAutoRoutes(
   options?: OnoVitePluginOptions
 ) {
   const { framework = 'react', ...restOptions } = options || {}
-  const pluginFn = createVitePlugin(framework)
-  return pluginFn(restOptions)
+  return createVitePlugin(framework)(restOptions)
 }

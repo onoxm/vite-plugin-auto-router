@@ -14,6 +14,5 @@ export { type OnoVitePluginOptions } from './vite-plugin'
 export default function onoVitePluginAutoRoutesVue(
   options?: Parameters<ReturnType<typeof createVitePlugin>>[0]
 ) {
-  const pluginFn = createVitePlugin('vue')
-  return pluginFn(options)
+  return createVitePlugin('vue')(options)
 }

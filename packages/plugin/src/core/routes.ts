@@ -12,7 +12,14 @@ import type { PageConfigBase } from './types'
 
 export interface RouteObject {
   path: string
-  [key: string]: any
+  index?: boolean
+  element?: unknown
+  component?: unknown
+  children?: RouteObject[]
+  type?: 'single' | 'wrap'
+  replacePath?: string
+  isRoot?: boolean
+  [key: string]: unknown
 }
 
 export interface FrameworkConfig {
