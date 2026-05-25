@@ -78,15 +78,20 @@ export const generateHMRRoutes = (config: HMRConfig) => {
   if (createRoutesTemplate) {
     createRoutesTemp = createRoutesTemplate
   } else {
-    createRoutesTemp = renderTemplate(`${framework}/hmr/createRoutes.ejs`, {
-      pagesDir,
-      useTs,
-      lazy,
-      keepHome,
-      keepRoot,
-      identifier,
-      configPattern: processedConfigPattern
-    })
+    createRoutesTemp = renderTemplate(
+      framework === 'react' && lazy
+        ? 'react/hmr/createRoutesLazy.ejs'
+        : `${framework}/hmr/createRoutes.ejs`,
+      {
+        pagesDir,
+        useTs,
+        lazy,
+        keepHome,
+        keepRoot,
+        identifier,
+        configPattern: processedConfigPattern
+      }
+    )
   }
 
   let formatRoutesTemp = ''
