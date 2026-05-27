@@ -398,5 +398,5 @@ export const generateRoutes = async (
     lazy
   )
 
-  writeFile(routesDir, temp, projectRoot)
+  writeFile(routesDir, temp)
 }

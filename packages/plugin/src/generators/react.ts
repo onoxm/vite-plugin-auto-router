@@ -44,7 +44,6 @@ export const generateReactRoutes = async (
 /**
  * 生成 React 路由文件（HMR 热更新模式）
  * @param pagesDir - 页面目录
- * @param projectRoot - 项目根目录
  * @param routesPath - 路由文件路径
  * @param lazy - 是否使用懒加载
  * @param useTs - 是否使用 TypeScript
@@ -53,7 +52,7 @@ export const generateReactRoutes = async (
  */
 export const generateReactRoutesHMR = (
   pagesDir: string,
-  projectRoot: string,
+  _projectRoot: string,
   routesPath: string,
   lazy: boolean,
   useTs: boolean,
@@ -64,7 +63,6 @@ export const generateReactRoutesHMR = (
   generateHMRRoutes({
     framework: 'react',
     pagesDir,
-    projectRoot,
     routesPath,
     lazy,
     useTs,

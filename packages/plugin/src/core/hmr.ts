@@ -9,7 +9,6 @@ import { extractIdentifier, renderTemplate, writeFile } from '../utils'
 export interface HMRConfig {
   framework: 'react' | 'vue'
   pagesDir: string
-  projectRoot: string
   routesPath: string
   lazy: boolean
   useTs: boolean
@@ -27,7 +26,6 @@ export const generateHMRRoutes = (config: HMRConfig) => {
   const {
     framework,
     pagesDir,
-    projectRoot,
     routesPath,
     lazy,
     useTs,
@@ -116,18 +114,13 @@ export const generateHMRRoutes = (config: HMRConfig) => {
   const autoRouterExtension = framework === 'react' && useTs ? '.tsx' : '.ts'
 
   if (useTs) {
-    writeFile(path.resolve(routesDir, './index.ts'), indexTemp, projectRoot)
+    writeFile(path.resolve(routesDir, './index.ts'), indexTemp)
     writeFile(
       path.resolve(routesDir, `./autoRouter${autoRouterExtension}`),
-      autoRouterTemp,
-      projectRoot
+      autoRouterTemp
     )
-    writeFile(
-      path.resolve(routesDir, './defineConfig.ts'),
-      defineConfigTemp,
-      projectRoot
-    )
+    writeFile(path.resolve(routesDir, './defineConfig.ts'), defineConfigTemp)
   } else {
-    writeFile(routesPath, autoRouterTemp, projectRoot)
+    writeFile(routesPath, autoRouterTemp)
   }
 }
