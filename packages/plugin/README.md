@@ -455,15 +455,36 @@ export const routes: RouteRecordRaw[] = [
 | `hmr`            | `boolean`                                        | `undefined`       | Whether to enable hot module update  |
 | `developmentHmr` | `boolean`                                        | `true`            | Enable HMR in development mode       |
 | `productionHmr`  | `boolean`                                        | `false`           | Enable HMR in production mode        |
-| `configPattern`  | `string`                                         | `/**/*.config.ts` | Config file format                   |
+| `configPattern`  | `string`                                         | `/**/*.config.{js,ts}` | Config file format                   |
 | `onGenerated`    | `(filePaths: string[]) => Promise<void> \| void` | `undefined`       | Callback after routes generated      |
 
 ### Page Configuration
 
-| Option | Type                 | Default    | Description                 |
-| ------ | -------------------- | ---------- | --------------------------- |
-| `type` | `'single' \| 'wrap'` | `'single'` | Route type                  |
-| `*`    | `any`                | `any`      | Inherits from router config |
+| Option         | Type                 | Default    | Description                                                                 |
+| -------------- | -------------------- | ---------- | --------------------------------------------------------------------------- |
+| `type`         | `'single' \| 'wrap'` | `'single'` | Route type                                                                  |
+| `path`         | `string`              | `undefined` | Route path, supports `[currentPath]` placeholder to reference current path |
+| `*`            | `any`                | `any`      | Inherits from router config                                                 |
+
+#### path Usage Example
+
+Use the `[currentPath]` placeholder to reference the current path when replacing:
+
+```typescript
+// src/pages/user/index.config.ts
+import { defineConfig } from '../../router/autoRouter'
+
+export default defineConfig({
+  // Replace /user with /users/v2
+  path: '/users/v2'
+})
+
+// Or use the placeholder to add a suffix to the current path
+export default defineConfig({
+  // Replace /user with /user/v2
+  path: '[currentPath]/v2'
+})
+```
 
 ## 📄 License
 

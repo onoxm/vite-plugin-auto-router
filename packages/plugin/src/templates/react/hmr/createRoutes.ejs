@@ -1,19 +1,9 @@
-<% /* TypeScript */ %>
-
-<% if (!keepHome || !keepRoot) { %>
-const PATH_REPLACEMENTS<% if (useTs) { %>: Record<string, string><% } %> = {
-<% if (!keepHome && !keepRoot) { %>
-  '/home': '/',
-  '/__root__': '/'
-<% } else if (keepHome) { %>
-  '/__root__': '/'
-<% } else { %>
-  '/home': '/'
-<% } %>
+<% if (!keepHome || !keepRoot) { %>const PATH_REPLACEMENTS<% if (useTs) { %>: Record<string, string><% } %> = {
+<% if (!keepHome && !keepRoot) { %>  '/home': '/',
+  '/__root__': '/'<% } else if (keepHome) { %>  '/__root__': '/'<% } else { %>  '/home': '/'<% } %>
 }
 
-<% } %>
-const IDENTIFIER = '<%= identifier %>'
+<% } %>const IDENTIFIER = '<%= identifier %>'
 const getConfigFileName = <% if (useTs) { %>(pagePath: string): string<% } else { %>(pagePath)<% } %> => {
   if (pagePath.endsWith('.<% if (useTs) { %>tsx<% } else { %>jsx<% } %>')) {
     return pagePath.slice(0, -4) + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>'
@@ -32,13 +22,11 @@ const formatPageModule = <% if (useTs) { %>(
 }
 
 const normalizePath = <% if (useTs) { %>(pathStr: string): string<% } else { %>(pathStr)<% } %> => {
-<% if (!keepHome || !keepRoot) { %>
-  if (PATH_REPLACEMENTS[pathStr]) {
+<% if (!keepHome || !keepRoot) { %>  if (PATH_REPLACEMENTS[pathStr]) {
     return PATH_REPLACEMENTS[pathStr]
   }
 
-<% } %>
-  const lowerPath = pathStr.toLowerCase()
+<% } %>  const lowerPath = pathStr.toLowerCase()
   if (lowerPath === '/notfound' || pathStr === '/404') {
     return '/*'
   }

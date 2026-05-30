@@ -1,4 +1,3 @@
-
 const hasDuplicateProperty = <% if (useTs) { %><T, K extends keyof T>(items: T[], propName: K)<% } else { %>(items, propName)<% } %> => {
   const seenValues = new Set()
   return items.some(item => {

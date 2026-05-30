@@ -32,9 +32,7 @@ const replacePaths = <% if (useTs) { %>(routes: MyRouteObject[]): RouteRecordRaw
   })
 }
 
-const normalizePagePath = <% if (useTs) { %>(key: string): string => {
-<% } else { %>(key) => {
-<% } %>
+const normalizePagePath = <% if (useTs) { %>(key: string): string => {<% } else { %>(key) => {<% } %>
   if (key.includes('index.vue')) return key.replace('index.vue', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
   if (key.includes('root.vue')) return key.replace('root.vue', 'root/index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
   if (key.includes('404.vue')) return key.replace('404.vue', '404/index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
@@ -220,10 +218,8 @@ const handleRootRoute = <% if (useTs) { %>(
 const createRoutes = ()<% if (useTs) { %>: RouteRecordRaw[]<% } %> => {
   const routes = createBaseRoutes()
 
-<% if (!keepRoot) { %>
-  if (routes.some((r<% if (useTs) { %>: MyRouteObject & { isRoot?: boolean }<% } %>) => r.isRoot))
+<% if (!keepRoot) { %>  if (routes.some((r<% if (useTs) { %>: MyRouteObject & { isRoot?: boolean }<% } %>) => r.isRoot))
     return replacePaths(handleRootRoute(routes))
-
 <% } %>
   if (hasDuplicateProperty(routes, 'path'))
     throw new Error('There cannot be duplicate paths in a route')

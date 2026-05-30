@@ -455,15 +455,36 @@ export const routes: RouteRecordRaw[] = [
 | `hmr`            | `boolean`                                        | `undefined`       | 是否启用热更新           |
 | `developmentHmr` | `boolean`                                        | `true`            | 是否在开发模式启用热更新 |
 | `productionHmr`  | `boolean`                                        | `false`           | 是否在生产模式启用热更新 |
-| `configPattern`  | `string`                                         | `/**/*.config.ts` | 配置文件模式             |
+| `configPattern`  | `string`                                         | `/**/*.config.{js,ts}` | 配置文件模式             |
 | `onGenerated`    | `(filePaths: string[]) => Promise<void> \| void` | `undefined`       | 生成路由后调用的回调函数 |
 
 ### 页面配置
 
-| 选项   | 类型                 | 默认值     | 说明           |
-| ------ | -------------------- | ---------- | -------------- |
-| `type` | `'single' \| 'wrap'` | `'single'` | 路由类型       |
-| `*`    | `any`                | `any`      | 继承自路由配置 |
+| 选项         | 类型                 | 默认值     | 说明                                                                 |
+| ------------ | -------------------- | ---------- | -------------------------------------------------------------------- |
+| `type`       | `'single' \| 'wrap'` | `'single'` | 路由类型                                                             |
+| `path`       | `string`              | `undefined` | 路由路径，支持使用 `[currentPath]` 占位符引用当前路径            |
+| `*`          | `any`                | `any`      | 继承自路由配置                                                       |
+
+#### path 使用示例
+
+使用 `[currentPath]` 占位符可以在替换路径时引用当前路径：
+
+```typescript
+// src/pages/user/index.config.ts
+import { defineConfig } from '../../router/autoRouter'
+
+export default defineConfig({
+  // 将 /user 替换为 /users/v2
+  path: '/users/v2'
+})
+
+// 或者使用占位符，在当前路径后添加后缀
+export default defineConfig({
+  // 将 /user 替换为 /user/v2
+  path: '[currentPath]/v2'
+})
+```
 
 ## 📄 License
 
