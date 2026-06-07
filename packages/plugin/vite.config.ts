@@ -21,7 +21,6 @@ export default defineConfig({
       ],
       output: {
         exports: 'named',
-        manualChunks: undefined,
         comments: false,
         chunkFileNames: 'core-[hash].js'
       }
@@ -43,7 +42,7 @@ export default defineConfig({
       outDir: 'dist',
       rollupTypes: true,
       compilerOptions: {
-        removeComments: true
+        removeComments: false
       }
     })
   ]

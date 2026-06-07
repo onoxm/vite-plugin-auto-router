@@ -1,10 +1,10 @@
-import onoVitePluginAutoRoutes from '@onoxm/vite-plugin-auto-router/react'
+import autoRoutes from '@onoxm/vite-plugin-auto-router/react'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import path from 'node:path'
-import { defineConfig } from 'vite'
 import { exec } from 'node:child_process'
+import path from 'node:path'
 import { promisify } from 'node:util'
+import { defineConfig } from 'vite'
 
 const execAsync = promisify(exec)
 
@@ -13,8 +13,9 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    onoVitePluginAutoRoutes({
+    autoRoutes({
       lazy: false,
+      developmentHmr: true,
       // hmr: true
       // 格式化示例（可选）
       onGenerated: async filePaths => {

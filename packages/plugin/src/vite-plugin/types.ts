@@ -4,6 +4,14 @@
  */
 
 /**
+ * HMR 配置
+ */
+export interface HMRConfigObject {
+  development?: boolean
+  production?: boolean
+}
+
+/**
  * Vite 插件配置选项
  */
 export interface OnoVitePluginOptions {
@@ -13,8 +21,10 @@ export interface OnoVitePluginOptions {
   keepHome?: boolean
   keepRoot?: boolean
   lazy?: boolean
-  hmr?: boolean
+  hmr?: boolean | HMRConfigObject
+  /** @deprecated Use hmr.development instead */
   developmentHmr?: boolean
+  /** @deprecated Use hmr.production instead */
   productionHmr?: boolean
   configPattern?: string
   onGenerated?: (filePaths: string[]) => Promise<void> | void

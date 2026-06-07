@@ -444,27 +444,27 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option           | Type                                             | Default           | Description                          |
-| ---------------- | ------------------------------------------------ | ----------------- | ------------------------------------ |
-| `framework`      | `'react' \| 'vue'`                               | `'react'`         | Framework type                       |
-| `pagesDir`       | `string`                                         | `'./src/pages'`   | Pages directory                      |
-| `routesFile`     | `string`                                         | `undefined`       | Generated route file path            |
-| `keepHome`       | `boolean`                                        | `false`           | Whether to keep `home` page path     |
-| `keepRoot`       | `boolean`                                        | `false`           | Whether to keep `__root__` page path |
-| `lazy`           | `boolean`                                        | `true`            | Whether to enable lazy loading       |
-| `hmr`            | `boolean`                                        | `undefined`       | Whether to enable hot module update  |
-| `developmentHmr` | `boolean`                                        | `true`            | Enable HMR in development mode       |
-| `productionHmr`  | `boolean`                                        | `false`           | Enable HMR in production mode        |
-| `configPattern`  | `string`                                         | `/**/*.config.{js,ts}` | Config file format                   |
-| `onGenerated`    | `(filePaths: string[]) => Promise<void> \| void` | `undefined`       | Callback after routes generated      |
+| Option           | Type                                                         | Default                | Description                                                                                                     |
+| ---------------- | ------------------------------------------------------------ | ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `framework`      | `'react' \| 'vue'`                                           | `'react'`              | Framework type                                                                                                  |
+| `pagesDir`       | `string`                                                     | `'./src/pages'`        | Pages directory                                                                                                 |
+| `routesFile`     | `string`                                                     | `undefined`            | Generated route file path                                                                                       |
+| `keepHome`       | `boolean`                                                    | `false`                | Whether to keep `home` page path                                                                                |
+| `keepRoot`       | `boolean`                                                    | `false`                | Whether to keep `__root__` page path                                                                            |
+| `lazy`           | `boolean`                                                    | `true`                 | Whether to enable lazy loading                                                                                  |
+| `hmr`            | `boolean \| { development?: boolean; production?: boolean }` | `undefined`            | HMR configuration: boolean to enable/disable HMR in all environments, or an object to configure per environment |
+| `developmentHmr` | `boolean`                                                    | `true`                 | **Deprecated** Use `hmr.development` instead                                                                    |
+| `productionHmr`  | `boolean`                                                    | `false`                | **Deprecated** Use `hmr.production` instead                                                                     |
+| `configPattern`  | `string`                                                     | `/**/*.config.{js,ts}` | Config file format                                                                                              |
+| `onGenerated`    | `(filePaths: string[]) => Promise<void> \| void`             | `undefined`            | Callback after routes generated                                                                                 |
 
 ### Page Configuration
 
-| Option         | Type                 | Default    | Description                                                                 |
-| -------------- | -------------------- | ---------- | --------------------------------------------------------------------------- |
-| `type`         | `'single' \| 'wrap'` | `'single'` | Route type                                                                  |
-| `path`         | `string`              | `undefined` | Route path, supports `[currentPath]` placeholder to reference current path |
-| `*`            | `any`                | `any`      | Inherits from router config                                                 |
+| Option | Type                 | Default     | Description                                                                |
+| ------ | -------------------- | ----------- | -------------------------------------------------------------------------- |
+| `type` | `'single' \| 'wrap'` | `'single'`  | Route type                                                                 |
+| `path` | `string`             | `undefined` | Route path, supports `[currentPath]` placeholder to reference current path |
+| `*`    | `any`                | `any`       | Inherits from router config                                                |
 
 #### path Usage Example
 

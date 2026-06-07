@@ -5,7 +5,31 @@
 import type { Plugin, ResolvedConfig } from 'vite'
 import { generateRoutesTemplate } from '../core'
 import { formatPagesDir } from '../utils'
-import type { OnoVitePluginOptions } from './types'
+import type { HMRConfigObject, OnoVitePluginOptions } from './types'
+
+/**
+ * 解析 HMR 配置
+ */
+function resolveHmrConfig(
+  hmr: boolean | HMRConfigObject | undefined,
+  developmentHmr: boolean | undefined,
+  productionHmr: boolean | undefined,
+  command: 'serve' | 'build'
+): boolean {
+  if (typeof hmr === 'boolean') {
+    return hmr
+  }
+  if (typeof hmr === 'object' && hmr !== null) {
+    if (command === 'serve') {
+      return hmr.development ?? developmentHmr ?? true
+    }
+    return hmr.production ?? productionHmr ?? false
+  }
+  if (command === 'serve') {
+    return developmentHmr ?? true
+  }
+  return productionHmr ?? false
+}
 
 /**
  * 创建指定框架的 Vite 插件
@@ -20,9 +44,9 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       keepHome = false,
       keepRoot = false,
       lazy = true,
-      hmr,
-      developmentHmr = true,
-      productionHmr = false,
+      hmr = { development: true, production: false },
+      developmentHmr,
+      productionHmr,
       configPattern = '/**/*.config.{js,ts}',
       onGenerated
     } = options || {}
@@ -32,10 +56,12 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       configResolved: async (resolvedConfig: ResolvedConfig) => {
         const projectRoot = resolvedConfig.root
 
-        const formattedHmr =
-          resolvedConfig.command === 'serve'
-            ? (hmr ?? developmentHmr)
-            : (hmr ?? productionHmr)
+        const formattedHmr = resolveHmrConfig(
+          hmr,
+          developmentHmr,
+          productionHmr,
+          resolvedConfig.command
+        )
 
         generateRoutesTemplate(
           framework,
