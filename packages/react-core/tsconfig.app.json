@@ -1,11 +1,10 @@
 {
   "extends": "../../tsconfig.app.react.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"],
-      "@api/*": ["src/api/*"],
-      "@comp/*": ["src/components/*"]
+      "@/*": ["./src/*"],
+      "@api/*": ["./src/api/*"],
+      "@comp/*": ["./src/components/*"]
     }
   },
   "include": ["src"]

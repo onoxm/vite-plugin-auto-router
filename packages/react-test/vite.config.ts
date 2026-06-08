@@ -15,8 +15,6 @@ export default defineConfig({
     tailwindcss(),
     autoRoutes({
       lazy: false,
-      developmentHmr: true,
-      // hmr: true
       // 格式化示例（可选）
       onGenerated: async filePaths => {
         for (const filePath of filePaths) {

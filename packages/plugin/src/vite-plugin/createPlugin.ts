@@ -12,8 +12,6 @@ import type { HMRConfigObject, OnoVitePluginOptions } from './types'
  */
 function resolveHmrConfig(
   hmr: boolean | HMRConfigObject | undefined,
-  developmentHmr: boolean | undefined,
-  productionHmr: boolean | undefined,
   command: 'serve' | 'build'
 ): boolean {
   if (typeof hmr === 'boolean') {
@@ -21,14 +19,14 @@ function resolveHmrConfig(
   }
   if (typeof hmr === 'object' && hmr !== null) {
     if (command === 'serve') {
-      return hmr.development ?? developmentHmr ?? true
+      return hmr.development ?? true
     }
-    return hmr.production ?? productionHmr ?? false
+    return hmr.production ?? false
   }
   if (command === 'serve') {
-    return developmentHmr ?? true
+    return true
   }
-  return productionHmr ?? false
+  return false
 }
 
 /**
@@ -45,8 +43,6 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       keepRoot = false,
       lazy = true,
       hmr = { development: true, production: false },
-      developmentHmr,
-      productionHmr,
       configPattern = '/**/*.config.{js,ts}',
       onGenerated
     } = options || {}
@@ -56,12 +52,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       configResolved: async (resolvedConfig: ResolvedConfig) => {
         const projectRoot = resolvedConfig.root
 
-        const formattedHmr = resolveHmrConfig(
-          hmr,
-          developmentHmr,
-          productionHmr,
-          resolvedConfig.command
-        )
+        const formattedHmr = resolveHmrConfig(hmr, resolvedConfig.command)
 
         generateRoutesTemplate(
           framework,

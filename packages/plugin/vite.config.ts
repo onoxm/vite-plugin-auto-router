@@ -4,6 +4,7 @@ import dts from 'vite-plugin-dts'
 
 export default defineConfig({
   build: {
+    outDir: 'dist',
     lib: {
       entry: {
         index: resolve(__dirname, 'src/index.ts'), // 主入口
@@ -38,11 +39,14 @@ export default defineConfig({
   },
   plugins: [
     dts({
-      include: ['src/**/*.ts', 'src/**/*.tsx'],
-      outDir: 'dist',
-      rollupTypes: true,
+      include: [
+        'src/index.ts',
+        'src/react.ts',
+        'src/vue.ts',
+        'src/vite-plugin/**/*.ts'
+      ],
       compilerOptions: {
-        removeComments: false
+        removeComments: true
       }
     })
   ]
