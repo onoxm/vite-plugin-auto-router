@@ -8,7 +8,7 @@ import {
   hasDuplicateProperty,
   replaceBracketsWithColon
 } from '../utils'
-import type { PageConfigBase } from './types'
+import type { PageConfigBase } from './scanner'
 
 export interface RouteObject {
   path: string

@@ -6,8 +6,8 @@
 import { removeCustomTagFunctionFromJSXAll, writeFile } from '../utils'
 import type { FrameworkConfig } from './routes'
 import { createBaseRoutes, formatRoutes, replacePaths } from './routes'
-import { formatPagePath as formatPagePathShared } from './shared'
-import type { CachedRoute, PageConfig } from './types'
+import type { CachedRoute, PageConfig } from './scanner'
+import { formatPagePath as formatPagePathShared } from './scanner'
 
 interface ComponentInfo {
   import: string

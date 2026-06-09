@@ -58,13 +58,19 @@ export const generateHMRRoutes = (config: HMRConfig) => {
   const utilsTemp = renderTemplate(`${framework}/hmr/utils.ejs`, {
     isTs
   })
-  const typesTemp = isTs
-    ? renderTemplate(`${framework}/hmr/types.ejs`, {
-        isTs,
-        lazy,
-        keepRoot: framework === 'react' ? keepRoot : undefined
-      })
-    : ''
+  const typesTemp =
+    framework === 'react'
+      ? renderTemplate(`${framework}/hmr/types.ejs`, {
+          isTs,
+          lazy,
+          keepRoot
+        })
+      : isTs
+        ? renderTemplate(`${framework}/hmr/types.ejs`, {
+            isTs,
+            lazy
+          })
+        : ''
   const cleanIsRootTemp = keepRoot
     ? ''
     : renderTemplate(`${framework}/hmr/cleanIsRoot.ejs`, { isTs })

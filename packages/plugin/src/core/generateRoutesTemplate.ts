@@ -1,20 +1,9 @@
-/**
- * 路由模板生成入口
- * @description 统一的路由生成入口，处理文件清理、路径解析等前置工作
- */
-
 import fs from 'node:fs'
 import path from 'node:path'
-import { reactAdapter } from '../adapters/react'
-import { vueAdapter } from '../adapters/vue'
-import {
-  generateReactRoutes,
-  generateReactRoutesHMR
-} from '../generators/react'
-import type { GenerateReactRoutesParams } from '../generators/react'
-import { generateVueRoutes, generateVueRoutesHMR } from '../generators/vue'
-import type { GenerateVueRoutesParams } from '../generators/vue'
 import { deleteDir, deleteFile, formatRoutesFile, useTs } from '../utils'
+import { reactAdapter, vueAdapter } from './framework-config'
+import { generateRoutes } from './generator'
+import { generateHMRRoutes } from './hmr'
 
 const ROUTER_FILE_EXTENSIONS = ['.js', '.ts', '.jsx', '.tsx'] as const
 
@@ -27,20 +16,13 @@ const deleteRoutesFile = (routesDir: string) => {
 
 const GENERATE_ROUTES = {
   react: {
-    hmr: generateReactRoutesHMR,
-    normal: generateReactRoutes,
     adapter: reactAdapter
   },
   vue: {
-    hmr: generateVueRoutesHMR,
-    normal: generateVueRoutes,
     adapter: vueAdapter
   }
 } as const
 
-/**
- * 路由模板生成参数
- */
 export interface GenerateRoutesTemplateParams {
   framework: 'react' | 'vue'
   pagesDir: string
@@ -54,10 +36,6 @@ export interface GenerateRoutesTemplateParams {
   onGenerated?: (filePaths: string[]) => Promise<void> | void
 }
 
-/**
- * 生成路由文件主函数
- * @description 执行：清理旧文件 → 解析配置 → 生成路由 → 回调通知
- */
 export const generateRoutesTemplate = ({
   framework,
   pagesDir,
@@ -88,21 +66,29 @@ export const generateRoutesTemplate = ({
 
   deleteRoutesFile(routesDir)
 
-  const params = {
+  const commonParams = {
     pagesDir,
-    resolvedPagesDir,
-    projectRoot,
     routesPath: formattedRoutesFile,
     lazy,
     isTs,
     keepHome,
     keepRoot,
+    config: GENERATE_ROUTES[framework].adapter,
     configPattern
   }
 
-  GENERATE_ROUTES[framework][hmr ? 'hmr' : 'normal'](
-    params as GenerateReactRoutesParams | GenerateVueRoutesParams
-  )
+  if (hmr) {
+    generateHMRRoutes({
+      framework,
+      ...commonParams
+    })
+  } else {
+    generateRoutes({
+      ...commonParams,
+      resolvedPagesDir,
+      projectRoot
+    })
+  }
 
   const frameworkConfig = GENERATE_ROUTES[framework].adapter
   const autoRouterExtension = isTs

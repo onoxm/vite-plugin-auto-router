@@ -1,16 +1,70 @@
-/**
- * 代码解析工具
- * @description 提供文件内容读取、默认导出解析、函数格式化等功能
- */
 import fs from 'node:fs'
+import path from 'node:path'
 
+const PATH_SEPARATOR_REGEX = /[/\\]/
+const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
+const LEADING_DIGIT_REGEX = /^(\d)/
 const DEFAULT_EXPORT_REGEX = /export\s+default\s+[\w(\[\]\{\})]+/
 
-/**
- * 检查文件是否有默认导出
- * @param filePath - 目标文件路径
- * @returns 是否存在默认导出
- */
+const ROUTER_FILE_MAP: Record<'react' | 'vue', Record<'ts' | 'js', string>> = {
+  react: {
+    ts: 'src/router/autoRouter.tsx',
+    js: 'src/router/autoRouter.jsx'
+  },
+  vue: {
+    ts: 'src/router/autoRouter.ts',
+    js: 'src/router/autoRouter.js'
+  }
+}
+
+const capitalize = (str: string): string => {
+  if (!str) return ''
+  return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase()
+}
+
+const cleanPathPart = (part: string): string => {
+  return part
+    .replace(NON_ALPHANUMERIC_REGEX, '_')
+    .replace(LEADING_DIGIT_REGEX, '_$1')
+}
+
+export function generateComponentName(filePath: string): string {
+  const extname = path.extname(filePath)
+  const basename = path.basename(filePath, extname)
+  const dirname = path.dirname(filePath)
+
+  const parts = dirname.split(PATH_SEPARATOR_REGEX).filter(Boolean)
+
+  if (basename !== 'index' && basename !== 'Index') {
+    parts.push(basename)
+  }
+
+  const componentName = parts
+    .map(part => {
+      const cleaned = cleanPathPart(part)
+      return cleaned.split('_').map(capitalize).join('')
+    })
+    .join('')
+
+  return componentName || 'Component'
+}
+
+export const generateUniqueComponentName = (
+  baseName: string,
+  componentNames: Set<string>
+): string => {
+  if (!componentNames.has(baseName)) {
+    componentNames.add(baseName)
+    return baseName
+  }
+
+  let counter = 1
+  while (componentNames.has(`${baseName}_${counter}`)) {
+    counter++
+  }
+  return `${baseName}_${counter}`
+}
+
 export function hasDefaultExport(filePath: string): boolean {
   try {
     if (!fs.existsSync(filePath)) {
@@ -26,11 +80,6 @@ export function hasDefaultExport(filePath: string): boolean {
   }
 }
 
-/**
- * 获取文件的默认导出内容
- * @param filePath - 目标文件路径
- * @returns 解析后的默认导出对象，或 null
- */
 export function getDefaultExportContent(filePath: string) {
   try {
     const content = fs.readFileSync(filePath, 'utf-8')
@@ -69,11 +118,6 @@ export function getDefaultExportContent(filePath: string) {
   }
 }
 
-/**
- * 将函数声明转换为箭头函数形式
- * @param str - 函数字符串
- * @returns 箭头函数字符串
- */
 function convertFunctionToArrow(str: string): string {
   let index = skipWhitespace(str, 0)
 
@@ -112,12 +156,6 @@ function convertFunctionToArrow(str: string): string {
   return (hasAsync ? 'async ' : '') + params + ' => ' + body
 }
 
-/**
- * 跳过字符串中的空白字符
- * @param str - 输入字符串
- * @param startIndex - 起始索引
- * @returns 下一个非空白字符的索引
- */
 function skipWhitespace(str: string, startIndex: number): number {
   while (startIndex < str.length && /\s/.test(str[startIndex])) {
     startIndex++
@@ -125,12 +163,6 @@ function skipWhitespace(str: string, startIndex: number): number {
   return startIndex
 }
 
-/**
- * 查找匹配的右括号
- * @param str - 输入字符串
- * @param startIndex - 左括号索引
- * @returns 匹配的右括号索引，未找到返回 -1
- */
 function findMatchingParen(str: string, startIndex: number): number {
   let parenCount = 0
   let inString = false
@@ -164,13 +196,6 @@ function findMatchingParen(str: string, startIndex: number): number {
   return -1
 }
 
-/**
- * 格式化配置对象中的函数，转换为占位符字符串以便后续替换
- * @param filePath - 源文件路径
- * @param content - 配置对象
- * @param cachedFunctions - 缓存函数字符串的 Map
- * @returns 格式化后的配置对象
- */
 export const formatFunction = <T extends Record<string, unknown>>(
   filePath: string,
   content: T,
@@ -190,4 +215,63 @@ export const formatFunction = <T extends Record<string, unknown>>(
     }
   }
   return result
+}
+
+export const hasDuplicateProperty = <T>(items: T[], propName: keyof T) => {
+  const seenValues = new Set<T[keyof T]>()
+  return items.some(item => {
+    if (seenValues.has(item[propName])) {
+      return true
+    }
+    seenValues.add(item[propName])
+    return false
+  })
+}
+
+function removeCustomTagFunctionFromJSX(str: string): string {
+  return str.replace(/"<start>([\s\S]*?)<\/end>"/g, '$1')
+}
+
+export function removeCustomTagFunctionFromJSXAll(str: string): string {
+  let result = str
+
+  while (true) {
+    const newResult = removeCustomTagFunctionFromJSX(result)
+    if (newResult === result) break
+    result = newResult
+  }
+
+  return result
+}
+
+export const replaceBracketsWithColon = (
+  str: string,
+  isTs: boolean,
+  config: { componentExts: string[] }
+) => {
+  const componentExt = isTs
+    ? config.componentExts[0]
+    : (config.componentExts[1] ?? config.componentExts[0])
+  return str.replace(/\[([^\]]+)\]/g, ':$1').replace(componentExt, '')
+}
+
+export const useTs = (projectRoot: string) => {
+  return fs.existsSync(path.resolve(projectRoot, 'tsconfig.json'))
+}
+
+export const formatRoutesFile = (
+  framework: 'react' | 'vue',
+  projectRoot: string,
+  routesFile?: string
+) => {
+  let resultRoutesFile = routesFile
+  if (!resultRoutesFile) {
+    resultRoutesFile = path.resolve(
+      projectRoot,
+      ROUTER_FILE_MAP[framework][useTs(projectRoot) ? 'ts' : 'js']
+    )
+  } else {
+    resultRoutesFile = path.resolve(projectRoot, resultRoutesFile)
+  }
+  return resultRoutesFile
 }
