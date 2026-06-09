@@ -1,30 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import {
-  REACT_GENERATOR_CONFIG,
-  VUE_GENERATOR_CONFIG,
-  type GeneratorConfig
-} from '../plugin/src/core'
+import type { GeneratorConfig } from '../plugin/src/core/generator'
+import { reactAdapter, vueAdapter } from '../plugin/src/core/framework-config'
 
 describe('core/generator', () => {
-  describe('REACT_GENERATOR_CONFIG', () => {
+  describe('reactAdapter', () => {
     it('should have the correct framework type', () => {
-      expect(REACT_GENERATOR_CONFIG.framework).toBe('react')
+      expect(reactAdapter.framework).toBe('react')
     })
 
     it('should have correct component key', () => {
-      expect(REACT_GENERATOR_CONFIG.componentKey).toBe('element')
+      expect(reactAdapter.componentKey).toBe('element')
     })
 
     it('should have correct component extensions', () => {
-      expect(REACT_GENERATOR_CONFIG.componentExts).toEqual(['.tsx', '.jsx'])
+      expect(reactAdapter.componentExts).toEqual(['.tsx', '.jsx'])
     })
 
     it('should have normalizeIndexPath function', () => {
-      expect(typeof REACT_GENERATOR_CONFIG.normalizeIndexPath).toBe('function')
+      expect(typeof reactAdapter.normalizeIndexPath).toBe('function')
     })
 
     it('should normalize index paths correctly (TS)', () => {
-      const normalized = REACT_GENERATOR_CONFIG.normalizeIndexPath!(
+      const normalized = reactAdapter.normalizeIndexPath(
         'pages/index.tsx',
         true
       )
@@ -32,7 +29,7 @@ describe('core/generator', () => {
     })
 
     it('should normalize index paths correctly (JS)', () => {
-      const normalized = REACT_GENERATOR_CONFIG.normalizeIndexPath!(
+      const normalized = reactAdapter.normalizeIndexPath(
         'pages/index.jsx',
         false
       )
@@ -40,33 +37,30 @@ describe('core/generator', () => {
     })
   })
 
-  describe('VUE_GENERATOR_CONFIG', () => {
+  describe('vueAdapter', () => {
     it('should have the correct framework type', () => {
-      expect(VUE_GENERATOR_CONFIG.framework).toBe('vue')
+      expect(vueAdapter.framework).toBe('vue')
     })
 
     it('should have correct component key', () => {
-      expect(VUE_GENERATOR_CONFIG.componentKey).toBe('component')
+      expect(vueAdapter.componentKey).toBe('component')
     })
 
     it('should have correct component extensions', () => {
-      expect(VUE_GENERATOR_CONFIG.componentExts).toEqual(['.vue'])
+      expect(vueAdapter.componentExts).toEqual(['.vue'])
     })
 
     it('should have normalizeIndexPath function', () => {
-      expect(typeof VUE_GENERATOR_CONFIG.normalizeIndexPath).toBe('function')
+      expect(typeof vueAdapter.normalizeIndexPath).toBe('function')
     })
 
     it('should normalize index paths correctly (TS)', () => {
-      const normalized = VUE_GENERATOR_CONFIG.normalizeIndexPath!(
-        'views/index.vue',
-        true
-      )
+      const normalized = vueAdapter.normalizeIndexPath('views/index.vue', true)
       expect(normalized).toContain('index.ts')
     })
 
     it('should have filterComponentFiles function', () => {
-      expect(typeof VUE_GENERATOR_CONFIG.filterComponentFiles).toBe('function')
+      expect(typeof vueAdapter.filterComponentFiles).toBe('function')
     })
   })
 
@@ -76,7 +70,11 @@ describe('core/generator', () => {
         framework: 'react',
         componentKey: 'test-element',
         componentExts: ['.test'],
+        notFoundPath: '/404',
         indexExts: ['index.test'],
+        normalizedIndexExts: ['index.ts'],
+        autoRouterExts: { ts: '.ts', js: '.js' },
+        normalizeIndexPath: (filePath: string, _isTs: boolean) => filePath,
         generateTemplate: () => '',
         formatTemplate: () => '',
         generateImportList: () => [],

@@ -1,29 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import type { PageConfigBase, RouteObject } from '../plugin/src/core'
+import { reactAdapter, vueAdapter } from '../plugin/src/core/framework-config'
 import {
-  REACT_CONFIG,
-  VUE_CONFIG,
   buildRouteTree,
   cleanIsRoot,
   createBaseRoutes,
   formatRoutes,
-  replacePaths
-} from '../plugin/src/core'
+  replacePaths,
+  type FrameworkConfig,
+  type RouteObject
+} from '../plugin/src/core/routes'
+import type { PageConfigBase } from '../plugin/src/core/scanner'
 
 describe('core/routes', () => {
   describe('Framework configs', () => {
-    it('REACT_CONFIG should be correctly defined', () => {
-      expect(REACT_CONFIG.componentKey).toBe('element')
-      expect(REACT_CONFIG.notFoundPath).toBe('/*')
-      expect(REACT_CONFIG.indexKey).toBe('index')
-      expect(REACT_CONFIG.indexValue).toBe(true)
+    it('reactAdapter should be correctly defined', () => {
+      expect(reactAdapter.componentKey).toBe('element')
+      expect(reactAdapter.notFoundPath).toBe('/*')
+      expect(reactAdapter.indexKey).toBe('index')
+      expect(reactAdapter.indexValue).toBe(true)
     })
 
-    it('VUE_CONFIG should be correctly defined', () => {
-      expect(VUE_CONFIG.componentKey).toBe('component')
-      expect(VUE_CONFIG.notFoundPath).toBe('/:pathMatch(.*)*')
-      expect(VUE_CONFIG.indexKey).toBe('path')
-      expect(VUE_CONFIG.indexValue).toBe('')
+    it('vueAdapter should be correctly defined', () => {
+      expect(vueAdapter.componentKey).toBe('component')
+      expect(vueAdapter.notFoundPath).toBe('/:pathMatch(.*)*')
+      expect(vueAdapter.indexKey).toBe('path')
+      expect(vueAdapter.indexValue).toBe('')
     })
   })
 
@@ -93,7 +94,7 @@ describe('core/routes', () => {
         { path: '/about' },
         { path: '/about/contact' }
       ]
-      const tree = buildRouteTree(routes, 'react')
+      const tree = buildRouteTree(routes, reactAdapter as FrameworkConfig)
       expect(tree.length).toBeGreaterThan(0)
       expect(tree.find(r => r.path === '/')).toBeDefined()
     })
@@ -115,8 +116,8 @@ describe('core/routes', () => {
         true,
         false,
         false,
-        'react',
-        REACT_CONFIG
+        reactAdapter as FrameworkConfig,
+        '**/*.config.{ts,tsx,js,jsx}'
       )
 
       expect(routes).toBeInstanceOf(Array)
@@ -133,8 +134,8 @@ describe('core/routes', () => {
         true,
         false,
         false,
-        'react',
-        REACT_CONFIG
+        reactAdapter as FrameworkConfig,
+        '**/*.config.{ts,tsx,js,jsx}'
       )
 
       expect(routes).toEqual([])
@@ -143,12 +144,15 @@ describe('core/routes', () => {
 
   describe('formatRoutes function', () => {
     it('should format flat routes correctly', async () => {
-      const baseRoutes = [
+      const baseRoutes: (RouteObject & { isRoot?: boolean })[] = [
         { path: '/', element: 'test-element' },
         { path: '/about', element: 'about-element' }
       ]
 
-      const formatted = await formatRoutes(baseRoutes, 'react', REACT_CONFIG)
+      const formatted = formatRoutes(
+        baseRoutes,
+        reactAdapter as FrameworkConfig
+      )
 
       expect(formatted).toBeInstanceOf(Array)
       expect(formatted.length).toBeGreaterThan(0)

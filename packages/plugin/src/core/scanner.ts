@@ -11,14 +11,6 @@ import {
   normalizePathWithWindows
 } from '../utils'
 
-export interface RouteConfig {
-  path?: string
-  lazy?: boolean
-  keepHome?: boolean
-  keepRoot?: boolean
-  isTs?: boolean
-}
-
 export interface PageConfigBase {
   type?: 'single' | 'wrap'
   replacePath?: string
@@ -32,7 +24,7 @@ export interface CachedRoute {
 
 export type PageConfig = Partial<Omit<PageConfigBase, 'children'>>
 
-export interface ScanResult<T = unknown> {
+interface ScanResult<T = unknown> {
   components: Record<string, T>
   configs: Record<string, PageConfigBase>
   cachedRoutes: Map<string, CachedRoute>
@@ -40,7 +32,7 @@ export interface ScanResult<T = unknown> {
   cachedFunctions: Map<string, string>
 }
 
-export interface ScanOptions {
+interface ScanOptions {
   pagesDir: string
   resolvedPagesDir: string
   projectRoot: string
@@ -49,7 +41,7 @@ export interface ScanOptions {
   extensions?: string[]
 }
 
-export interface ProcessComponentFileOptions {
+interface ProcessComponentFileOptions {
   filePath: string
   projectRoot: string
   targetPath: string
@@ -61,14 +53,14 @@ export interface ProcessComponentFileOptions {
   normalizeIndexPath: (filePath: string, isTs: boolean) => string
 }
 
-export interface ProcessConfigFileOptions {
+interface ProcessConfigFileOptions {
   filePath: string
   projectRoot: string
   configsMap: Record<string, PageConfigBase>
   cachedFunctions: Map<string, string>
 }
 
-export interface FormatPagePathOptions {
+interface FormatPagePathOptions {
   pageRule: string
   pageDir: string
   projectRoot: string
@@ -85,9 +77,7 @@ export interface FormatPagePathOptions {
   skipDefaultExportCheck?: boolean
 }
 
-export function processComponentFile(
-  options: ProcessComponentFileOptions
-): void {
+function processComponentFile(options: ProcessComponentFileOptions) {
   const {
     filePath,
     projectRoot,
@@ -120,7 +110,7 @@ export function processComponentFile(
   })
 }
 
-export function processConfigFile(options: ProcessConfigFileOptions): void {
+function processConfigFile(options: ProcessConfigFileOptions) {
   const { filePath, projectRoot, configsMap, cachedFunctions } = options
 
   const relativeProjectPath = getRelativeProjectPath(filePath, projectRoot)
