@@ -67,6 +67,7 @@ export const generateReactRoutesHMR = ({
     isTs,
     keepHome,
     keepRoot,
+    config: reactAdapter,
     configPattern
   })
 }

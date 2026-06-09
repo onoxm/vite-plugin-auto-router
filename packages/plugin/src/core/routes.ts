@@ -29,6 +29,8 @@ export interface FrameworkConfig {
   indexKey?: string
   indexValue?: string | boolean
   normalizedIndexExts: string[]
+  autoRouterExts: { ts: string; js: string }
+  checkComponentExists?: boolean
 }
 
 const PATH_REPLACEMENTS: Record<string, string> = {
@@ -159,7 +161,6 @@ export const createBaseRoutes = async (
   isTs: boolean,
   keepHome: boolean,
   keepRoot: boolean,
-  framework: 'react' | 'vue',
   config: FrameworkConfig,
   configPattern: string
 ) => {
@@ -175,11 +176,11 @@ export const createBaseRoutes = async (
   )) {
     const compPath = getCompPathFromConfig(pagePath, isTs, config, identifier)
 
-    if (framework === 'react' && !pagesComponent[compPath]) continue
+    if (config.checkComponentExists && !pagesComponent[compPath]) continue
 
     const rawPath =
       getRawPathFromConfig(pagePath, `/${pagesDir}`, isTs, identifier) || '/'
-    const processedPath = replaceBracketsWithColon(rawPath, isTs, framework)
+    const processedPath = replaceBracketsWithColon(rawPath, isTs, config)
     const routePath = normalizePath(
       processedPath,
       keepHome,
@@ -251,34 +252,34 @@ export const cleanIsRoot = (route: RouteObject): RouteObject => {
 
 export const removeEmptyChildren = (
   route: RouteObject,
-  framework: 'react' | 'vue'
+  config: FrameworkConfig
 ): RouteObject => {
   const { children } = route
 
   if (!children?.length) {
     const { children: _, ...rest } = route
-    return rest
+    return rest as RouteObject
   }
 
   const processedChildren = children.map((child: RouteObject) =>
-    removeEmptyChildren(child, framework)
+    removeEmptyChildren(child, config)
   )
 
   if (route.type === 'wrap') {
     return { ...route, children: processedChildren }
   }
 
-  const componentKey = framework === 'react' ? 'element' : 'component'
+  const componentKey = config.componentKey
   const component = route[componentKey]
 
   if (!component) {
     const { [componentKey]: _, ...rest } = route
-    return { ...rest, children: processedChildren }
+    return { ...rest, children: processedChildren } as RouteObject
   }
 
   const { path, [componentKey]: comp, type, children: _, ...rest } = route
-  const indexKey = framework === 'react' ? 'index' : 'path'
-  const indexValue = framework === 'react' ? true : ''
+  const indexKey = config.indexKey as string
+  const indexValue = config.indexValue as string | boolean
 
   return {
     path,
@@ -291,12 +292,12 @@ export const removeEmptyChildren = (
 
 const processSingleRoute = (
   route: RouteObject,
-  framework: 'react' | 'vue'
+  config: FrameworkConfig
 ): RouteObject => {
-  if (framework === 'react' && route.index) {
-    return route
-  }
-  if (framework === 'vue' && !route.path) {
+  const indexKey = config.indexKey as string
+  const indexValue = config.indexValue
+
+  if (route[indexKey] === indexValue) {
     return route
   }
 
@@ -305,8 +306,6 @@ const processSingleRoute = (
     const hasExtraProps = Object.keys(extraProps).length > 0
 
     if (hasExtraProps) {
-      const indexKey = framework === 'react' ? 'index' : 'path'
-      const indexValue = framework === 'react' ? true : ''
       const indexRoute: RouteObject = {
         path: '',
         [indexKey]: indexValue,
@@ -318,7 +317,7 @@ const processSingleRoute = (
         children: [
           indexRoute,
           ...(children || []).map((child: RouteObject) =>
-            processSingleRoute(child, framework)
+            processSingleRoute(child, config)
           )
         ]
       }
@@ -329,7 +328,7 @@ const processSingleRoute = (
     return {
       ...route,
       children: route.children.map((child: RouteObject) =>
-        processSingleRoute(child, framework)
+        processSingleRoute(child, config)
       )
     }
   }
@@ -339,9 +338,9 @@ const processSingleRoute = (
 
 const formatRouteTree = (
   routes: RouteObject[],
-  framework: 'react' | 'vue'
+  config: FrameworkConfig
 ): RouteObject[] => {
-  return routes.map(route => processSingleRoute(route, framework))
+  return routes.map(route => processSingleRoute(route, config))
 }
 
 const buildTreeStructure = (routes: RouteObject[]): RouteObject[] => {
@@ -389,23 +388,25 @@ const buildTreeStructure = (routes: RouteObject[]): RouteObject[] => {
 
 export const buildRouteTree = (
   routes: RouteObject[],
-  framework: 'react' | 'vue'
+  config: FrameworkConfig
 ): RouteObject[] => {
   const treeStructure = buildTreeStructure(routes)
-  return formatRouteTree(treeStructure, framework)
+  return formatRouteTree(treeStructure, config)
 }
 
-const processRoute = (route: RouteObject): RouteObject =>
-  cleanIsRoot(removeEmptyChildren(route, 'react'))
+const processRoute = (
+  route: RouteObject,
+  config: FrameworkConfig
+): RouteObject => cleanIsRoot(removeEmptyChildren(route, config))
 
 const processRoutes = (
   routes: RouteObject[],
-  framework: 'react' | 'vue'
-): RouteObject[] => buildRouteTree(routes, framework).map(processRoute)
+  config: FrameworkConfig
+): RouteObject[] =>
+  buildRouteTree(routes, config).map(route => processRoute(route, config))
 
 const handleRootRoute = (
   routes: (RouteObject & { isRoot?: boolean })[],
-  framework: 'react' | 'vue',
   config: FrameworkConfig
 ) => {
   let rootRoute: RouteObject | undefined
@@ -430,19 +431,12 @@ const handleRootRoute = (
   if (hasDuplicateProperty(filteredRoutes, 'path'))
     throw new Error('There cannot be duplicate paths in a route')
 
-  let children
-  if (framework === 'react') {
-    const indexKey = config.indexKey as string
-    const indexValue = config.indexValue as boolean
-    children = [
-      homeRoute && { ...homeRoute, [indexKey]: indexValue },
-      ...processRoutes(filteredRoutes, framework)
-    ].filter((route): route is NonNullable<typeof route> => Boolean(route))
-  } else {
-    children = [homeRoute, ...processRoutes(filteredRoutes, framework)].filter(
-      (route): route is NonNullable<typeof route> => Boolean(route)
-    )
-  }
+  const indexKey = config.indexKey as string
+  const indexValue = config.indexValue
+  const children = [
+    homeRoute && { ...homeRoute, [indexKey]: indexValue },
+    ...processRoutes(filteredRoutes, config)
+  ].filter((route): route is NonNullable<typeof route> => Boolean(route))
 
   const result: RouteObject[] = []
 
@@ -459,14 +453,12 @@ const handleRootRoute = (
 
 export const formatRoutes = (
   routes: (RouteObject & { isRoot?: boolean })[],
-  framework: 'react' | 'vue',
   config: FrameworkConfig
 ) => {
-  if (routes.some(r => r.isRoot))
-    return handleRootRoute(routes, framework, config)
+  if (routes.some(r => r.isRoot)) return handleRootRoute(routes, config)
 
   if (hasDuplicateProperty(routes, 'path'))
     throw new Error('There cannot be duplicate paths in a route')
 
-  return processRoutes(routes, framework)
+  return processRoutes(routes, config)
 }

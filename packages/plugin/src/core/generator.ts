@@ -313,13 +313,10 @@ export const generateRoutes = async ({
     isTs,
     keepHome,
     keepRoot,
-    config.framework,
     config,
     configPattern
   )
-  const formattedRoutes = replacePaths(
-    formatRoutes(baseRoutes, config.framework, config)
-  )
+  const formattedRoutes = replacePaths(formatRoutes(baseRoutes, config))
 
   const importList = config.generateImportList(lazy, cachedRoutes)
   const componentList = config.generateComponentList

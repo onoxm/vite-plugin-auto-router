@@ -18,6 +18,7 @@ export const vueAdapter: FrameworkAdapter = {
   indexValue: '',
   indexExts: ['index.vue'],
   normalizedIndexExts: ['index.ts', 'index.js'],
+  autoRouterExts: { ts: '.ts', js: '.js' },
   normalizeIndexPath: normalizeVueIndexPath,
   filterComponentFiles: (pageDir: string, files: string[]) =>
     files

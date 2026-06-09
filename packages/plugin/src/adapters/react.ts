@@ -19,6 +19,8 @@ export const reactAdapter: FrameworkAdapter = {
   indexValue: true,
   indexExts: ['index.tsx', 'index.jsx'],
   normalizedIndexExts: ['index.ts', 'index.js'],
+  autoRouterExts: { ts: '.tsx', js: '.jsx' },
+  checkComponentExists: true,
   normalizeIndexPath: normalizeReactIndexPath,
   generateTemplate: generateReactTemplate,
   formatTemplate: formatReactTemplate,

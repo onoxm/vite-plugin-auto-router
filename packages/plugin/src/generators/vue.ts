@@ -67,6 +67,7 @@ export const generateVueRoutesHMR = ({
     isTs,
     keepHome,
     keepRoot,
+    config: vueAdapter,
     configPattern
   })
 }

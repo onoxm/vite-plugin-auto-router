@@ -5,6 +5,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { reactAdapter } from '../adapters/react'
+import { vueAdapter } from '../adapters/vue'
 import {
   generateReactRoutes,
   generateReactRoutesHMR
@@ -26,13 +28,15 @@ const deleteRoutesFile = (routesDir: string) => {
 const GENERATE_ROUTES = {
   react: {
     hmr: generateReactRoutesHMR,
-    normal: generateReactRoutes
+    normal: generateReactRoutes,
+    adapter: reactAdapter
   },
   vue: {
     hmr: generateVueRoutesHMR,
-    normal: generateVueRoutes
+    normal: generateVueRoutes,
+    adapter: vueAdapter
   }
-}
+} as const
 
 /**
  * 路由模板生成参数
@@ -100,7 +104,10 @@ export const generateRoutesTemplate = ({
     params as GenerateReactRoutesParams | GenerateVueRoutesParams
   )
 
-  const autoRouterExtension = framework === 'react' && isTs ? '.tsx' : '.ts'
+  const frameworkConfig = GENERATE_ROUTES[framework].adapter
+  const autoRouterExtension = isTs
+    ? frameworkConfig.autoRouterExts.ts
+    : frameworkConfig.autoRouterExts.js
   const generatedFilePath = hmr
     ? path.resolve(routesDir, `./autoRouter${autoRouterExtension}`)
     : formattedRoutesFile

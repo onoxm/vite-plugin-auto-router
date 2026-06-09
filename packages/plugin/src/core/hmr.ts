@@ -5,6 +5,7 @@
 
 import path from 'node:path'
 import { extractIdentifier, renderTemplate, writeFile } from '../utils'
+import type { GeneratorConfig } from './generator'
 
 export interface HMRConfig {
   framework: 'react' | 'vue'
@@ -15,6 +16,7 @@ export interface HMRConfig {
   keepHome: boolean
   keepRoot: boolean
   createRoutesTemplate?: string
+  config: GeneratorConfig
   configPattern: string
 }
 
@@ -32,6 +34,7 @@ export const generateHMRRoutes = (config: HMRConfig) => {
     keepHome,
     keepRoot,
     createRoutesTemplate,
+    config: frameworkConfig,
     configPattern
   } = config
   const identifier = extractIdentifier(configPattern)
@@ -112,7 +115,9 @@ export const generateHMRRoutes = (config: HMRConfig) => {
     getRoutesTemp
   })
 
-  const autoRouterExtension = framework === 'react' && isTs ? '.tsx' : '.ts'
+  const autoRouterExtension = isTs
+    ? frameworkConfig.autoRouterExts.ts
+    : frameworkConfig.autoRouterExts.js
 
   if (isTs) {
     writeFile(path.resolve(routesDir, './index.ts'), indexTemp)

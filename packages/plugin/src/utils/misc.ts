@@ -67,17 +67,18 @@ export function removeCustomTagFunctionFromJSXAll(str: string): string {
  * 将路径中的方括号参数转换为冒号参数（路由参数格式）
  * @param str - 路径字符串
  * @param isTs - 是否使用 TypeScript
- * @param framework - 框架类型
+ * @param config - 框架配置
  * @returns 转换后的路径
  */
 export const replaceBracketsWithColon = (
   str: string,
   isTs: boolean,
-  framework: 'react' | 'vue'
+  config: { componentExts: string[] }
 ) => {
-  return str
-    .replace(/\[([^\]]+)\]/g, ':$1')
-    .replace(framework === 'react' ? (isTs ? '.tsx' : '.jsx') : '.vue', '')
+  const componentExt = isTs
+    ? config.componentExts[0]
+    : (config.componentExts[1] ?? config.componentExts[0])
+  return str.replace(/\[([^\]]+)\]/g, ':$1').replace(componentExt, '')
 }
 
 /**
