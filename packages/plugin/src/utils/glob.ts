@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { normalizePathWithWindows } from './path'
 
 /**
  * 同步扫描目录，查找匹配的文件
@@ -109,13 +110,4 @@ function parsePattern(pattern: string): {
 function matchesExtension(filename: string, extensions: string[]): boolean {
   const ext = path.extname(filename).slice(1)
   return extensions.includes(ext)
-}
-
-/**
- * 标准化路径，将 Windows 反斜杠替换为正斜杠
- * @param filePath 文件路径
- * @returns 标准化后的路径
- */
-function normalizePathWithWindows(filePath: string): string {
-  return filePath.replace(/\\/g, '/')
 }

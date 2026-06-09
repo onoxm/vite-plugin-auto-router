@@ -28,22 +28,7 @@ export interface FrameworkConfig {
   notFoundPath: string
   indexKey?: string
   indexValue?: string | boolean
-}
-
-export const REACT_CONFIG: FrameworkConfig = {
-  componentKey: 'element',
-  componentExts: ['.tsx', '.jsx'],
-  notFoundPath: '/*',
-  indexKey: 'index',
-  indexValue: true
-}
-
-export const VUE_CONFIG: FrameworkConfig = {
-  componentKey: 'component',
-  componentExts: ['.vue'],
-  notFoundPath: '/:pathMatch(.*)*',
-  indexKey: 'path',
-  indexValue: ''
+  normalizedIndexExts: string[]
 }
 
 const PATH_REPLACEMENTS: Record<string, string> = {
@@ -66,32 +51,34 @@ const getDirname = (filePath: string): string => {
   return parts.join('/')
 }
 
+const getComponentExt = (componentExts: string[], isTs: boolean): string => {
+  return isTs ? componentExts[0] : (componentExts[1] ?? componentExts[0])
+}
+
 const getConfigFileName = (
   pagePath: string,
-  useTs: boolean,
-  framework: 'react' | 'vue',
+  isTs: boolean,
+  config: FrameworkConfig,
   identifier: string
 ): string => {
-  const configExt = `${useTs ? 'ts' : 'js'}`
-  if (framework === 'react') {
-    const componentExt = useTs ? '.tsx' : '.jsx'
-    if (pagePath.endsWith(componentExt)) {
-      return pagePath.slice(0, -4) + `${identifier}${configExt}`
-    }
+  const configExt = `${isTs ? 'ts' : 'js'}`
+  const componentExt = getComponentExt(config.componentExts, isTs)
+  if (pagePath.endsWith(componentExt)) {
+    return pagePath.slice(0, -componentExt.length) + `${identifier}${configExt}`
   }
-  const indexExt = `index.${useTs ? 'ts' : 'js'}`
+  const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
   return pagePath.replace(indexExt, `index${identifier}${configExt}`)
 }
 
 const formatPageModule = (
   pagesString: Record<string, string>,
   pagesModule: Record<string, PageConfigBase>,
-  useTs: boolean,
-  framework: 'react' | 'vue',
+  isTs: boolean,
+  config: FrameworkConfig,
   identifier: string
 ): [string, PageConfigBase][] => {
   return Object.keys(pagesString).map(page => {
-    const configKey = getConfigFileName(page, useTs, framework, identifier)
+    const configKey = getConfigFileName(page, isTs, config, identifier)
     return [configKey, pagesModule[configKey] || {}]
   })
 }
@@ -123,32 +110,31 @@ const normalizePath = (
 
 const getCompPathFromConfig = (
   configPath: string,
-  useTs: boolean,
-  framework: 'react' | 'vue',
+  isTs: boolean,
+  config: FrameworkConfig,
   identifier: string
 ): string => {
-  const configExt = `${identifier}${useTs ? 'ts' : 'js'}`
+  const configExt = `${identifier}${isTs ? 'ts' : 'js'}`
   if (configPath.endsWith(configExt)) {
     const fileName = getBasename(configPath, configExt)
-    const indexExt = `index.${useTs ? 'ts' : 'js'}`
+    const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
     if (fileName === 'index') {
       return configPath.replace(`index${configExt}`, indexExt)
     }
-    const componentExt =
-      framework === 'react' ? (useTs ? '.tsx' : '.jsx') : '.vue'
+    const componentExt = getComponentExt(config.componentExts, isTs)
     return configPath.slice(0, -configExt.length) + componentExt
   }
-  const indexExt = `index.${useTs ? 'ts' : 'js'}`
+  const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
   return configPath.replace(`index${configExt}`, indexExt)
 }
 
 const getRawPathFromConfig = (
   configPath: string,
   pagesDir: string,
-  useTs: boolean,
+  isTs: boolean,
   identifier: string
 ): string => {
-  const configExt = `${identifier}${useTs ? 'ts' : 'js'}`
+  const configExt = `${identifier}${isTs ? 'ts' : 'js'}`
   if (configPath.endsWith(configExt)) {
     const fileName = getBasename(configPath, configExt)
     const dirPath = getDirname(configPath).replace(pagesDir, '')
@@ -170,7 +156,7 @@ export const createBaseRoutes = async (
   pagesComponent: Record<string, string>,
   pagesConfig: Record<string, PageConfigBase>,
   pagesDir: string,
-  useTs: boolean,
+  isTs: boolean,
   keepHome: boolean,
   keepRoot: boolean,
   framework: 'react' | 'vue',
@@ -183,22 +169,17 @@ export const createBaseRoutes = async (
   for (const [pagePath, page] of formatPageModule(
     pagesComponent,
     pagesConfig,
-    useTs,
-    framework,
+    isTs,
+    config,
     identifier
   )) {
-    const compPath = getCompPathFromConfig(
-      pagePath,
-      useTs,
-      framework,
-      identifier
-    )
+    const compPath = getCompPathFromConfig(pagePath, isTs, config, identifier)
 
     if (framework === 'react' && !pagesComponent[compPath]) continue
 
     const rawPath =
-      getRawPathFromConfig(pagePath, `/${pagesDir}`, useTs, identifier) || '/'
-    const processedPath = replaceBracketsWithColon(rawPath, useTs, framework)
+      getRawPathFromConfig(pagePath, `/${pagesDir}`, isTs, identifier) || '/'
+    const processedPath = replaceBracketsWithColon(rawPath, isTs, framework)
     const routePath = normalizePath(
       processedPath,
       keepHome,

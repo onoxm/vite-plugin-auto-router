@@ -1,13 +1,13 @@
 const IDENTIFIER = '<%= identifier %>'
-const pathCache = new Map<% if (useTs) { %><string, { compPath: string; basePath: string }><% } %>()
-const basenameCache = new Map<% if (useTs) { %><string, string><% } %>()
+const pathCache = new Map<% if (isTs) { %><string, { compPath: string; basePath: string }><% } %>()
+const basenameCache = new Map<% if (isTs) { %><string, string><% } %>()
 
-const replacePaths = <% if (useTs) { %>(routes: MyRouteObject[]): RouteRecordRaw[] => {
+const replacePaths = <% if (isTs) { %>(routes: MyRouteObject[]): RouteRecordRaw[] => {
 <% } else { %>(routes) => {
 <% } %>
   return routes.map(route => {
     if (!('replacePath' in route) && !route.children?.length) {
-      return route<% if (useTs) { %> as RouteRecordRaw<% } %>
+      return route<% if (isTs) { %> as RouteRecordRaw<% } %>
     }
 
     const { replacePath, children, ...rest } = route
@@ -23,30 +23,30 @@ const replacePaths = <% if (useTs) { %>(routes: MyRouteObject[]): RouteRecordRaw
     }
 
     if (children?.length) {
-      <% if (useTs) { %>;(newRoute as MyRouteObject).children = replacePaths(children)
+      <% if (isTs) { %>;(newRoute as MyRouteObject).children = replacePaths(children)
 <% } else { %>newRoute.children = replacePaths(children)
 <% } %>
     }
 
-    return newRoute<% if (useTs) { %> as RouteRecordRaw<% } %>
+    return newRoute<% if (isTs) { %> as RouteRecordRaw<% } %>
   })
 }
 
-const normalizePagePath = <% if (useTs) { %>(key: string): string => {<% } else { %>(key) => {<% } %>
-  if (key.includes('index.vue')) return key.replace('index.vue', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
-  if (key.includes('root.vue')) return key.replace('root.vue', 'root/index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
-  if (key.includes('404.vue')) return key.replace('404.vue', '404/index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+const normalizePagePath = <% if (isTs) { %>(key: string): string => {<% } else { %>(key) => {<% } %>
+  if (key.includes('index.vue')) return key.replace('index.vue', 'index.<% if (isTs) { %>ts<% } else { %>js<% } %>')
+  if (key.includes('root.vue')) return key.replace('root.vue', 'root/index.<% if (isTs) { %>ts<% } else { %>js<% } %>')
+  if (key.includes('404.vue')) return key.replace('404.vue', '404/index.<% if (isTs) { %>ts<% } else { %>js<% } %>')
   if (key.toLowerCase().includes('notfound.vue'))
-    return key.toLowerCase().replace('notfound.vue', 'notfound/index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+    return key.toLowerCase().replace('notfound.vue', 'notfound/index.<% if (isTs) { %>ts<% } else { %>js<% } %>')
   return key
 }
 
-const getBasename = <% if (useTs) { %>(filePath: string, ext?: string): string => {
+const getBasename = <% if (isTs) { %>(filePath: string, ext?: string): string => {
 <% } else { %>(filePath, ext) => {
 <% } %>
   const cacheKey = ext ? filePath + ':' + ext : filePath
   if (basenameCache.has(cacheKey)) {
-    return basenameCache.get(cacheKey)<% if (useTs) { %>!<% } %>
+    return basenameCache.get(cacheKey)<% if (isTs) { %>!<% } %>
   }
   const parts = filePath.split('/')
   const lastPart = parts[parts.length - 1] || ''
@@ -56,7 +56,7 @@ const getBasename = <% if (useTs) { %>(filePath: string, ext?: string): string =
   return result
 }
 
-const getDirname = <% if (useTs) { %>(filePath: string): string => {
+const getDirname = <% if (isTs) { %>(filePath: string): string => {
 <% } else { %>(filePath) => {
 <% } %>
   const parts = filePath.split('/')
@@ -64,32 +64,32 @@ const getDirname = <% if (useTs) { %>(filePath: string): string => {
   return parts.join('/')
 }
 
-const getPathsFromConfig = <% if (useTs) { %>(configPath: string) => {
+const getPathsFromConfig = <% if (isTs) { %>(configPath: string) => {
 <% } else { %>(configPath) => {
 <% } %>
   const cacheKey = configPath
   if (pathCache.has(cacheKey)) {
-    return pathCache.get(cacheKey)<% if (useTs) { %>!<% } %>
+    return pathCache.get(cacheKey)<% if (isTs) { %>!<% } %>
   }
 
-  let compPath<% if (useTs) { %>: string<% } else { %> = ''<% } %>
-  let basePath<% if (useTs) { %>: string<% } else { %> = ''<% } %>
+  let compPath<% if (isTs) { %>: string<% } else { %> = ''<% } %>
+  let basePath<% if (isTs) { %>: string<% } else { %> = ''<% } %>
 
-  if (configPath.endsWith(IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>')) {
-    const fileName = getBasename(configPath, IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>')
+  if (configPath.endsWith(IDENTIFIER + '<% if (isTs) { %>ts<% } else { %>js<% } %>')) {
+    const fileName = getBasename(configPath, IDENTIFIER + '<% if (isTs) { %>ts<% } else { %>js<% } %>')
     const dirPath = getDirname(configPath).replace('/<%- pagesDir %>', '')
 
     if (fileName === 'index') {
-      compPath = configPath.replace('index' + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+      compPath = configPath.replace('index' + IDENTIFIER + '<% if (isTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (isTs) { %>ts<% } else { %>js<% } %>')
       basePath = dirPath || '/'
     } else {
       compPath = configPath.slice(0, -(IDENTIFIER.length + 2)) + '.vue'
       basePath = dirPath ? dirPath + '/' + fileName : '/' + fileName
     }
   } else {
-    compPath = configPath.replace('index' + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (useTs) { %>ts<% } else { %>js<% } %>')
+    compPath = configPath.replace('index' + IDENTIFIER + '<% if (isTs) { %>ts<% } else { %>js<% } %>', 'index.<% if (isTs) { %>ts<% } else { %>js<% } %>')
     basePath =
-      configPath.replace('/<%- pagesDir %>', '').replace('/index' + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>', '') || '/'
+      configPath.replace('/<%- pagesDir %>', '').replace('/index' + IDENTIFIER + '<% if (isTs) { %>ts<% } else { %>js<% } %>', '') || '/'
   }
 
   const result = { compPath, basePath }
@@ -97,7 +97,7 @@ const getPathsFromConfig = <% if (useTs) { %>(configPath: string) => {
   return result
 }
 
-const formatPath = <% if (useTs) { %>(path: string): string => {
+const formatPath = <% if (isTs) { %>(path: string): string => {
 <% } else { %>(path) => {
 <% } %>
   const lowerPath = path.toLowerCase()
@@ -105,35 +105,35 @@ const formatPath = <% if (useTs) { %>(path: string): string => {
   if (lowerPath === '/home') return '/'
 <% } %>
   if (lowerPath === '/notfound' || path === '/404') return '/:pathMatch(.*)*'
-  return path.replace('/index.<% if (useTs) { %>ts<% } else { %>js<% } %>', '') || '/'
+  return path.replace('/index.<% if (isTs) { %>ts<% } else { %>js<% } %>', '') || '/'
 }
 
-const getConfigFileName = <% if (useTs) { %>(pagePath: string): string => {
+const getConfigFileName = <% if (isTs) { %>(pagePath: string): string => {
 <% } else { %>(pagePath) => {
 <% } %>
   if (pagePath.endsWith('.vue')) {
-    return pagePath.slice(0, -4) + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>'
+    return pagePath.slice(0, -4) + IDENTIFIER + '<% if (isTs) { %>ts<% } else { %>js<% } %>'
   }
-  return pagePath.replace('index.<% if (useTs) { %>ts<% } else { %>js<% } %>', 'index' + IDENTIFIER + '<% if (useTs) { %>ts<% } else { %>js<% } %>')
+  return pagePath.replace('index.<% if (isTs) { %>ts<% } else { %>js<% } %>', 'index' + IDENTIFIER + '<% if (isTs) { %>ts<% } else { %>js<% } %>')
 }
 
-const createBaseRoutes = ()<% if (useTs) { %>: MyRouteObject[]<% } %> => {
+const createBaseRoutes = ()<% if (isTs) { %>: MyRouteObject[]<% } %> => {
   const pagesComponent = Object.fromEntries(
     Object.entries({
       ...import.meta.glob('/<%- pagesDir %>/**/index.vue'<% if (!lazy) { %>, { eager: true, import: 'default' }<% } %>),
       ...import.meta.glob('/<%- pagesDir %>/*.vue'<% if (!lazy) { %>, { eager: true, import: 'default' }<% } %>)
-    }<% if (useTs) { %> as PagesComponentType<% } %>).map(([key, value]) => [
+    }<% if (isTs) { %> as PagesComponentType<% } %>).map(([key, value]) => [
       normalizePagePath(key),
       value
     ])
   )
 
-  const pagesModule<% if (useTs) { %>: Record<string, PageConfig><% } %> = import.meta.glob(
+  const pagesModule<% if (isTs) { %>: Record<string, PageConfig><% } %> = import.meta.glob(
     '/<%- pagesDir %>/<%= configPattern %>',
     { eager: true, import: 'default' }
   )
 
-  const result<% if (useTs) { %>: <% if (keepRoot) { %>MyRouteObject<% } else { %>(MyRouteObject & { isRoot?: boolean })<% } %>[]<% } %> = []
+  const result<% if (isTs) { %>: <% if (keepRoot) { %>MyRouteObject<% } else { %>(MyRouteObject & { isRoot?: boolean })<% } %>[]<% } %> = []
 
   for (const pagePath of Object.keys(pagesComponent)) {
     const configPath = getConfigFileName(pagePath)
@@ -161,7 +161,7 @@ const createBaseRoutes = ()<% if (useTs) { %>: MyRouteObject[]<% } %> => {
   return result
 }
 
-const processRoutes = <% if (useTs) { %>(
+const processRoutes = <% if (isTs) { %>(
   routes: MyRouteObject[],
   removeLeadingSlash = false
 ): MyRouteObject[] => <% } else { %>(routes, removeLeadingSlash) => <% } %>
@@ -174,15 +174,15 @@ const processRoutes = <% if (useTs) { %>(
     .map(cleanIsRoot)
 <% } %>
 <% if (!keepRoot) { %>
-const handleRootRoute = <% if (useTs) { %>(
+const handleRootRoute = <% if (isTs) { %>(
   routes: (MyRouteObject & { isRoot?: boolean })[]
 ): MyRouteObject[] => {
 <% } else { %>(routes) => {
 <% } %>
-  let rootRoute<% if (useTs) { %>: (MyRouteObject & { isRoot?: boolean }) | undefined<% } else { %> = undefined<% } %>
-  let homeRoute<% if (useTs) { %>: MyRouteObject | undefined<% } else { %> = undefined<% } %>
-  let notFoundRoute<% if (useTs) { %>: MyRouteObject | undefined<% } else { %> = undefined<% } %>
-  const filteredRoutes<% if (useTs) { %>: (MyRouteObject & { isRoot?: boolean })[]<% } %> = []
+  let rootRoute<% if (isTs) { %>: (MyRouteObject & { isRoot?: boolean }) | undefined<% } else { %> = undefined<% } %>
+  let homeRoute<% if (isTs) { %>: MyRouteObject | undefined<% } else { %> = undefined<% } %>
+  let notFoundRoute<% if (isTs) { %>: MyRouteObject | undefined<% } else { %> = undefined<% } %>
+  const filteredRoutes<% if (isTs) { %>: (MyRouteObject & { isRoot?: boolean })[]<% } %> = []
 
   for (const route of routes) {
     if (route.isRoot) {
@@ -200,13 +200,13 @@ const handleRootRoute = <% if (useTs) { %>(
   if (hasDuplicateProperty(filteredRoutes, 'path'))
     throw new Error('There cannot be duplicate paths in a route')
 
-  const processedRoutes<% if (useTs) { %>: (MyRouteObject & { isRoot?: boolean })[]<% } %> = []
+  const processedRoutes<% if (isTs) { %>: (MyRouteObject & { isRoot?: boolean })[]<% } %> = []
 
   if (rootRoute) {
     const children = [
       homeRoute && { ...homeRoute, path: '' },
       ...processRoutes(filteredRoutes, true)
-    ].filter(Boolean)<% if (useTs) { %> as MyRouteObject[]<% } %>
+    ].filter(Boolean)<% if (isTs) { %> as MyRouteObject[]<% } %>
     processedRoutes.push({ ...rootRoute, path: '/', children })
   }
 
@@ -215,10 +215,10 @@ const handleRootRoute = <% if (useTs) { %>(
   return <% if (keepRoot) { %>processedRoutes<% } else { %>processedRoutes.map(cleanIsRoot)<% } %>
 }
 <% } %>
-const createRoutes = ()<% if (useTs) { %>: RouteRecordRaw[]<% } %> => {
+const createRoutes = ()<% if (isTs) { %>: RouteRecordRaw[]<% } %> => {
   const routes = createBaseRoutes()
 
-<% if (!keepRoot) { %>  if (routes.some((r<% if (useTs) { %>: MyRouteObject & { isRoot?: boolean }<% } %>) => r.isRoot))
+<% if (!keepRoot) { %>  if (routes.some((r<% if (isTs) { %>: MyRouteObject & { isRoot?: boolean }<% } %>) => r.isRoot))
     return replacePaths(handleRootRoute(routes))
 <% } %>
   if (hasDuplicateProperty(routes, 'path'))

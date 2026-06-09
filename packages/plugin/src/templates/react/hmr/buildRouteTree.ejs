@@ -1,4 +1,4 @@
-const processSingleRoute = <% if (useTs) { %>(route: MyRouteObject): MyRouteObject<% } else { %>(route)<% } %> => {
+const processSingleRoute = <% if (isTs) { %>(route: MyRouteObject): MyRouteObject<% } else { %>(route)<% } %> => {
   if (route.index) {
     return route
   }
@@ -8,7 +8,7 @@ const processSingleRoute = <% if (useTs) { %>(route: MyRouteObject): MyRouteObje
     const hasExtraProps = Object.keys(extraProps).length > 0
 
     if (hasExtraProps) {
-      const indexRoute<% if (useTs) { %>: MyRouteObject<% } %> = {
+      const indexRoute<% if (isTs) { %>: MyRouteObject<% } %> = {
         path: '',
         index: true,
         ...extraProps
@@ -31,16 +31,16 @@ const processSingleRoute = <% if (useTs) { %>(route: MyRouteObject): MyRouteObje
   return route
 }
 
-const formatRouteTree = <% if (useTs) { %>(routes: MyRouteObject[]): MyRouteObject[]<% } else { %>(routes)<% } %> => {
+const formatRouteTree = <% if (isTs) { %>(routes: MyRouteObject[]): MyRouteObject[]<% } else { %>(routes)<% } %> => {
   return routes.map(processSingleRoute)
 }
 
-const buildTreeStructure = <% if (useTs) { %>(routes: MyRouteObject[]): MyRouteObject[]<% } else { %>(routes)<% } %> => {
-  const routeMap = new Map<% if (useTs) { %><string, MyRouteObject><% } %>()
-  const rootRoutes<% if (useTs) { %>: MyRouteObject[]<% } %> = []
-  const pathPartsCache = new Map<% if (useTs) { %><string, string[]><% } %>()
+const buildTreeStructure = <% if (isTs) { %>(routes: MyRouteObject[]): MyRouteObject[]<% } else { %>(routes)<% } %> => {
+  const routeMap = new Map<% if (isTs) { %><string, MyRouteObject><% } %>()
+  const rootRoutes<% if (isTs) { %>: MyRouteObject[]<% } %> = []
+  const pathPartsCache = new Map<% if (isTs) { %><string, string[]><% } %>()
 
-  const getPathParts = <% if (useTs) { %>(pathStr: string): string[]<% } else { %>(pathStr)<% } %> => {
+  const getPathParts = <% if (isTs) { %>(pathStr: string): string[]<% } else { %>(pathStr)<% } %> => {
     let parts = pathPartsCache.get(pathStr)
     if (parts === undefined) {
       parts = pathStr === '/' ? [] : pathStr.split('/').filter(Boolean)
@@ -69,7 +69,7 @@ const buildTreeStructure = <% if (useTs) { %>(routes: MyRouteObject[]): MyRouteO
 
     if (parentRoute) {
       currentRoute.path = pathParts[pathParts.length - 1]
-      parentRoute.children<% if (useTs) { %>!<% } %>.push(currentRoute)
+      parentRoute.children<% if (isTs) { %>!<% } %>.push(currentRoute)
     } else {
       rootRoutes.push(currentRoute)
     }
@@ -78,7 +78,7 @@ const buildTreeStructure = <% if (useTs) { %>(routes: MyRouteObject[]): MyRouteO
   return rootRoutes
 }
 
-const buildRouteTree = <% if (useTs) { %>(routes: MyRouteObject[]): MyRouteObject[]<% } else { %>(routes)<% } %> => {
+const buildRouteTree = <% if (isTs) { %>(routes: MyRouteObject[]): MyRouteObject[]<% } else { %>(routes)<% } %> => {
   const treeStructure = buildTreeStructure(routes)
   return formatRouteTree(treeStructure)
 }

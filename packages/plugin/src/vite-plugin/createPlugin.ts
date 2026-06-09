@@ -54,18 +54,18 @@ export function createVitePlugin(framework: 'react' | 'vue') {
 
         const formattedHmr = resolveHmrConfig(hmr, resolvedConfig.command)
 
-        generateRoutesTemplate(
+        generateRoutesTemplate({
           framework,
-          formatPagesDir(pagesDir),
+          pagesDir: formatPagesDir(pagesDir),
           projectRoot,
           routesFile,
           keepHome,
           keepRoot,
           lazy,
-          formattedHmr,
+          hmr: formattedHmr,
           configPattern,
           onGenerated
-        )
+        })
       }
     } satisfies Plugin
   }

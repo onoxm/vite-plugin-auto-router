@@ -6,6 +6,21 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 /**
+ * 默认路由文件路径映射
+ * @description 根据框架和是否使用 TypeScript 映射到对应的默认输出路径
+ */
+const ROUTER_FILE_MAP: Record<'react' | 'vue', Record<'ts' | 'js', string>> = {
+  react: {
+    ts: 'src/router/autoRouter.tsx',
+    js: 'src/router/autoRouter.jsx'
+  },
+  vue: {
+    ts: 'src/router/autoRouter.ts',
+    js: 'src/router/autoRouter.js'
+  }
+}
+
+/**
  * 检查数组对象中是否有重复的属性值
  * @param items - 对象数组
  * @param propName - 要检查的属性名
@@ -51,18 +66,18 @@ export function removeCustomTagFunctionFromJSXAll(str: string): string {
 /**
  * 将路径中的方括号参数转换为冒号参数（路由参数格式）
  * @param str - 路径字符串
- * @param useTs - 是否使用 TypeScript
+ * @param isTs - 是否使用 TypeScript
  * @param framework - 框架类型
  * @returns 转换后的路径
  */
 export const replaceBracketsWithColon = (
   str: string,
-  useTs: boolean,
+  isTs: boolean,
   framework: 'react' | 'vue'
 ) => {
   return str
     .replace(/\[([^\]]+)\]/g, ':$1')
-    .replace(framework === 'react' ? (useTs ? '.tsx' : '.jsx') : '.vue', '')
+    .replace(framework === 'react' ? (isTs ? '.tsx' : '.jsx') : '.vue', '')
 }
 
 /**
@@ -86,17 +101,6 @@ export const formatRoutesFile = (
   projectRoot: string,
   routesFile?: string
 ) => {
-  const ROUTER_FILE_MAP = {
-    react: {
-      ts: 'src/router/autoRouter.tsx',
-      js: 'src/router/autoRouter.jsx'
-    },
-    vue: {
-      ts: 'src/router/autoRouter.ts',
-      js: 'src/router/autoRouter.js'
-    }
-  }
-
   let resultRoutesFile = routesFile
   if (!resultRoutesFile) {
     resultRoutesFile = path.resolve(

@@ -9,94 +9,63 @@ import {
   generateReactRoutes,
   generateReactRoutesHMR
 } from '../generators/react'
+import type { GenerateReactRoutesParams } from '../generators/react'
 import { generateVueRoutes, generateVueRoutesHMR } from '../generators/vue'
+import type { GenerateVueRoutesParams } from '../generators/vue'
 import { deleteDir, deleteFile, formatRoutesFile, useTs } from '../utils'
 
-interface GenerateRoutesParams {
-  pagesDir: string
-  resolvedPagesDir: string
-  projectRoot: string
-  routesPath: string
-  lazy: boolean
-  useTs: boolean
-  keepHome: boolean
-  keepRoot: boolean
-  configPattern: string
+const ROUTER_FILE_EXTENSIONS = ['.js', '.ts', '.jsx', '.tsx'] as const
+
+const deleteRoutesFile = (routesDir: string) => {
+  for (const suffix of ROUTER_FILE_EXTENSIONS) {
+    deleteFile(routesDir + suffix)
+  }
+  deleteDir(routesDir)
 }
 
 const GENERATE_ROUTES = {
   react: {
-    hmr: ({
-      pagesDir,
-      projectRoot,
-      routesPath,
-      lazy,
-      useTs,
-      keepHome,
-      keepRoot,
-      configPattern
-    }: GenerateRoutesParams) =>
-      generateReactRoutesHMR(
-        pagesDir,
-        projectRoot,
-        routesPath,
-        lazy,
-        useTs,
-        keepHome,
-        keepRoot,
-        configPattern
-      ),
+    hmr: generateReactRoutesHMR,
     normal: generateReactRoutes
   },
   vue: {
-    hmr: ({
-      pagesDir,
-      projectRoot,
-      routesPath,
-      lazy,
-      useTs,
-      keepHome,
-      keepRoot,
-      configPattern
-    }: GenerateRoutesParams) =>
-      generateVueRoutesHMR(
-        pagesDir,
-        projectRoot,
-        routesPath,
-        lazy,
-        useTs,
-        keepHome,
-        keepRoot,
-        configPattern
-      ),
+    hmr: generateVueRoutesHMR,
     normal: generateVueRoutes
   }
 }
 
-const suffixArray = ['.js', '.ts', '.jsx', '.tsx'] as const
-const deleteRoutesFile = (routesDir: string) => {
-  for (const suffix of suffixArray) {
-    deleteFile(routesDir + suffix)
-  }
-  deleteDir(routesDir)
+/**
+ * 路由模板生成参数
+ */
+export interface GenerateRoutesTemplateParams {
+  framework: 'react' | 'vue'
+  pagesDir: string
+  projectRoot: string
+  routesFile?: string
+  keepHome?: boolean
+  keepRoot?: boolean
+  lazy?: boolean
+  hmr?: boolean
+  configPattern?: string
+  onGenerated?: (filePaths: string[]) => Promise<void> | void
 }
 
 /**
  * 生成路由文件主函数
  * @description 执行：清理旧文件 → 解析配置 → 生成路由 → 回调通知
  */
-export const generateRoutesTemplate = (
-  framework: 'react' | 'vue',
-  pagesDir: string,
-  projectRoot: string,
-  routesFile: string | undefined,
-  keepHome: boolean,
-  keepRoot: boolean,
-  lazy: boolean,
-  hmr: boolean,
-  configPattern: string,
-  onGenerated?: (filePaths: string[]) => Promise<void> | void
-) => {
+export const generateRoutesTemplate = ({
+  framework,
+  pagesDir,
+  projectRoot,
+  routesFile,
+  keepHome = false,
+  keepRoot = false,
+  lazy = true,
+  hmr = false,
+  configPattern = '/**/*.config.{js,ts}',
+  onGenerated
+}: GenerateRoutesTemplateParams) => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
   if (!fs.existsSync(resolvedPagesDir)) {
@@ -109,44 +78,31 @@ export const generateRoutesTemplate = (
     routesFile
   )
 
-  const routesDir = formattedRoutesFile.split('.')[0]
+  const parsedRoutesPath = path.parse(formattedRoutesFile)
+  const routesDir = path.join(parsedRoutesPath.dir, parsedRoutesPath.name)
   const isTs = useTs(projectRoot)
 
   deleteRoutesFile(routesDir)
 
-  const params: GenerateRoutesParams = {
+  const params = {
     pagesDir,
     resolvedPagesDir,
     projectRoot,
     routesPath: formattedRoutesFile,
     lazy,
-    useTs: isTs,
+    isTs,
     keepHome,
     keepRoot,
     configPattern
   }
 
-  if (hmr) {
-    GENERATE_ROUTES[framework].hmr(params)
-  } else {
-    GENERATE_ROUTES[framework].normal(
-      pagesDir,
-      resolvedPagesDir,
-      projectRoot,
-      formattedRoutesFile,
-      lazy,
-      isTs,
-      keepHome,
-      keepRoot,
-      configPattern
-    )
-  }
+  GENERATE_ROUTES[framework][hmr ? 'hmr' : 'normal'](
+    params as GenerateReactRoutesParams | GenerateVueRoutesParams
+  )
 
+  const autoRouterExtension = framework === 'react' && isTs ? '.tsx' : '.ts'
   const generatedFilePath = hmr
-    ? path.resolve(
-        formattedRoutesFile.replace('.tsx', '').replace('.ts', ''),
-        `./autoRouter${framework === 'react' ? '.tsx' : '.ts'}`
-      )
+    ? path.resolve(routesDir, `./autoRouter${autoRouterExtension}`)
     : formattedRoutesFile
 
   console.log(`[ono-auto-router] Routes file generated: ${generatedFilePath}`)

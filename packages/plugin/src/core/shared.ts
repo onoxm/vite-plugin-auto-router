@@ -24,9 +24,9 @@ export interface ProcessComponentFileOptions {
   routesMap: Record<string, string>
   cachedRoutes: Map<string, CachedRoute>
   componentNames: Set<string>
-  useTs: boolean
+  isTs: boolean
   componentKeyPrefix: string
-  normalizeIndexPath: (filePath: string, useTs: boolean) => string
+  normalizeIndexPath: (filePath: string, isTs: boolean) => string
 }
 
 export interface ProcessConfigFileOptions {
@@ -45,10 +45,10 @@ export interface FormatPagePathOptions {
   cachedRoutes: Map<string, CachedRoute>
   componentNames: Set<string>
   cachedFunctions: Map<string, string>
-  useTs: boolean
+  isTs: boolean
   configPattern: string
   componentKeyPrefix: string
-  normalizeIndexPath: (filePath: string, useTs: boolean) => string
+  normalizeIndexPath: (filePath: string, isTs: boolean) => string
   filterFiles?: (files: string[]) => string[]
   skipDefaultExportCheck?: boolean
 }
@@ -67,13 +67,13 @@ export function processComponentFile(
     routesMap,
     cachedRoutes,
     componentNames,
-    useTs,
+    isTs,
     componentKeyPrefix,
     normalizeIndexPath
   } = options
 
   const relativeProjectPath = getRelativeProjectPath(filePath, projectRoot)
-  const normalizedPath = normalizeIndexPath(relativeProjectPath, useTs)
+  const normalizedPath = normalizeIndexPath(relativeProjectPath, isTs)
   const relativeTargetPath = normalizePathWithWindows(
     getRelativePath(targetPath, filePath)
   )
@@ -126,7 +126,7 @@ export function formatPagePath<T>(
     cachedRoutes,
     componentNames,
     cachedFunctions,
-    useTs,
+    isTs,
     configPattern,
     componentKeyPrefix,
     normalizeIndexPath,
@@ -156,7 +156,7 @@ export function formatPagePath<T>(
         routesMap: result as Record<string, string>,
         cachedRoutes,
         componentNames,
-        useTs,
+        isTs,
         componentKeyPrefix,
         normalizeIndexPath
       })

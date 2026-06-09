@@ -4,7 +4,6 @@
  * 支持 React 和 Vue 两种框架的差异化处理
  */
 
-import { INDEX_JS_SUFFIX, INDEX_TS_SUFFIX } from '../utils'
 import { formatPagePath as formatPagePathShared } from './shared'
 import type {
   CachedRoute,
@@ -17,7 +16,7 @@ export interface FileHandlerConfig {
   componentExts: string[]
   configExts: string[]
   indexFileSuffix: string
-  normalizeIndexPath: (filePath: string, useTs: boolean) => string
+  normalizeIndexPath: (filePath: string, isTs: boolean) => string
   componentKeyPrefix: string
 }
 
@@ -39,7 +38,7 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
       resolvedPagesDir,
       projectRoot,
       targetPath,
-      useTs = false,
+      isTs = false,
       configPattern
     } = options
 
@@ -56,7 +55,7 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
       cachedRoutes,
       componentNames,
       cachedFunctions,
-      useTs,
+      isTs,
       configPattern,
       componentKeyPrefix: handlerConfig.componentKeyPrefix,
       normalizeIndexPath: handlerConfig.normalizeIndexPath,
@@ -73,7 +72,7 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
       cachedRoutes,
       componentNames,
       cachedFunctions,
-      useTs,
+      isTs,
       configPattern,
       componentKeyPrefix: handlerConfig.componentKeyPrefix,
       normalizeIndexPath: handlerConfig.normalizeIndexPath
@@ -87,41 +86,4 @@ export function createScanner<T>(handlerConfig: FileHandlerConfig) {
       cachedFunctions
     }
   }
-}
-
-/**
- * React 框架文件处理配置
- */
-export const reactHandlerConfig: FileHandlerConfig = {
-  componentExts: ['jsx', 'tsx'],
-  configExts: ['js', 'ts', 'jsx', 'tsx'],
-  indexFileSuffix: 'index.tsx',
-  normalizeIndexPath: (filePath: string, useTs: boolean): string => {
-    const INDEX_TSX_SUFFIX = 'index.tsx'
-    const INDEX_JSX_SUFFIX = 'index.jsx'
-    return filePath.includes(useTs ? INDEX_TSX_SUFFIX : INDEX_JSX_SUFFIX)
-      ? filePath.replace(
-          useTs ? INDEX_TSX_SUFFIX : INDEX_JSX_SUFFIX,
-          useTs ? INDEX_TS_SUFFIX : INDEX_JS_SUFFIX
-        )
-      : filePath
-  },
-  componentKeyPrefix: 'element'
-}
-
-/**
- * Vue 框架文件处理配置
- */
-export const vueHandlerConfig: FileHandlerConfig = {
-  componentExts: ['vue'],
-  configExts: ['js', 'ts'],
-  indexFileSuffix: 'index.vue',
-  normalizeIndexPath: (filePath: string, useTs: boolean): string => {
-    const INDEX_VUE_SUFFIX = 'index.vue'
-    return filePath.replace(
-      INDEX_VUE_SUFFIX,
-      useTs ? INDEX_TS_SUFFIX : INDEX_JS_SUFFIX
-    )
-  },
-  componentKeyPrefix: 'component'
 }

@@ -1,11 +1,11 @@
-const buildRouteTree = <% if (useTs) { %>(
+const buildRouteTree = <% if (isTs) { %>(
   routes: MyRouteObject[],
   removeLeadingSlash: boolean = false
 ) => {
 <% } else { %>(routes, removeLeadingSlash) => {
 <% } %>
-  const routeMap = new Map<% if (useTs) { %><string, <% if (keepRoot) { %>MyRouteObject<% } else { %>MyRouteObject & { isRoot?: boolean }<% } %>><% } %>()
-  const rootRoutes<% if (useTs) { %>: MyRouteObject[]<% } %> = []
+  const routeMap = new Map<% if (isTs) { %><string, <% if (keepRoot) { %>MyRouteObject<% } else { %>MyRouteObject & { isRoot?: boolean }<% } %>><% } %>()
+  const rootRoutes<% if (isTs) { %>: MyRouteObject[]<% } %> = []
 
   const sortedRoutes = [...routes].sort((a, b) => a.path.length - b.path.length)
 
@@ -34,7 +34,7 @@ const buildRouteTree = <% if (useTs) { %>(
     if (parentRoute) {
       const relativePath = path.slice(slashIndex + 1)
       const childRoute = { ...route, path: relativePath }
-      parentRoute.children<% if (useTs) { %>!<% } %>.push(childRoute)
+      parentRoute.children<% if (isTs) { %>!<% } %>.push(childRoute)
     } else {
       <% if (keepRoot) { %>rootRoutes.push(route)
 <% } else { %>const { isRoot, ...rest } = route

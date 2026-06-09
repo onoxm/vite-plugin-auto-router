@@ -1,4 +1,4 @@
-const removeEmptyChildren = <% if (useTs) { %>(route: MyRouteObject): MyRouteObject<% } else { %>(route)<% } %> => {
+const removeEmptyChildren = <% if (isTs) { %>(route: MyRouteObject): MyRouteObject<% } else { %>(route)<% } %> => {
   if (!route.children?.length) {
     const { children, ...rest } = route
     return rest
@@ -20,7 +20,7 @@ const removeEmptyChildren = <% if (useTs) { %>(route: MyRouteObject): MyRouteObj
     return {
       path,
       children: [
-        { path: '', component, ...rest }<% if (useTs) { %> as MyRouteObject<% } %>,
+        { path: '', component, ...rest }<% if (isTs) { %> as MyRouteObject<% } %>,
         ...route.children.map(removeEmptyChildren)
       ]
     }

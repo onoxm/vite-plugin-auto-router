@@ -2,11 +2,9 @@ import type { GeneratorConfig as FrameworkAdapter } from '../core/generator'
 import {
   formatVueTemplate,
   generateVueImportList,
-  generateVueTemplate,
-  INDEX_JS_SUFFIX,
-  INDEX_TS_SUFFIX
+  generateVueTemplate
 } from '../core/generator'
-import type { FileHandlerConfig } from '../core/scanner'
+import { normalizeVueIndexPath } from '../utils'
 
 /**
  * Vue 框架适配器配置
@@ -15,14 +13,12 @@ export const vueAdapter: FrameworkAdapter = {
   framework: 'vue',
   componentKey: 'component',
   componentExts: ['.vue'],
+  notFoundPath: '/:pathMatch(.*)*',
+  indexKey: 'path',
+  indexValue: '',
   indexExts: ['index.vue'],
-  normalizeIndexPath: (filePath: string, useTs: boolean) => {
-    const INDEX_VUE_SUFFIX = 'index.vue'
-    return filePath.replace(
-      INDEX_VUE_SUFFIX,
-      useTs ? INDEX_TS_SUFFIX : INDEX_JS_SUFFIX
-    )
-  },
+  normalizedIndexExts: ['index.ts', 'index.js'],
+  normalizeIndexPath: normalizeVueIndexPath,
   filterComponentFiles: (pageDir: string, files: string[]) =>
     files
       .map(f => {
@@ -38,21 +34,4 @@ export const vueAdapter: FrameworkAdapter = {
   generateTemplate: generateVueTemplate,
   formatTemplate: formatVueTemplate,
   generateImportList: generateVueImportList
-}
-
-/**
- * Vue 框架扫描器配置
- */
-export const vueScannerConfig: FileHandlerConfig = {
-  componentExts: ['vue'],
-  configExts: ['js', 'ts'],
-  indexFileSuffix: 'index.vue',
-  normalizeIndexPath: (filePath: string, useTs: boolean): string => {
-    const INDEX_VUE_SUFFIX = 'index.vue'
-    return filePath.replace(
-      INDEX_VUE_SUFFIX,
-      useTs ? INDEX_TS_SUFFIX : INDEX_JS_SUFFIX
-    )
-  },
-  componentKeyPrefix: 'component'
 }

@@ -5,6 +5,4 @@ export * from './name'
 export * from './parse'
 export * from './path'
 export * from './template'
-
-export const INDEX_TS_SUFFIX = 'index.ts'
-export const INDEX_JS_SUFFIX = 'index.js'
+export * from './framework'

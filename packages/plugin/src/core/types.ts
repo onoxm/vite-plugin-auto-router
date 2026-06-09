@@ -8,7 +8,7 @@ export interface RouteConfig {
   lazy?: boolean
   keepHome?: boolean
   keepRoot?: boolean
-  useTs?: boolean
+  isTs?: boolean
 }
 
 export interface PageConfigBase {
@@ -37,6 +37,6 @@ export interface ScanOptions {
   resolvedPagesDir: string
   projectRoot: string
   targetPath: string
-  useTs?: boolean
+  isTs?: boolean
   extensions?: string[]
 }

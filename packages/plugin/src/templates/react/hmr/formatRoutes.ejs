@@ -1,14 +1,14 @@
-const processRoute = <% if (useTs) { %>(route: MyRouteObject): MyRouteObject<% } else { %>(route)<% } %> =>
+const processRoute = <% if (isTs) { %>(route: MyRouteObject): MyRouteObject<% } else { %>(route)<% } %> =>
   <% if (keepRoot) { %>removeEmptyChildren(route)<% } else { %>cleanIsRoot(removeEmptyChildren(route))<% } %>
 
-const processRoutes = <% if (useTs) { %>(routes: MyRouteObject[]): MyRouteObject[]<% } else { %>(routes)<% } %> =>
+const processRoutes = <% if (isTs) { %>(routes: MyRouteObject[]): MyRouteObject[]<% } else { %>(routes)<% } %> =>
   buildRouteTree(routes).map(processRoute)
 
-<% if (!keepRoot) { %>const handleRootRoute = <% if (useTs) { %>(routes: (MyRouteObject & { isRoot?: boolean })[])<% } else { %>(routes)<% } %> => {
-  let rootRoute<% if (useTs) { %>: MyRouteObject | undefined<% } %>
-  let homeRoute<% if (useTs) { %>: MyRouteObject | undefined<% } %>
-  let notFoundRoute<% if (useTs) { %>: MyRouteObject | undefined<% } %>
-  const filteredRoutes<% if (useTs) { %>: MyRouteObject[]<% } %> = []
+<% if (!keepRoot) { %>const handleRootRoute = <% if (isTs) { %>(routes: (MyRouteObject & { isRoot?: boolean })[])<% } else { %>(routes)<% } %> => {
+  let rootRoute<% if (isTs) { %>: MyRouteObject | undefined<% } %>
+  let homeRoute<% if (isTs) { %>: MyRouteObject | undefined<% } %>
+  let notFoundRoute<% if (isTs) { %>: MyRouteObject | undefined<% } %>
+  const filteredRoutes<% if (isTs) { %>: MyRouteObject[]<% } %> = []
 
   for (const route of routes) {
     if (route.isRoot) {
@@ -30,9 +30,9 @@ const processRoutes = <% if (useTs) { %>(routes: MyRouteObject[]): MyRouteObject
   const children = [
     homeRoute && { ...homeRoute, index: true },
     ...processRoutes(filteredRoutes)
-  ].filter(<% if (useTs) { %>(route): route is NonNullable<typeof route> => Boolean(route)<% } else { %>Boolean<% } %>)
+  ].filter(<% if (isTs) { %>(route): route is NonNullable<typeof route> => Boolean(route)<% } else { %>Boolean<% } %>)
 
-  const result<% if (useTs) { %>: MyRouteObject[]<% } %> = []
+  const result<% if (isTs) { %>: MyRouteObject[]<% } %> = []
 
   if (rootRoute) {
     result.push(cleanIsRoot({ ...rootRoute, children }))
@@ -46,7 +46,7 @@ const processRoutes = <% if (useTs) { %>(routes: MyRouteObject[]): MyRouteObject
 }
 
 <% } %>const formatRoutes = (
-  routes<% if (useTs) { %>: <% if (keepRoot) { %>MyRouteObject<% } else { %>(MyRouteObject & { isRoot?: boolean })<% } %>[]<% } %>
+  routes<% if (isTs) { %>: <% if (keepRoot) { %>MyRouteObject<% } else { %>(MyRouteObject & { isRoot?: boolean })<% } %>[]<% } %>
 ) => {
   <% if (!keepRoot) { %>if (routes.some(r => r.isRoot)) return handleRootRoute(routes)
 

@@ -1,4 +1,4 @@
-const hasDuplicateProperty = <% if (useTs) { %><T, K extends keyof T>(items: T[], propName: K)<% } else { %>(items, propName)<% } %> => {
+const hasDuplicateProperty = <% if (isTs) { %><T, K extends keyof T>(items: T[], propName: K)<% } else { %>(items, propName)<% } %> => {
   const seenValues = new Set()
   return items.some(item => {
     if (seenValues.has(item[propName])) {
@@ -9,14 +9,14 @@ const hasDuplicateProperty = <% if (useTs) { %><T, K extends keyof T>(items: T[]
   })
 }
 
-const replaceBracketsWithColon = <% if (useTs) { %>(str: string)<% } else { %>(str)<% } %> => {
-  return str.replace(/\[([^\]]+)\]/g, ':$1').replace(<% if (useTs) { %>'.tsx'<% } else { %>'.jsx'<% } %>, '')
+const replaceBracketsWithColon = <% if (isTs) { %>(str: string)<% } else { %>(str)<% } %> => {
+  return str.replace(/\[([^\]]+)\]/g, ':$1').replace(<% if (isTs) { %>'.tsx'<% } else { %>'.jsx'<% } %>, '')
 }
 
-const replacePaths = <% if (useTs) { %>(routes: MyRouteObject[]): RouteObject[]<% } else { %>(routes)<% } %> => {
+const replacePaths = <% if (isTs) { %>(routes: MyRouteObject[]): RouteObject[]<% } else { %>(routes)<% } %> => {
   return routes.map(route => {
     if (!('replacePath' in route) && !route.children?.length) {
-      return route<% if (useTs) { %> as RouteObject<% } %>
+      return route<% if (isTs) { %> as RouteObject<% } %>
     }
 
     const { replacePath, children, ...rest } = route
@@ -32,11 +32,11 @@ const replacePaths = <% if (useTs) { %>(routes: MyRouteObject[]): RouteObject[]<
     }
 
     if (children?.length) {
-      <% if (useTs) { %>;(newRoute as RouteObject)<% } else { %>newRoute<% } %>.children = replacePaths(
+      <% if (isTs) { %>;(newRoute as RouteObject)<% } else { %>newRoute<% } %>.children = replacePaths(
         children
-      )<% if (useTs) { %> as RouteObject[]<% } %>
+      )<% if (isTs) { %> as RouteObject[]<% } %>
     }
 
-    return newRoute<% if (useTs) { %> as RouteObject<% } %>
+    return newRoute<% if (isTs) { %> as RouteObject<% } %>
   })
 }
