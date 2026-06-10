@@ -1,6 +1,6 @@
 {
   "name": "@onoxm/vite-plugin-auto-router",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "a vite plugin for automatically generating react or vue route files",
   "keywords": [
     "auto-router",
@@ -14,23 +14,20 @@
     "README.md"
   ],
   "type": "module",
-  "main": "dist/index.cjs",
+  "main": "dist/index.js",
   "module": "dist/index.js",
   "types": "dist/src/index.d.ts",
   "exports": {
     ".": {
       "import": "./dist/index.js",
-      "require": "./dist/index.cjs",
       "types": "./dist/src/index.d.ts"
     },
     "./react": {
       "import": "./dist/react.js",
-      "require": "./dist/react.cjs",
       "types": "./dist/src/react.d.ts"
     },
     "./vue": {
       "import": "./dist/vue.js",
-      "require": "./dist/vue.cjs",
       "types": "./dist/src/vue.d.ts"
     }
   },

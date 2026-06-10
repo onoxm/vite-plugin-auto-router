@@ -11,7 +11,7 @@ export default defineConfig({
         react: resolve(__dirname, 'src/react.ts'), // React 入口
         vue: resolve(__dirname, 'src/vue.ts') // Vue 入口
       },
-      formats: ['es', 'cjs']
+      formats: ['es']
     },
     rollupOptions: {
       external: [
