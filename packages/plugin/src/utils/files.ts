@@ -30,6 +30,12 @@ export async function writeFile(
   await fs.promises.writeFile(filePath, content, 'utf-8')
 }
 
+export function writeFileSync(filePath: string, content: string): void {
+  const dir = path.dirname(filePath)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(filePath, content, 'utf-8')
+}
+
 export function globSync(pattern: string, cwd: string): string[] {
   const results: string[] = []
   const { extensions } = parsePattern(pattern)
