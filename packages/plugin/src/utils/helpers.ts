@@ -6,6 +6,25 @@ const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
 const LEADING_DIGIT_REGEX = /^(\d)/
 const DEFAULT_EXPORT_REGEX = /export\s+default\s+[\w(\[\]\{\})]+/
 
+export const extractIdentifier = (pattern: string): string => {
+  if (typeof pattern !== 'string' || pattern === '') {
+    return '.config.'
+  }
+  const afterStar = pattern.match(/\*\*\/\*\.(.*)$/)?.[1]
+  if (!afterStar) return '.config.'
+  let identifier: string
+  const braceIndex = afterStar.indexOf('{')
+  if (braceIndex !== -1) {
+    identifier = afterStar.slice(0, braceIndex).replace(/\.$/, '')
+  } else {
+    const lastDotIndex = afterStar.lastIndexOf('.')
+    identifier =
+      lastDotIndex !== -1 ? afterStar.slice(0, lastDotIndex) : afterStar
+  }
+  if (!identifier) return '.config.'
+  return `.${identifier}.`
+}
+
 const ROUTER_FILE_MAP: Record<'react' | 'vue', Record<'ts' | 'js', string>> = {
   react: {
     ts: 'src/router/autoRouter.tsx',
@@ -217,15 +236,17 @@ export const formatFunction = <T extends Record<string, unknown>>(
   return result
 }
 
-export const hasDuplicateProperty = <T>(items: T[], propName: keyof T) => {
-  const seenValues = new Set<T[keyof T]>()
-  return items.some(item => {
-    if (seenValues.has(item[propName])) {
-      return true
-    }
-    seenValues.add(item[propName])
-    return false
-  })
+export const hasDuplicateProperty = <T>(
+  items: T[],
+  propName: keyof T
+): boolean => {
+  const seen = new Set<T[keyof T]>()
+  for (const item of items) {
+    const value = item[propName]
+    if (seen.has(value)) return true
+    seen.add(value)
+  }
+  return false
 }
 
 function removeCustomTagFunctionFromJSX(str: string): string {
@@ -244,15 +265,8 @@ export function removeCustomTagFunctionFromJSXAll(str: string): string {
   return result
 }
 
-export const replaceBracketsWithColon = (
-  str: string,
-  isTs: boolean,
-  config: { componentExts: string[] }
-) => {
-  const componentExt = isTs
-    ? config.componentExts[0]
-    : (config.componentExts[1] ?? config.componentExts[0])
-  return str.replace(/\[([^\]]+)\]/g, ':$1').replace(componentExt, '')
+export const replaceBracketsWithColon = (path: string): string => {
+  return path.replace(/\[([^\]]+)\]/g, ':$1')
 }
 
 export const useTs = (projectRoot: string) => {

@@ -60,25 +60,6 @@ export function globSync(pattern: string, cwd: string): string[] {
   return results
 }
 
-export function extractIdentifier(pattern: string): string {
-  if (typeof pattern !== 'string' || pattern === '') {
-    return '.config.'
-  }
-  const afterStar = pattern.match(/\*\*\/\*\.(.*)$/)?.[1]
-  if (!afterStar) return '.config.'
-  let identifier: string
-  const braceIndex = afterStar.indexOf('{')
-  if (braceIndex !== -1) {
-    identifier = afterStar.slice(0, braceIndex).replace(/\.$/, '')
-  } else {
-    const lastDotIndex = afterStar.lastIndexOf('.')
-    identifier =
-      lastDotIndex !== -1 ? afterStar.slice(0, lastDotIndex) : afterStar
-  }
-  if (!identifier) return '.config.'
-  return `.${identifier}.`
-}
-
 function parsePattern(pattern: string): { extensions: string[] } {
   const extMatch = pattern.match(/\{([^}]+)\}/)
   let extensions: string[] = []

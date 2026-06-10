@@ -306,7 +306,7 @@ export const generateRoutes = async ({
     normalizeIndexPath: config.normalizeIndexPath
   }) as Record<string, PageConfig>
 
-  const baseRoutes = await createBaseRoutes(
+  const baseRoutes = createBaseRoutes({
     pagesComponent,
     pagesConfig,
     pagesDir,
@@ -315,7 +315,7 @@ export const generateRoutes = async ({
     keepRoot,
     config,
     configPattern
-  )
+  })
   const formattedRoutes = replacePaths(formatRoutes(baseRoutes, config))
 
   const importList = config.generateImportList(lazy, cachedRoutes)
