@@ -367,7 +367,7 @@ const processSingleRoute = (
   }
 
   if (route.type !== 'wrap') {
-    const { path: routePath, children, ...extraProps } = route
+    const { path: routePath, children, replacePath, ...extraProps } = route
     const hasExtraProps = Object.keys(extraProps).length > 0
 
     if (hasExtraProps) {
@@ -377,15 +377,18 @@ const processSingleRoute = (
         ...extraProps
       }
 
-      return {
-        path: routePath,
-        children: [
-          indexRoute,
-          ...(children || []).map((child: RouteObject) =>
-            processSingleRoute(child, config)
-          )
-        ]
-      }
+      return Object.assign(
+        {
+          path: routePath,
+          children: [
+            indexRoute,
+            ...(children || []).map((child: RouteObject) =>
+              processSingleRoute(child, config)
+            )
+          ]
+        },
+        replacePath ? { replacePath } : {}
+      )
     }
   }
 

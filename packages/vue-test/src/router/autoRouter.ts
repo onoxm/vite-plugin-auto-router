@@ -66,10 +66,10 @@ export const routes: RouteRecordRaw[] = [
     ]
   },
   {
-    path: '/about',
+    path: '/about1',
     children: [
       {
-        path: '/about1',
+        path: '',
         component: ViewsAbout
       }
     ]
