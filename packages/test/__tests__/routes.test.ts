@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reactAdapter, vueAdapter } from '../plugin/src/core/framework-config'
+import { reactAdapter, vueAdapter } from '../../plugin/src/core/generator'
 import {
   buildRouteTree,
   cleanIsRoot,
@@ -16,8 +16,8 @@ import {
   replacePaths,
   type FrameworkConfig,
   type RouteObject
-} from '../plugin/src/core/routes'
-import type { PageConfigBase } from '../plugin/src/core/scanner'
+} from '../../plugin/src/core/routes'
+import type { PageConfigBase } from '../../plugin/src/core/scanner'
 
 // ============================================================================
 // 基础工具函数测试
@@ -188,7 +188,6 @@ describe('core/routes', () => {
 
   describe('getCompPathFromConfig function', () => {
     it('should get component path from config file (React index — returns index.ts)', () => {
-      // index 文件走 normalizedIndexExts 分支，返回 index.ts
       const result = getCompPathFromConfig(
         '/pages/index.config.ts',
         true,
@@ -670,7 +669,7 @@ describe('core/routes', () => {
     })
 
     it('should handle custom config path override (end-to-end pipeline)', () => {
-      // config.path → createBaseRoutes 提取为 replacePath → processSingleRoute 把 replacePath 放入 index 子路由 → replacePaths 替换 index 子路由的 path
+      // config.path → createBaseRoutes 提取为 replacePath → processSingleRoute 把 replacePath 保留在父路由 → replacePaths 替换父路由的 path
       const components = {
         '/about.tsx': 'element(./about)'
       }
@@ -695,29 +694,28 @@ describe('core/routes', () => {
       expect((baseRoutes[0] as any).replacePath).toBe('/custom-about')
       expect((baseRoutes[0] as any).title).toBe('About')
 
-      // 2. formatRoutes: processSingleRoute 把 replacePath 转移到 index 子路由
-      //    结果结构：{ path: "/about", children: [{ path: "", index: true, replacePath: "/custom-about", ... }] }
+      // 2. formatRoutes: processSingleRoute 把 replacePath 保留在父路由，title 进入 index 子路由
+      //    结果结构：{ path: "/about", replacePath: "/custom-about", children: [{ path: "", index: true, title: "About", ... }] }
       const formatted = formatRoutes(
         baseRoutes,
         reactAdapter as FrameworkConfig
       )
 
       expect(formatted.length).toBe(1)
-      expect(formatted[0].path).toBe('/about') // 父路由 path 保持不变
+      expect(formatted[0].path).toBe('/about') // 父路由 path 暂保持
+      expect((formatted[0] as any).replacePath).toBe('/custom-about') // replacePath 在父路由上
       expect(formatted[0].children).toBeDefined()
-      expect((formatted[0].children![0] as any).replacePath).toBe(
-        '/custom-about'
-      )
       expect((formatted[0].children![0] as any).index).toBe(true)
 
-      // 3. replacePaths: 用 replacePath 替换 index 子路由的 path
+      // 3. replacePaths: 用 replacePath 替换父路由的 path
       const finalRoutes = replacePaths(formatted)
 
       expect(finalRoutes.length).toBe(1)
-      expect(finalRoutes[0].path).toBe('/about') // 父路由 path 保持原始路径
-      // 自定义值被应用到嵌套的 index 子路由
+      expect(finalRoutes[0].path).toBe('/custom-about') // 父路由 path 被替换
+      expect(finalRoutes[0]).not.toHaveProperty('replacePath') // replacePath 被消费
+      // index 子路由保持空 path，title 等元信息在子路由上
       expect(finalRoutes[0].children).toBeDefined()
-      expect(finalRoutes[0].children![0].path).toBe('/custom-about')
+      expect(finalRoutes[0].children![0].path).toBe('')
       expect((finalRoutes[0].children![0] as any).title).toBe('About')
     })
 

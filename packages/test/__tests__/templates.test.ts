@@ -1,0 +1,726 @@
+import { describe, expect, it } from 'vitest'
+import {
+  formatReactTemplate,
+  formatVueTemplate
+} from '../../plugin/src/core/generator'
+import type { CachedRoute } from '../../plugin/src/core/scanner'
+import {
+  REACT_DEFINE_CONFIG,
+  REACT_PAGE_CONFIG_TYPE,
+  VUE_DEFINE_CONFIG,
+  VUE_PAGE_CONFIG_TYPE,
+  generateReactComponentList,
+  generateReactImportList,
+  generateReactTemplate,
+  generateVueImportList,
+  generateVueTemplate,
+  getReactComponentInfoTemplates,
+  getVueComponentInfoTemplates,
+  type ComponentInfoTemplates
+} from '../../plugin/src/core/templates'
+
+// ============================================================
+// 测试辅助函数
+// ============================================================
+
+/**
+ * 创建一个模拟的 CachedRoute
+ */
+const createMockRoute = (componentName: string, path: string): CachedRoute => ({
+  path,
+  componentName
+})
+
+/**
+ * 创建 cachedRoutes Map
+ */
+const createCachedRoutes = (
+  routes: Array<{ key: string; componentName: string; path: string }>
+): Map<string, CachedRoute> => {
+  const map = new Map<string, CachedRoute>()
+  for (const r of routes) {
+    map.set(r.key, createMockRoute(r.componentName, r.path))
+  }
+  return map
+}
+
+// ============================================================
+// 测试：模板常量
+// ============================================================
+
+describe('core/templates - 常量定义', () => {
+  it('REACT_PAGE_CONFIG_TYPE 应该包含 RouteObject 引用', () => {
+    expect(REACT_PAGE_CONFIG_TYPE).toContain('RouteObject')
+    expect(REACT_PAGE_CONFIG_TYPE).toContain('PageConfig')
+    expect(REACT_PAGE_CONFIG_TYPE).toContain('Omit')
+    expect(REACT_PAGE_CONFIG_TYPE).toContain('Component')
+    expect(REACT_PAGE_CONFIG_TYPE).toContain('element')
+    expect(REACT_PAGE_CONFIG_TYPE).toContain('children')
+  })
+
+  it('REACT_DEFINE_CONFIG 应该导出 defineConfig 函数', () => {
+    expect(REACT_DEFINE_CONFIG).toContain('export const defineConfig')
+    expect(REACT_DEFINE_CONFIG).toContain('PageConfig')
+  })
+
+  it('VUE_PAGE_CONFIG_TYPE 应该包含 RouteRecordRaw 引用', () => {
+    expect(VUE_PAGE_CONFIG_TYPE).toContain('RouteRecordRaw')
+    expect(VUE_PAGE_CONFIG_TYPE).toContain('PageConfig')
+    expect(VUE_PAGE_CONFIG_TYPE).toContain('Omit')
+    expect(VUE_PAGE_CONFIG_TYPE).toContain('component')
+    expect(VUE_PAGE_CONFIG_TYPE).toContain('children')
+  })
+
+  it('VUE_DEFINE_CONFIG 应该导出 defineConfig 函数', () => {
+    expect(VUE_DEFINE_CONFIG).toContain('export const defineConfig')
+    expect(VUE_DEFINE_CONFIG).toContain('PageConfig')
+  })
+})
+
+// ============================================================
+// 测试：React 组件信息模板
+// ============================================================
+
+describe('core/templates - getReactComponentInfoTemplates', () => {
+  let info: ComponentInfoTemplates
+
+  it('应该返回 import 语句', () => {
+    info = getReactComponentInfoTemplates('HomePage', 'pages/HomePage')
+    expect(info.import).toBe("import HomePage from './pages/HomePage'")
+  })
+
+  it('应该返回 JSX 组件占位符', () => {
+    info = getReactComponentInfoTemplates('HomePage', 'pages/HomePage')
+    expect(info.component).toBe('<start><HomePage /></end>')
+  })
+
+  it('应该返回 lazy 模式的组件定义语句', () => {
+    info = getReactComponentInfoTemplates('HomePage', 'pages/HomePage')
+    expect(info.lazy).toBe(
+      "const HomePage = lazy(() => import('pages/HomePage'))"
+    )
+  })
+
+  it('应该返回 lazy 模式的 Suspense 组件占位符', () => {
+    info = getReactComponentInfoTemplates('HomePage', 'pages/HomePage')
+    expect(info.lazyComponent).toBe(
+      '<start><Suspense><HomePage /></Suspense></end>'
+    )
+  })
+
+  it('不同组件名称应生成不同的模板内容', () => {
+    const infoA = getReactComponentInfoTemplates('Home', 'pages/Home')
+    const infoB = getReactComponentInfoTemplates('About', 'pages/About')
+
+    expect(infoA.import).not.toBe(infoB.import)
+    expect(infoA.component).not.toBe(infoB.component)
+    expect(infoA.lazy).not.toBe(infoB.lazy)
+    expect(infoA.lazyComponent).not.toBe(infoB.lazyComponent)
+  })
+})
+
+// ============================================================
+// 测试：Vue 组件信息模板
+// ============================================================
+
+describe('core/templates - getVueComponentInfoTemplates', () => {
+  it('应该返回 import 语句', () => {
+    const info = getVueComponentInfoTemplates('HomePage', 'views/HomePage')
+    expect(info.import).toBe("import HomePage from './views/HomePage'")
+  })
+
+  it('应该返回组件占位符（无 JSX）', () => {
+    const info = getVueComponentInfoTemplates('HomePage', 'views/HomePage')
+    expect(info.component).toBe('<start>HomePage</end>')
+  })
+
+  it('应该返回 lazy 模式的组件占位符（动态 import）', () => {
+    const info = getVueComponentInfoTemplates('HomePage', 'views/HomePage')
+    expect(info.lazyComponent).toBe(
+      "<start>() => import('views/HomePage')</end>"
+    )
+  })
+
+  it('Vue 模板不应该包含 lazy 属性（因为 Vue 不需要 lazy 变量）', () => {
+    const info = getVueComponentInfoTemplates('HomePage', 'views/HomePage')
+    expect(info.lazy).toBeUndefined()
+  })
+})
+
+// ============================================================
+// 测试：React import 列表生成
+// ============================================================
+
+describe('core/templates - generateReactImportList', () => {
+  it('lazy=true 时应返回 lazy 和 Suspense 的 import', () => {
+    const cachedRoutes = createCachedRoutes([])
+    const result = generateReactImportList(true, cachedRoutes)
+    expect(result).toEqual(["import { lazy, Suspense } from 'react'"])
+  })
+
+  it('lazy=false 且无路由时应返回空数组', () => {
+    const cachedRoutes = createCachedRoutes([])
+    const result = generateReactImportList(false, cachedRoutes)
+    expect(result).toEqual([])
+  })
+
+  it('lazy=false 时应为每个路由生成 import 语句', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'pages/Home' },
+      { key: 'about', componentName: 'About', path: 'pages/About' }
+    ])
+    const result = generateReactImportList(false, cachedRoutes)
+
+    expect(result).toHaveLength(2)
+    expect(result[0]).toContain('import Home from')
+    expect(result[0]).toContain("'./pages/Home'")
+    expect(result[1]).toContain('import About from')
+    expect(result[1]).toContain("'./pages/About'")
+  })
+
+  it('lazy=true 时忽略路由内容（只返回基础 import）', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'pages/Home' }
+    ])
+    const result = generateReactImportList(true, cachedRoutes)
+    expect(result).toHaveLength(1)
+    expect(result[0]).toContain('lazy')
+    expect(result[0]).toContain('Suspense')
+  })
+})
+
+// ============================================================
+// 测试：React 组件列表（lazy 模式）
+// ============================================================
+
+describe('core/templates - generateReactComponentList', () => {
+  it('lazy=false 时应返回空数组', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'pages/Home' }
+    ])
+    const result = generateReactComponentList(false, cachedRoutes)
+    expect(result).toEqual([])
+  })
+
+  it('lazy=true 且无路由时应返回空数组', () => {
+    const cachedRoutes = createCachedRoutes([])
+    const result = generateReactComponentList(true, cachedRoutes)
+    expect(result).toEqual([])
+  })
+
+  it('lazy=true 时应为每个路由生成 lazy 组件定义', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'pages/Home' },
+      { key: 'about', componentName: 'About', path: 'pages/About' }
+    ])
+    const result = generateReactComponentList(true, cachedRoutes)
+
+    expect(result).toHaveLength(2)
+    expect(result[0]).toContain('const Home = lazy')
+    expect(result[0]).toContain("import('pages/Home')")
+    expect(result[1]).toContain('const About = lazy')
+    expect(result[1]).toContain("import('pages/About')")
+  })
+})
+
+// ============================================================
+// 测试：Vue import 列表生成
+// ============================================================
+
+describe('core/templates - generateVueImportList', () => {
+  it('lazy=true 时应返回空数组', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'views/Home' }
+    ])
+    const result = generateVueImportList(true, cachedRoutes)
+    expect(result).toEqual([])
+  })
+
+  it('lazy=false 且无路由时应返回空数组', () => {
+    const cachedRoutes = createCachedRoutes([])
+    const result = generateVueImportList(false, cachedRoutes)
+    expect(result).toEqual([])
+  })
+
+  it('lazy=false 时应为每个路由生成 import 语句', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'views/Home' },
+      { key: 'about', componentName: 'About', path: 'views/About' }
+    ])
+    const result = generateVueImportList(false, cachedRoutes)
+
+    expect(result).toHaveLength(2)
+    expect(result[0]).toContain('import Home from')
+    expect(result[0]).toContain("'./views/Home'")
+    expect(result[1]).toContain('import About from')
+    expect(result[1]).toContain("'./views/About'")
+  })
+})
+
+// ============================================================
+// 测试：React 完整模板生成
+// ============================================================
+
+describe('core/templates - generateReactTemplate', () => {
+  const routes = [
+    { path: '/', element: 'Home' },
+    { path: '/about', element: 'About' }
+  ]
+
+  it('isTs=true 时应包含 TypeScript 类型声明', () => {
+    const template = generateReactTemplate(routes, [], [], true)
+
+    expect(template).toContain('Auto-generated by ono-auto-router')
+    expect(template).toContain(
+      "import type { RouteObject } from 'react-router'"
+    )
+    expect(template).toContain('PageConfig')
+    expect(template).toContain('export const defineConfig')
+    expect(template).toContain('routes: RouteObject[]')
+    expect(template).toContain(JSON.stringify(routes, null, 2))
+  })
+
+  it('isTs=false 时不应包含 TypeScript 特定内容', () => {
+    const template = generateReactTemplate(routes, [], [], false)
+
+    expect(template).toContain('Auto-generated by ono-auto-router')
+    expect(template).not.toContain('import type { RouteObject }')
+    expect(template).not.toContain('PageConfig')
+    expect(template).not.toContain('RouteObject[]')
+    expect(template).toContain('export const routes =')
+  })
+
+  it('有 import 列表时应正确拼接到模板中', () => {
+    const importList = ["import Home from './pages/Home'"]
+    const template = generateReactTemplate(routes, importList, [], false)
+
+    expect(template).toContain("import Home from './pages/Home'")
+  })
+
+  it('有 component 列表时应在 routes 声明前插入', () => {
+    const componentList = ["const Home = lazy(() => import('pages/Home'))"]
+    const template = generateReactTemplate(routes, [], componentList, false)
+
+    expect(template).toContain('const Home = lazy')
+  })
+
+  it('空 component 列表时不应插入空行', () => {
+    const templateWithComponents = generateReactTemplate(
+      routes,
+      [],
+      ["const Home = lazy(() => import('pages/Home'))"],
+      false
+    )
+    const templateWithoutComponents = generateReactTemplate(
+      routes,
+      [],
+      [],
+      false
+    )
+
+    expect(templateWithComponents).not.toBe(templateWithoutComponents)
+  })
+
+  it('生成的 JSON 路由数据应与输入一致', () => {
+    const template = generateReactTemplate(routes, [], [], false)
+    const jsonStart = template.indexOf('[')
+    const jsonEnd = template.lastIndexOf(']') + 1
+    const parsedRoutes = JSON.parse(template.substring(jsonStart, jsonEnd))
+
+    expect(parsedRoutes).toEqual(routes)
+  })
+})
+
+// ============================================================
+// 测试：Vue 完整模板生成
+// ============================================================
+
+describe('core/templates - generateVueTemplate', () => {
+  const routes = [
+    { path: '/', component: 'Home' },
+    { path: '/about', component: 'About' }
+  ]
+
+  it('isTs=true 时应包含 TypeScript 类型声明', () => {
+    const template = generateVueTemplate(routes, [], [], true, false)
+
+    expect(template).toContain('Auto-generated by ono-auto-router')
+    expect(template).toContain(
+      "import type { RouteRecordRaw } from 'vue-router'"
+    )
+    expect(template).toContain('PageConfig')
+    expect(template).toContain('export const defineConfig')
+    expect(template).toContain('routes: RouteRecordRaw[]')
+  })
+
+  it('isTs=false 时不应包含 TypeScript 特定内容', () => {
+    const template = generateVueTemplate(routes, [], [], false, false)
+
+    expect(template).toContain('Auto-generated by ono-auto-router')
+    expect(template).not.toContain('import type { RouteRecordRaw }')
+    expect(template).not.toContain('PageConfig')
+    expect(template).not.toContain('RouteRecordRaw[]')
+  })
+
+  it('lazy=false + isTs=true 时应包含静态 import', () => {
+    const importList = ["import Home from './views/Home'"]
+    const template = generateVueTemplate(routes, importList, [], true, false)
+
+    expect(template).toContain("import Home from './views/Home'")
+  })
+
+  it('lazy=true + isTs=true 时不应包含静态 import', () => {
+    const importList = ["import Home from './views/Home'"]
+    const template = generateVueTemplate(routes, importList, [], true, true)
+
+    expect(template).not.toContain("import Home from './views/Home'")
+  })
+
+  it('lazy=false + isTs=false 时 import 后应有换行', () => {
+    const importList = ["import Home from './views/Home'"]
+    const template = generateVueTemplate(routes, importList, [], false, false)
+
+    expect(template).toContain("import Home from './views/Home'\n")
+  })
+
+  it('生成的 JSON 路由数据应与输入一致', () => {
+    const template = generateVueTemplate(routes, [], [], false, false)
+    const jsonStart = template.indexOf('[')
+    const jsonEnd = template.lastIndexOf(']') + 1
+    const parsedRoutes = JSON.parse(template.substring(jsonStart, jsonEnd))
+
+    expect(parsedRoutes).toEqual(routes)
+  })
+})
+
+// ============================================================
+// 测试：React 模板格式化（占位符替换）
+// ============================================================
+
+describe('core/generator - formatReactTemplate', () => {
+  it('lazy=false 时应替换占位符为普通组件', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'pages/Home' }
+    ])
+    const cachedFunctions = new Map<string, string>()
+
+    const temp = `export const routes = [
+  { path: '/', element: '__ROUTE_HOME__' }
+]`
+
+    const result = formatReactTemplate(
+      temp,
+      cachedRoutes,
+      cachedFunctions,
+      false
+    )
+
+    expect(result).toContain('<Home />')
+    expect(result).not.toContain('__ROUTE_HOME__')
+  })
+
+  it('lazy=true 时应替换占位符为 Suspense 包裹的 lazy 组件', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'pages/Home' }
+    ])
+    const cachedFunctions = new Map<string, string>()
+
+    const temp = `export const routes = [
+  { path: '/', element: '__ROUTE_HOME__' }
+]`
+
+    const result = formatReactTemplate(
+      temp,
+      cachedRoutes,
+      cachedFunctions,
+      true
+    )
+
+    expect(result).toContain('<Suspense><Home /></Suspense>')
+    expect(result).not.toContain('__ROUTE_HOME__')
+  })
+
+  it('应正确替换多个路由占位符', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'pages/Home' },
+      { key: '__ROUTE_ABOUT__', componentName: 'About', path: 'pages/About' }
+    ])
+    const cachedFunctions = new Map<string, string>()
+
+    const temp = `[
+  { path: '/', element: '__ROUTE_HOME__' },
+  { path: '/about', element: '__ROUTE_ABOUT__' }
+]`
+
+    const result = formatReactTemplate(
+      temp,
+      cachedRoutes,
+      cachedFunctions,
+      false
+    )
+
+    expect(result).toContain('<Home />')
+    expect(result).toContain('<About />')
+    expect(result).not.toContain('__ROUTE_HOME__')
+    expect(result).not.toContain('__ROUTE_ABOUT__')
+  })
+
+  it('应支持 cachedFunctions 中的自定义函数替换', () => {
+    const cachedRoutes = new Map<string, CachedRoute>()
+    const cachedFunctions = new Map<string, string>([
+      ['__FUNC_HEADER__', '(props) => props.children']
+    ])
+
+    const temp = `{ path: '/', element: __FUNC_HEADER__ }`
+
+    const result = formatReactTemplate(
+      temp,
+      cachedRoutes,
+      cachedFunctions,
+      false
+    )
+
+    expect(result).toContain('(props) => props.children')
+    expect(result).not.toContain('__FUNC_HEADER__')
+  })
+
+  it('应同时处理路由占位符和函数占位符', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'pages/Home' }
+    ])
+    const cachedFunctions = new Map<string, string>([
+      ['__WRAPPER__', 'Layout({ children })']
+    ])
+
+    const temp = `{ path: '/', element: '__ROUTE_HOME__', wrapper: __WRAPPER__ }`
+
+    const result = formatReactTemplate(
+      temp,
+      cachedRoutes,
+      cachedFunctions,
+      false
+    )
+
+    expect(result).toContain('<Home />')
+    expect(result).toContain('Layout({ children })')
+  })
+
+  it('空模板应原样返回', () => {
+    const cachedRoutes = new Map<string, CachedRoute>()
+    const cachedFunctions = new Map<string, string>()
+    const temp = '{}'
+    const result = formatReactTemplate(
+      temp,
+      cachedRoutes,
+      cachedFunctions,
+      false
+    )
+
+    expect(result).toBe('{}')
+  })
+})
+
+// ============================================================
+// 测试：Vue 模板格式化（占位符替换）
+// ============================================================
+
+describe('core/generator - formatVueTemplate', () => {
+  it('lazy=false 时应替换为组件名称', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'views/Home' }
+    ])
+    const cachedFunctions = new Map<string, string>()
+
+    const temp = `{ path: '/', component: '__ROUTE_HOME__' }`
+
+    const result = formatVueTemplate(temp, cachedRoutes, cachedFunctions, false)
+
+    expect(result).toContain('Home')
+    expect(result).not.toContain('__ROUTE_HOME__')
+  })
+
+  it('lazy=true 时应替换为动态 import 语句', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'views/Home' }
+    ])
+    const cachedFunctions = new Map<string, string>()
+
+    const temp = `{ path: '/', component: '__ROUTE_HOME__' }`
+
+    const result = formatVueTemplate(temp, cachedRoutes, cachedFunctions, true)
+
+    expect(result).toContain("() => import('views/Home')")
+    expect(result).not.toContain('__ROUTE_HOME__')
+  })
+
+  it('应正确替换多个 Vue 路由占位符', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'views/Home' },
+      { key: '__ROUTE_ABOUT__', componentName: 'About', path: 'views/About' }
+    ])
+    const cachedFunctions = new Map<string, string>()
+
+    const temp = `[
+  { path: '/', component: '__ROUTE_HOME__' },
+  { path: '/about', component: '__ROUTE_ABOUT__' }
+]`
+
+    const result = formatVueTemplate(temp, cachedRoutes, cachedFunctions, false)
+
+    expect(result).toContain('Home')
+    expect(result).toContain('About')
+    expect(result).not.toContain('__ROUTE_HOME__')
+    expect(result).not.toContain('__ROUTE_ABOUT__')
+  })
+
+  it('Vue 模板也应支持 cachedFunctions 替换', () => {
+    const cachedRoutes = new Map<string, CachedRoute>()
+    const cachedFunctions = new Map<string, string>([
+      ['__META__', "{ title: 'Home' }"]
+    ])
+
+    const temp = `{ path: '/', meta: __META__ }`
+    const result = formatVueTemplate(temp, cachedRoutes, cachedFunctions, false)
+
+    expect(result).toContain("title: 'Home'")
+  })
+
+  it('Vue lazy 模式与 eager 模式输出不同', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'views/Home' }
+    ])
+    const cachedFunctions = new Map<string, string>()
+    const temp = `{ path: '/', component: '__ROUTE_HOME__' }`
+
+    const lazyResult = formatVueTemplate(
+      temp,
+      cachedRoutes,
+      cachedFunctions,
+      true
+    )
+    const eagerResult = formatVueTemplate(
+      temp,
+      cachedRoutes,
+      cachedFunctions,
+      false
+    )
+
+    expect(lazyResult).not.toBe(eagerResult)
+    expect(lazyResult).toContain('import')
+    expect(eagerResult).not.toContain('import')
+  })
+})
+
+// ============================================================
+// 测试：端到端完整场景 - React
+// ============================================================
+
+describe('core/templates - React 端到端完整场景', () => {
+  it('完整流程：从路由数据到最终格式化字符串', () => {
+    const routeList = [
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'pages/Home' },
+      { key: '__ROUTE_ABOUT__', componentName: 'About', path: 'pages/About' }
+    ]
+    const cachedRoutes = createCachedRoutes(routeList)
+    const cachedFunctions = new Map<string, string>()
+
+    const routes = [
+      { path: '/', element: '__ROUTE_HOME__' },
+      { path: '/about', element: '__ROUTE_ABOUT__' }
+    ]
+
+    const importList = generateReactImportList(true, cachedRoutes)
+    const componentList = generateReactComponentList(true, cachedRoutes)
+
+    const template = generateReactTemplate(
+      routes,
+      importList,
+      componentList,
+      true
+    )
+
+    expect(template).toContain("import { lazy, Suspense } from 'react'")
+    expect(template).toContain('const Home = lazy')
+    expect(template).toContain('const About = lazy')
+    expect(template).toContain('PageConfig')
+    expect(template).toContain('RouteObject[]')
+
+    const finalResult = formatReactTemplate(
+      template,
+      cachedRoutes,
+      cachedFunctions,
+      true
+    )
+
+    expect(finalResult).toContain('<Suspense><Home /></Suspense>')
+    expect(finalResult).toContain('<Suspense><About /></Suspense>')
+    expect(finalResult).not.toContain('__ROUTE_HOME__')
+    expect(finalResult).not.toContain('__ROUTE_ABOUT__')
+  })
+})
+
+// ============================================================
+// 测试：端到端完整场景 - Vue
+// ============================================================
+
+describe('core/templates - Vue 端到端完整场景', () => {
+  it('完整流程：从路由数据到最终格式化字符串（lazy 模式）', () => {
+    const routeList = [
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'views/Home' },
+      { key: '__ROUTE_ABOUT__', componentName: 'About', path: 'views/About' }
+    ]
+    const cachedRoutes = createCachedRoutes(routeList)
+    const cachedFunctions = new Map<string, string>()
+
+    const routes = [
+      { path: '/', component: '__ROUTE_HOME__' },
+      { path: '/about', component: '__ROUTE_ABOUT__' }
+    ]
+
+    const importList = generateVueImportList(true, cachedRoutes)
+    const template = generateVueTemplate(routes, importList, [], true, true)
+
+    expect(template).toContain(
+      "import type { RouteRecordRaw } from 'vue-router'"
+    )
+    expect(template).toContain('PageConfig')
+    expect(template).not.toContain("import Home from './views/Home'")
+
+    const finalResult = formatVueTemplate(
+      template,
+      cachedRoutes,
+      cachedFunctions,
+      true
+    )
+
+    expect(finalResult).toContain("() => import('views/Home')")
+    expect(finalResult).toContain("() => import('views/About')")
+    expect(finalResult).not.toContain('__ROUTE_HOME__')
+    expect(finalResult).not.toContain('__ROUTE_ABOUT__')
+  })
+
+  it('完整流程：从路由数据到最终格式化字符串（eager 模式）', () => {
+    const routeList = [
+      { key: '__ROUTE_HOME__', componentName: 'Home', path: 'views/Home' }
+    ]
+    const cachedRoutes = createCachedRoutes(routeList)
+    const cachedFunctions = new Map<string, string>()
+
+    const routes = [{ path: '/', component: '__ROUTE_HOME__' }]
+
+    const importList = generateVueImportList(false, cachedRoutes)
+    const template = generateVueTemplate(routes, importList, [], true, false)
+
+    expect(template).toContain("import Home from './views/Home'")
+
+    const finalResult = formatVueTemplate(
+      template,
+      cachedRoutes,
+      cachedFunctions,
+      false
+    )
+
+    expect(finalResult).toContain('Home')
+    expect(finalResult).not.toContain('__ROUTE_HOME__')
+  })
+})

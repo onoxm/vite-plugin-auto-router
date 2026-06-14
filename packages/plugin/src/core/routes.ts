@@ -1,6 +1,6 @@
 /**
  * 路由处理核心模块
- * @description normal 构建模式 和 HMR 热更新模式 的唯一真理源。
+ * @description 路由生成的唯一真理源。
  *              所有函数都是纯函数：输入 → 输出，无副作用，无文件 I/O。
  *              框架差异通过 FrameworkConfig 配置对象统一驱动。
  */
@@ -197,7 +197,6 @@ export interface CreateBaseRoutesInput {
 
 /**
  * 根据扫描到的组件和配置文件映射，生成基础路由数组
- * 这是 normal 模式和 HMR 模式共享的核心路由生成逻辑
  */
 export const createBaseRoutes = (
   input: CreateBaseRoutesInput
@@ -368,27 +367,25 @@ const processSingleRoute = (
 
   if (route.type !== 'wrap') {
     const { path: routePath, children, replacePath, ...extraProps } = route
-    const hasExtraProps = Object.keys(extraProps).length > 0
+    const hasIndexContent = Object.keys(extraProps).length > 0
 
-    if (hasExtraProps) {
+    if (hasIndexContent) {
       const indexRoute: RouteObject = {
         path: '',
         [indexKey]: indexValue,
         ...extraProps
       }
 
-      return Object.assign(
-        {
-          path: routePath,
-          children: [
-            indexRoute,
-            ...(children || []).map((child: RouteObject) =>
-              processSingleRoute(child, config)
-            )
-          ]
-        },
-        replacePath ? { replacePath } : {}
-      )
+      return {
+        path: routePath,
+        ...(replacePath ? { replacePath } : {}),
+        children: [
+          indexRoute,
+          ...(children ?? []).map((child: RouteObject) =>
+            processSingleRoute(child, config)
+          )
+        ]
+      }
     }
   }
 

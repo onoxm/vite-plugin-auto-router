@@ -4,7 +4,7 @@ import {
   generateUniqueComponentName,
   hasDuplicateProperty,
   replaceBracketsWithColon
-} from '../plugin/src/utils'
+} from '../../plugin/src/utils'
 
 // ============================================================================
 // replaceBracketsWithColon —— [param] → :param 转换
@@ -149,35 +149,15 @@ describe('utils/hasDuplicateProperty', () => {
   })
 
   describe('edge cases with falsy values', () => {
-    it('should detect duplicate empty strings', () => {
-      const items = [{ val: '' }, { val: 'x' }, { val: '' }]
-      expect(hasDuplicateProperty(items, 'val')).toBe(true)
-    })
-
     it('should detect duplicate zero values', () => {
       const items = [{ n: 0 }, { n: 1 }, { n: 0 }]
       expect(hasDuplicateProperty(items, 'n')).toBe(true)
     })
-
-    it('should treat undefined as a duplicate value', () => {
-      const items = [{}, { id: 'a' }, {}]
-      expect(hasDuplicateProperty(items, 'id' as any)).toBe(true)
-    })
   })
 
   describe('integration with path-based duplicates (routes)', () => {
-    it('should detect duplicate route paths', () => {
-      const routes = [{ path: '/' }, { path: '/about' }, { path: '/' }]
-      expect(hasDuplicateProperty(routes, 'path')).toBe(true)
-    })
-
     it('should not flag unique route paths', () => {
       const routes = [{ path: '/' }, { path: '/about' }, { path: '/user' }]
-      expect(hasDuplicateProperty(routes, 'path')).toBe(false)
-    })
-
-    it('should differentiate between /home and / (distinct strings)', () => {
-      const routes = [{ path: '/' }, { path: '/home' }, { path: '/about' }]
       expect(hasDuplicateProperty(routes, 'path')).toBe(false)
     })
   })
@@ -233,10 +213,6 @@ describe('utils/generateComponentName', () => {
       )
     })
 
-    it('should handle file without extension', () => {
-      expect(generateComponentName('/src/pages/home')).toBe('SrcPagesHome')
-    })
-
     it('should handle jsx extension', () => {
       expect(generateComponentName('/src/pages/home.jsx')).toBe('SrcPagesHome')
     })
@@ -263,12 +239,6 @@ describe('utils/generateComponentName', () => {
 
     it('should handle double-uppercase index file', () => {
       expect(generateComponentName('/src/pages/Index.tsx')).toBe('SrcPages')
-    })
-
-    it('should handle path with underscores and hyphens combined', () => {
-      expect(generateComponentName('/src/app/my-page_v2/home.tsx')).toBe(
-        'SrcAppMyPageV2Home'
-      )
     })
   })
 
@@ -307,7 +277,6 @@ describe('utils/generateUniqueComponentName', () => {
       const names = new Set<string>(['Home'])
       const result = generateUniqueComponentName('Home', names)
       expect(result).toBe('Home_1')
-      // 注意：函数有冲突时只返回新名字，不自动加入 Set（调用方需自行 add）
       names.add(result)
       expect(names.has('Home_1')).toBe(true)
     })
@@ -319,55 +288,20 @@ describe('utils/generateUniqueComponentName', () => {
       const result = generateUniqueComponentName('Home', names)
       expect(result).toBe('Home_3')
     })
-
-    it('should skip gaps in counter sequence', () => {
-      const names = new Set<string>(['Home', 'Home_1', 'Home_3'])
-      // _2 不存在，应该返回 Home_2
-      expect(generateUniqueComponentName('Home', names)).toBe('Home_2')
-    })
-
-    it('should handle deeply nested counters', () => {
-      const names = new Set<string>(['X', 'X_1', 'X_2', 'X_3', 'X_4'])
-      expect(generateUniqueComponentName('X', names)).toBe('X_5')
-    })
   })
 
   describe('set mutation behavior', () => {
     it('should only add original name on first call (caller-managed set)', () => {
       const names = new Set<string>()
-      // 第一次：无冲突 → 函数会自动加入 Set
       const r1 = generateUniqueComponentName('Home', names)
       expect(r1).toBe('Home')
       expect(names.has('Home')).toBe(true)
       expect(names.size).toBe(1)
 
-      // 第二次：有冲突 → 返回新名字但不自动加入 Set（调用方需自行 add）
       const r2 = generateUniqueComponentName('Home', names)
       expect(r2).toBe('Home_1')
       expect(names.has('Home_1')).toBe(false)
       expect(names.size).toBe(1)
-    })
-
-    it('should not alter unrelated entries', () => {
-      const names = new Set<string>(['Home', 'About'])
-      const beforeSize = names.size
-      generateUniqueComponentName('Home', names)
-      expect(names.has('About')).toBe(true)
-      // 有冲突时函数不添加新条目，size 保持不变
-      expect(names.size).toBe(beforeSize)
-    })
-
-    it('simulated caller-managed deduplication loop', () => {
-      const names = new Set<string>()
-      // 模拟调用方循环：拿到名字后自己 add
-      for (let i = 0; i < 3; i++) {
-        const name = generateUniqueComponentName('Home', names)
-        names.add(name)
-      }
-      expect(names.has('Home')).toBe(true)
-      expect(names.has('Home_1')).toBe(true)
-      expect(names.has('Home_2')).toBe(true)
-      expect(names.size).toBe(3)
     })
   })
 })

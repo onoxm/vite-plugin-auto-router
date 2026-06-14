@@ -1,9 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { deleteDir, deleteFile, formatRoutesFile, useTs } from '../utils'
-import { reactAdapter, vueAdapter } from './framework-config'
-import { generateRoutes } from './generator'
-import { generateHMRRoutes } from './hmr'
+import { generateRoutes, reactAdapter, vueAdapter } from './generator'
 
 const ROUTER_FILE_EXTENSIONS = ['.js', '.ts', '.jsx', '.tsx'] as const
 
@@ -31,7 +29,6 @@ export interface GenerateRoutesTemplateParams {
   keepHome?: boolean
   keepRoot?: boolean
   lazy?: boolean
-  hmr?: boolean
   configPattern?: string
   onGenerated?: (filePaths: string[]) => Promise<void> | void
 }
@@ -44,7 +41,6 @@ export const generateRoutesTemplate = ({
   keepHome = false,
   keepRoot = false,
   lazy = true,
-  hmr = false,
   configPattern = '/**/*.config.{js,ts}',
   onGenerated
 }: GenerateRoutesTemplateParams) => {
@@ -66,7 +62,7 @@ export const generateRoutesTemplate = ({
 
   deleteRoutesFile(routesDir)
 
-  const commonParams = {
+  generateRoutes({
     pagesDir,
     routesPath: formattedRoutesFile,
     lazy,
@@ -74,31 +70,12 @@ export const generateRoutesTemplate = ({
     keepHome,
     keepRoot,
     config: GENERATE_ROUTES[framework].adapter,
-    configPattern
-  }
+    configPattern,
+    resolvedPagesDir,
+    projectRoot
+  })
 
-  if (hmr) {
-    generateHMRRoutes({
-      framework,
-      ...commonParams
-    })
-  } else {
-    generateRoutes({
-      ...commonParams,
-      resolvedPagesDir,
-      projectRoot
-    })
-  }
+  console.log(`[ono-auto-router] Routes file generated: ${formattedRoutesFile}`)
 
-  const frameworkConfig = GENERATE_ROUTES[framework].adapter
-  const autoRouterExtension = isTs
-    ? frameworkConfig.autoRouterExts.ts
-    : frameworkConfig.autoRouterExts.js
-  const generatedFilePath = hmr
-    ? path.resolve(routesDir, `./autoRouter${autoRouterExtension}`)
-    : formattedRoutesFile
-
-  console.log(`[ono-auto-router] Routes file generated: ${generatedFilePath}`)
-
-  onGenerated?.([generatedFilePath])
+  onGenerated?.([formattedRoutesFile])
 }

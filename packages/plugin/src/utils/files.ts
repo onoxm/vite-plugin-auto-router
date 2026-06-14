@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import * as templates from '../templates-compiled/index.js'
 import { normalizePathWithWindows } from './path'
 
 export const deleteFile = (filePath: string) => {
@@ -77,70 +76,4 @@ function parsePattern(pattern: string): { extensions: string[] } {
 function matchesExtension(filename: string, extensions: string[]): boolean {
   const ext = path.extname(filename).slice(1)
   return extensions.includes(ext)
-}
-
-type TemplateData = Record<string, unknown>
-
-const render = (template: string, data: TemplateData = {}): string => {
-  const keys = Object.keys(data)
-  const values = Object.values(data)
-
-  let funcBody = "let __result = '';\n"
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-  const regex = /<%(?!%)(?:(=|-)?\s*)?([\s\S]*?)\s*%>/g
-
-  while ((match = regex.exec(template)) !== null) {
-    const [, type, code] = match
-    if (match.index > lastIndex) {
-      const text = template.slice(lastIndex, match.index)
-      funcBody += `__result += ${JSON.stringify(text)};\n`
-    }
-    if (type === '=') {
-      funcBody += `__result += (${code});\n`
-    } else if (type === '-') {
-      funcBody += `__result += (${code});\n`
-    } else {
-      funcBody += `${code}\n`
-    }
-    lastIndex = regex.lastIndex
-  }
-
-  if (lastIndex < template.length) {
-    const text = template.slice(lastIndex)
-    funcBody += `__result += ${JSON.stringify(text)};\n`
-  }
-
-  funcBody += 'return __result;'
-
-  try {
-    const func = new Function(...keys, funcBody)
-    return func(...values)
-  } catch (error) {
-    throw new Error(
-      `Template render error: ${(error as Error).message}\nTemplate:\n${template}`
-    )
-  }
-}
-
-type TemplateKey = keyof typeof templates
-
-export const renderTemplate = (
-  templatePath: string,
-  data: TemplateData = {}
-): string => {
-  const templateKey = templatePath
-    .replace(/\.ejs$/, '')
-    .replace(/\//g, '_')
-    .replace(/[^a-zA-Z0-9_]/g, '') as TemplateKey
-
-  const template = templates[templateKey]
-
-  if (!template) {
-    throw new Error(
-      `Template not found: ${templatePath} (looking for key: ${templateKey})`
-    )
-  }
-
-  return render(template, data)
 }

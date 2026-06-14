@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createScanner,
   type FileHandlerConfig
-} from '../plugin/src/core/scanner'
+} from '../../plugin/src/core/scanner'
 
 const mockReactHandlerConfig: FileHandlerConfig = {
   componentExts: ['.tsx', '.jsx'],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractIdentifier } from '../plugin/src/utils'
+import { extractIdentifier } from '../../plugin/src/utils'
 
 describe('utils/glob', () => {
   describe('extractIdentifier function', () => {

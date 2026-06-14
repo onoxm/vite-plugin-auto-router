@@ -1,7 +1,0 @@
-type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children'> & {
-    type?: 'single' | 'wrap'
-  }
->
-
-export const defineConfig = (config: PageConfig) => config
