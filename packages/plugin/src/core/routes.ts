@@ -7,6 +7,7 @@
  *              框架差异（React/Vue）通过 FrameworkConfig 配置对象统一驱动。
  */
 
+import path from 'node:path'
 import {
   extractIdentifier,
   hasDuplicateProperty,
@@ -55,18 +56,11 @@ const PATH_REPLACEMENTS: Record<string, string> = {
 // ============================================================================
 
 export const getBasename = (filePath: string, ext?: string): string => {
-  const parts = filePath.split('/')
-  const lastPart = parts[parts.length - 1]
-  if (ext && lastPart.endsWith(ext)) {
-    return lastPart.slice(0, -ext.length)
-  }
-  return lastPart
+  return path.basename(filePath, ext)
 }
 
 export const getDirname = (filePath: string): string => {
-  const parts = filePath.split('/')
-  parts.pop()
-  return parts.join('/')
+  return path.dirname(filePath)
 }
 
 export const getComponentExt = (
@@ -405,13 +399,6 @@ const processSingleRoute = (
   return route
 }
 
-const formatRouteTree = (
-  routes: RouteObject[],
-  config: FrameworkConfig
-): RouteObject[] => {
-  return routes.map(route => processSingleRoute(route, config))
-}
-
 const buildTreeStructure = (routes: RouteObject[]): RouteObject[] => {
   const routeMap = new Map<string, RouteObject>()
   const rootRoutes: RouteObject[] = []
@@ -460,7 +447,7 @@ export const buildRouteTree = (
   config: FrameworkConfig
 ): RouteObject[] => {
   const treeStructure = buildTreeStructure(routes)
-  return formatRouteTree(treeStructure, config)
+  return treeStructure.map(route => processSingleRoute(route, config))
 }
 
 // ============================================================================

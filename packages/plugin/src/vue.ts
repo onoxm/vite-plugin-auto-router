@@ -2,9 +2,9 @@
  * Vue 插件入口
  * @description 提供专为 Vue 项目设计的自动路由插件入口
  */
-import { createVitePlugin, type OnoVitePluginOptions } from './vite-plugin'
+import { createVitePlugin, type OnoVitePluginOptionsBase } from './vite-plugin'
 
-export { type OnoVitePluginOptions } from './vite-plugin'
+export { type OnoVitePluginOptionsBase } from './vite-plugin'
 
 /**
  * 创建 Vue 自动路由 Vite 插件
@@ -12,7 +12,7 @@ export { type OnoVitePluginOptions } from './vite-plugin'
  * @returns Vite 插件对象
  */
 export default function onoVitePluginAutoRoutesVue(
-  options?: OnoVitePluginOptions
+  options?: OnoVitePluginOptionsBase
 ) {
   return createVitePlugin('vue')(options)
 }

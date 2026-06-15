@@ -4,10 +4,9 @@
  */
 
 /**
- * Vite 插件配置选项
+ * 通用配置选项（不含 framework，用于框架特定入口）
  */
-export interface OnoVitePluginOptions {
-  framework?: 'react' | 'vue'
+export interface OnoVitePluginOptionsBase {
   pagesDir?: string
   routesFile?: string
   keepHome?: boolean
@@ -16,4 +15,11 @@ export interface OnoVitePluginOptions {
   hmr?: boolean
   configPattern?: string
   onGenerated?: (filePaths: string[]) => Promise<void> | void
+}
+
+/**
+ * Vite 插件配置选项（含 framework，用于通用入口）
+ */
+export interface OnoVitePluginOptions extends OnoVitePluginOptionsBase {
+  framework?: 'react' | 'vue'
 }

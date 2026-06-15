@@ -100,7 +100,7 @@ export function scanComponentFiles(
   pageRule: string,
   pageDir: string,
   filterFiles: ((files: string[]) => string[]) | undefined,
-  skipDefaultExportCheck: boolean,
+  shouldCheckDefaultExport: boolean,
   ctx: SharedScanContext
 ): Record<string, string> {
   const result: Record<string, string> = {}
@@ -108,7 +108,7 @@ export function scanComponentFiles(
     pageRule,
     pageDir,
     filterFiles,
-    !skipDefaultExportCheck
+    shouldCheckDefaultExport
   )
   const identifier = extractIdentifier(ctx.configPattern)
 

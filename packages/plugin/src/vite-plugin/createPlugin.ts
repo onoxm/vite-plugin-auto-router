@@ -4,7 +4,10 @@
  */
 import path from 'node:path'
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
-import { generateRoutesTemplate } from '../core/generateRoutesTemplate'
+import {
+  generateRoutesTemplate,
+  type GenerateRoutesTemplateParams
+} from '../core/generateRoutesTemplate'
 import {
   DEFAULT_CONFIG_PATTERN,
   DEFAULT_HMR,
@@ -16,9 +19,7 @@ import {
   HMR_IGNORE_PATTERNS,
   formatPagesDir
 } from '../utils'
-import type { OnoVitePluginOptions } from './types'
-
-type GenerateRoutesTemplateParams = Parameters<typeof generateRoutesTemplate>[0]
+import type { OnoVitePluginOptionsBase } from './types'
 
 const HMR_ALLOWED_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
   vue: ['.vue', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'],
@@ -26,12 +27,13 @@ const HMR_ALLOWED_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
 }
 
 const isUnderDirectory = (filePath: string, baseDir: string): boolean => {
-  const relative = path.relative(baseDir, filePath)
-  return relative.length > 0 && !relative.startsWith('..')
+  const normalizedFile = path.resolve(filePath)
+  const normalizedBase = path.resolve(baseDir)
+  return normalizedFile.startsWith(normalizedBase + path.sep)
 }
 
 export function createVitePlugin(framework: 'react' | 'vue') {
-  return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptions) {
+  return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptionsBase) {
     let generationParams: GenerateRoutesTemplateParams | null = null
 
     const {

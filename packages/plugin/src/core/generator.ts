@@ -24,7 +24,8 @@ import {
   generateVueTemplate,
   getReactComponentInfoTemplates,
   getVueComponentInfoTemplates,
-  type ComponentInfoTemplates
+  type ComponentInfoTemplates,
+  type GenerateTemplateParams
 } from './templates'
 
 interface TemplateFormatParams {
@@ -94,14 +95,7 @@ export interface GeneratorConfig extends FrameworkConfig {
   indexExts: string[]
   normalizeIndexPath: (filePath: string, isTs: boolean) => string
   filterComponentFiles?: (pageDir: string, files: string[]) => string[]
-  generateTemplate: (
-    formattedRoutes: unknown[],
-    importList: string[],
-    componentList: string[],
-    isTs: boolean,
-    lazy: boolean,
-    cachedRoutes: Map<string, CachedRoute>
-  ) => string
+  generateTemplate: (params: GenerateTemplateParams) => string
   formatTemplate: (
     template: string,
     cachedRoutes: Map<string, CachedRoute>,
@@ -176,7 +170,7 @@ export function generateRoutes({
       ? (files: string[]) =>
           config.filterComponentFiles!(resolvedPagesDir, files)
       : undefined,
-    !!config.filterComponentFiles,
+    !config.filterComponentFiles,
     sharedCtx
   )
 
@@ -203,14 +197,13 @@ export function generateRoutes({
     ? config.generateComponentList(lazy, cachedRoutes)
     : []
   const temp = config.formatTemplate(
-    config.generateTemplate(
-      formattedRoutes,
+    config.generateTemplate({
+      routes: formattedRoutes,
       importList,
       componentList,
       isTs,
-      lazy,
-      cachedRoutes
-    ),
+      lazy
+    }),
     cachedRoutes,
     cachedFunctions,
     lazy

@@ -17,13 +17,9 @@ const deleteRoutesFile = (routesDir: string) => {
   deleteDir(routesDir)
 }
 
-const GENERATE_ROUTES = {
-  react: {
-    adapter: reactAdapter
-  },
-  vue: {
-    adapter: vueAdapter
-  }
+const FRAMEWORK_ADAPTERS = {
+  react: reactAdapter,
+  vue: vueAdapter
 } as const
 
 export interface GenerateRoutesTemplateParams {
@@ -75,7 +71,7 @@ export const generateRoutesTemplate = async ({
     isTs,
     keepHome,
     keepRoot,
-    config: GENERATE_ROUTES[framework].adapter,
+    config: FRAMEWORK_ADAPTERS[framework],
     configPattern,
     resolvedPagesDir,
     projectRoot
