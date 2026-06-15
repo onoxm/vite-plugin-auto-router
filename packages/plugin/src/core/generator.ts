@@ -4,16 +4,18 @@
  *              模板字符串定义在 ./templates.ts 中集中管理
  */
 
+import path from 'node:path'
 import {
+  normalizePathWithWindows,
   normalizeReactIndexPath,
   normalizeVueIndexPath,
   removeCustomTagFunctionFromJSXAll,
-  writeFile
+  writeFileSync
 } from '../utils'
 import type { FrameworkConfig } from './routes'
 import { createBaseRoutes, formatRoutes, replacePaths } from './routes'
-import type { CachedRoute, PageConfig } from './scanner'
-import { formatPagePath as formatPagePathShared } from './scanner'
+import type { CachedRoute, PageConfigBase } from './scanner'
+import { scanComponentFiles, scanConfigFiles } from './scanner'
 import {
   generateReactComponentList,
   generateReactImportList,
@@ -74,7 +76,10 @@ export const formatReactTemplate = (
     cachedRoutes,
     cachedFunctions,
     lazy,
-    getComponentInfo: getReactComponentInfoTemplates
+    getComponentInfo: getReactComponentInfoTemplates as unknown as (
+      componentName: string,
+      relativePath: string
+    ) => ComponentInfo
   })
 }
 
@@ -89,7 +94,10 @@ export const formatVueTemplate = (
     cachedRoutes,
     cachedFunctions,
     lazy,
-    getComponentInfo: getVueComponentInfoTemplates
+    getComponentInfo: getVueComponentInfoTemplates as unknown as (
+      componentName: string,
+      relativePath: string
+    ) => ComponentInfo
   })
 }
 
@@ -123,7 +131,6 @@ export interface GeneratorConfig extends FrameworkConfig {
 }
 
 export interface GenerateRoutesParams {
-  pagesDir: string
   resolvedPagesDir: string
   projectRoot: string
   routesPath: string
@@ -138,9 +145,10 @@ export interface GenerateRoutesParams {
 /**
  * 生成路由文件核心函数
  * @description 执行完整的路由生成流程：扫描 → 解析 → 构建 → 写入
+ *              传入 pages 目录的绝对路径（resolvedPagesDir）和项目根目录，
+ *              相对路径在内部自动派生
  */
-export const generateRoutes = async ({
-  pagesDir,
+export function generateRoutes({
   resolvedPagesDir,
   projectRoot,
   routesPath,
@@ -150,47 +158,45 @@ export const generateRoutes = async ({
   keepRoot,
   config,
   configPattern
-}: GenerateRoutesParams) => {
+}: GenerateRoutesParams) {
   const cachedRoutes: Map<string, CachedRoute> = new Map()
   const componentNames: Set<string> = new Set()
   const cachedFunctions: Map<string, string> = new Map()
 
+  const pagesDir = normalizePathWithWindows(
+    path.relative(projectRoot, resolvedPagesDir)
+  )
+
   const componentPattern = `/**/*.{${config.componentExts.map(ext => ext.slice(1)).join(',')}}`
 
-  const pagesComponent = formatPagePathShared({
-    pageRule: componentPattern,
-    pageDir: resolvedPagesDir,
+  const sharedCtx = {
     projectRoot,
     targetPath: routesPath,
-    type: 'component',
-    cachedRoutes,
-    componentNames,
-    cachedFunctions,
     isTs,
     configPattern,
     componentKeyPrefix: config.componentKey,
     normalizeIndexPath: config.normalizeIndexPath,
-    filterFiles: config.filterComponentFiles
+    cachedRoutes,
+    componentNames,
+    cachedFunctions
+  }
+
+  const pagesComponent = scanComponentFiles(
+    componentPattern,
+    resolvedPagesDir,
+    config.filterComponentFiles
       ? (files: string[]) =>
           config.filterComponentFiles!(resolvedPagesDir, files)
       : undefined,
-    skipDefaultExportCheck: !!config.filterComponentFiles
-  }) as Record<string, string>
+    !!config.filterComponentFiles,
+    sharedCtx
+  )
 
-  const pagesConfig = formatPagePathShared({
-    pageRule: configPattern,
-    pageDir: resolvedPagesDir,
-    projectRoot,
-    targetPath: routesPath,
-    type: 'config',
-    cachedRoutes,
-    componentNames,
-    cachedFunctions,
-    isTs,
+  const pagesConfig = scanConfigFiles(
     configPattern,
-    componentKeyPrefix: config.componentKey,
-    normalizeIndexPath: config.normalizeIndexPath
-  }) as Record<string, PageConfig>
+    resolvedPagesDir,
+    sharedCtx
+  ) as Record<string, PageConfigBase>
 
   const baseRoutes = createBaseRoutes({
     pagesComponent,
@@ -222,7 +228,7 @@ export const generateRoutes = async ({
     lazy
   )
 
-  writeFile(routesPath, temp)
+  writeFileSync(routesPath, temp)
 }
 
 export const reactAdapter: GeneratorConfig = {

@@ -1,8 +1,10 @@
 /**
- * 路由处理核心模块
- * @description 路由生成的唯一真理源。
+ * 路由处理核心模块（纯函数层）
+ * @description 负责将扫描到的 {组件路径, 组件占位符} 和 {配置路径, PageConfig} 映射
+ *              转换为最终的 RouteObject[] 数组。
+ *              处理流程：createBaseRoutes → formatRoutes → replacePaths
  *              所有函数都是纯函数：输入 → 输出，无副作用，无文件 I/O。
- *              框架差异通过 FrameworkConfig 配置对象统一驱动。
+ *              框架差异（React/Vue）通过 FrameworkConfig 配置对象统一驱动。
  */
 
 import {
@@ -187,6 +189,8 @@ export const normalizePath = (
 export interface CreateBaseRoutesInput {
   pagesComponent: Record<string, string>
   pagesConfig: Record<string, PageConfigBase>
+  // 相对 projectRoot 的 pages 目录路径，格式如 'src/pages'（无前后斜杠）
+  // 用于从扫描到的文件路径中提取路由路径
   pagesDir: string
   isTs: boolean
   keepHome: boolean
@@ -197,6 +201,7 @@ export interface CreateBaseRoutesInput {
 
 /**
  * 根据扫描到的组件和配置文件映射，生成基础路由数组
+ * @description 纯函数：仅依赖输入参数，无副作用
  */
 export const createBaseRoutes = (
   input: CreateBaseRoutesInput

@@ -87,14 +87,14 @@ export const generateUniqueComponentName = (
 export function hasDefaultExport(filePath: string): boolean {
   try {
     if (!fs.existsSync(filePath)) {
-      console.warn(`File not found: ${filePath}`)
+      console.warn(`[ono-auto-router] File not found: ${filePath}`)
       return false
     }
 
     const content = fs.readFileSync(filePath, 'utf-8')
     return DEFAULT_EXPORT_REGEX.test(content)
   } catch (error) {
-    console.error('Read error:', error)
+    console.error(`[ono-auto-router] Read error:`, error)
     return false
   }
 }
@@ -106,7 +106,7 @@ export function getDefaultExportContent(filePath: string) {
     const match = content.match(/export\s+default\s+([\s\S]*?)(?=\n\w|$)/)
 
     if (!match) {
-      console.warn('No export default found in:', filePath)
+      console.warn(`[ono-auto-router] No export default found in: ${filePath}`)
       return null
     }
 
@@ -128,11 +128,14 @@ export function getDefaultExportContent(filePath: string) {
 
       return null
     } catch (parseError) {
-      console.error('Error parsing export default content:', parseError)
+      console.error(
+        `[ono-auto-router] Error parsing export default content:`,
+        parseError
+      )
       return null
     }
   } catch (error) {
-    console.error('Error reading file:', error)
+    console.error(`[ono-auto-router] Error reading file:`, error)
     return null
   }
 }

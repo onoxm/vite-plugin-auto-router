@@ -7,7 +7,7 @@ export const deleteFile = (filePath: string) => {
     if (!fs.existsSync(filePath)) return
     fs.unlinkSync(filePath)
   } catch (error) {
-    console.error('删除文件失败:', error)
+    console.error(`[ono-auto-router] Failed to delete file:`, error)
   }
 }
 
@@ -16,7 +16,7 @@ export const deleteDir = (dirPath: string) => {
     if (!fs.existsSync(dirPath)) return
     fs.rmSync(dirPath, { recursive: true })
   } catch (error) {
-    console.error('删除目录失败:', error)
+    console.error(`[ono-auto-router] Failed to delete directory:`, error)
   }
 }
 

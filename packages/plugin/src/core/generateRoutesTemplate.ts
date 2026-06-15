@@ -31,9 +31,10 @@ export interface GenerateRoutesTemplateParams {
   lazy?: boolean
   configPattern?: string
   onGenerated?: (filePaths: string[]) => Promise<void> | void
+  action?: 'generate' | 'update'
 }
 
-export const generateRoutesTemplate = ({
+export const generateRoutesTemplate = async ({
   framework,
   pagesDir,
   projectRoot,
@@ -42,7 +43,8 @@ export const generateRoutesTemplate = ({
   keepRoot = false,
   lazy = true,
   configPattern = '/**/*.config.{js,ts}',
-  onGenerated
+  onGenerated,
+  action = 'generate'
 }: GenerateRoutesTemplateParams) => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
@@ -63,7 +65,6 @@ export const generateRoutesTemplate = ({
   deleteRoutesFile(routesDir)
 
   generateRoutes({
-    pagesDir,
     routesPath: formattedRoutesFile,
     lazy,
     isTs,
@@ -75,7 +76,10 @@ export const generateRoutesTemplate = ({
     projectRoot
   })
 
-  console.log(`[ono-auto-router] Routes file generated: ${formattedRoutesFile}`)
+  const actionText = action === 'update' ? 'updated' : 'generated'
+  console.log(
+    `[ono-auto-router] Routes file ${actionText}: ${formattedRoutesFile}`
+  )
 
-  onGenerated?.([formattedRoutesFile])
+  await onGenerated?.([formattedRoutesFile])
 }

@@ -4,16 +4,22 @@
  */
 import path from 'node:path'
 
+const SOURCE_FILE_EXTENSIONS = ['.js', '.jsx', '.ts', '.tsx', '.vue'] as const
+
 /**
  * 格式化 pages 目录路径
  * @param pagesDir - 原始目录路径
- * @returns 标准化的目录路径
+ * @returns 标准化的目录路径（移除前导 ./ 和 /、末尾 /）
  */
 export const formatPagesDir = (pagesDir: string) => {
-  if (pagesDir.startsWith('/')) return pagesDir.slice(1)
-  else if (pagesDir.endsWith('/')) return pagesDir.slice(0, -1)
-  else if (pagesDir.startsWith('./')) return pagesDir.slice(2)
-  return pagesDir
+  let result = pagesDir
+
+  if (result.startsWith('./')) result = result.slice(2)
+  else if (result.startsWith('/')) result = result.slice(1)
+
+  if (result.endsWith('/')) result = result.slice(0, -1)
+
+  return result
 }
 
 /**
@@ -27,12 +33,11 @@ export function getRelativePath(
   targetPath: string
 ): string {
   let normalizedCurrent = path.resolve(currentPath)
+  const currentExt = path.extname(normalizedCurrent).toLowerCase()
   if (
-    normalizedCurrent.endsWith('.js') ||
-    normalizedCurrent.endsWith('.jsx') ||
-    normalizedCurrent.endsWith('.ts') ||
-    normalizedCurrent.endsWith('.tsx') ||
-    normalizedCurrent.endsWith('.vue')
+    SOURCE_FILE_EXTENSIONS.includes(
+      currentExt as (typeof SOURCE_FILE_EXTENSIONS)[number]
+    )
   ) {
     normalizedCurrent = path.dirname(normalizedCurrent)
   }

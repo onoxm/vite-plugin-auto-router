@@ -8,6 +8,8 @@ import { generateRoutesTemplate } from '../core/generateRoutesTemplate'
 import { formatPagesDir } from '../utils'
 import type { OnoVitePluginOptions } from './types'
 
+type GenerateRoutesTemplateParams = Parameters<typeof generateRoutesTemplate>[0]
+
 /**
  * HMR 防抖延迟（毫秒）
  * @description 短时间内的连续文件变化会合并为一次路由重建
@@ -37,15 +39,20 @@ const HMR_ALLOWED_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
 }
 
 /**
+ * 判断 filePath 是否在 baseDir 目录下（精确匹配路径分段）
+ */
+const isUnderDirectory = (filePath: string, baseDir: string): boolean => {
+  const relative = path.relative(baseDir, filePath)
+  return relative.length > 0 && !relative.startsWith('..')
+}
+
+/**
  * 创建指定框架的 Vite 插件
  * @param framework - 框架类型（react 或 vue）
  * @returns 插件创建函数
  */
 export function createVitePlugin(framework: 'react' | 'vue') {
   return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptions) {
-    /** 格式化后的页面目录相对路径 */
-    let formattedPagesDir = ''
-    /** 预计算的路由生成参数（configResolved 阶段生成后复用） */
     let generationParams: GenerateRoutesTemplateParams | null = null
 
     const {
@@ -59,10 +66,6 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       onGenerated
     } = options || {}
 
-    type GenerateRoutesTemplateParams = Parameters<
-      typeof generateRoutesTemplate
-    >[0]
-
     /**
      * 设置 HMR 文件监听
      * @description 在 configureServer 阶段挂载，使用防抖 + 扩展名过滤减少不必要的重建
@@ -70,19 +73,15 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     const setupHmrWatcher = (server: ViteDevServer) => {
       if (!hmr || !generationParams) return
 
+      const resolvedParams = generationParams
       const resolvedPagesDir = path.resolve(server.config.root, pagesDir)
       const allowedExts = HMR_ALLOWED_EXTS[framework]
 
-      /** HMR 防抖定时器 */
       let hmrTimer: ReturnType<typeof setTimeout> | null = null
-      /** HMR 期间已变化的文件集合（用于日志输出） */
       const changedFiles = new Set<string>()
 
-      /**
-       * 判断文件是否属于路由相关文件
-       */
       const isRouteFile = (filePath: string): boolean => {
-        if (!filePath.startsWith(resolvedPagesDir)) return false
+        if (!isUnderDirectory(filePath, resolvedPagesDir)) return false
 
         if (HMR_IGNORE_PATTERNS.some(pattern => pattern.test(filePath))) {
           return false
@@ -92,9 +91,6 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         return allowedExts.includes(ext)
       }
 
-      /**
-       * HMR 防抖触发：收集变化文件，合并为一次重建
-       */
       const scheduleRouteRebuild = (filePath: string) => {
         if (!isRouteFile(filePath)) return
 
@@ -111,9 +107,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
             console.log(`[ono-auto-router] Route file changed, regenerating...`)
           }
           changedFiles.clear()
-          if (generationParams) {
-            generateRoutesTemplate(generationParams)
-          }
+          void generateRoutesTemplate({ ...resolvedParams, action: 'update' })
         }, HMR_DEBOUNCE_MS)
       }
 
@@ -126,12 +120,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       name: 'ono-vite-plugin-auto-router',
       configResolved: async (resolvedConfig: ResolvedConfig) => {
         const projectRoot = resolvedConfig.root
-        formattedPagesDir = formatPagesDir(pagesDir)
+        const formattedPagesDir = formatPagesDir(pagesDir)
 
-        /**
-         * 预计算路由生成参数
-         * @description 在 configResolved 阶段构建一次，后续 HMR 直接复用，避免每次触发都重新构造
-         */
         generationParams = {
           framework,
           pagesDir: formattedPagesDir,
@@ -144,7 +134,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           onGenerated
         }
 
-        generateRoutesTemplate(generationParams)
+        await generateRoutesTemplate(generationParams)
       },
       configureServer: setupHmrWatcher
     } satisfies Plugin
