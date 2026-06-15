@@ -1,49 +1,60 @@
 import { describe, expect, it } from 'vitest'
 import {
-  createScanner,
-  type FileHandlerConfig
+  scanComponentFiles,
+  scanConfigFiles
 } from '../../plugin/src/core/scanner'
 
-const mockReactHandlerConfig: FileHandlerConfig = {
-  componentExts: ['.tsx', '.jsx'],
-  configExts: ['.config.ts', '.config.js'],
-  indexFileSuffix: 'index',
-  normalizeIndexPath: (filePath: string, isTs: boolean) => {
-    const ext = isTs ? '.tsx' : '.jsx'
-    return filePath.replace(`/index${ext}`, '') || '/'
-  },
-  componentKeyPrefix: 'element'
-}
-
-const mockVueHandlerConfig: FileHandlerConfig = {
-  componentExts: ['.vue'],
-  configExts: ['.config.ts', '.config.js'],
-  indexFileSuffix: 'index',
-  normalizeIndexPath: (filePath: string, _isTs: boolean) => {
-    return filePath.replace('/index.vue', '') || '/'
-  },
-  componentKeyPrefix: 'component'
+function buildTestCtx(projectRoot: string, targetPath: string) {
+  return {
+    projectRoot,
+    targetPath,
+    isTs: true,
+    configPattern: '**/*.config.ts',
+    componentKeyPrefix: 'element',
+    normalizeIndexPath: (filePath: string, isTs: boolean) => {
+      const ext = isTs ? '.tsx' : '.jsx'
+      return filePath.replace(`/index${ext}`, '') || '/'
+    },
+    cachedRoutes: new Map(),
+    componentNames: new Set<string>(),
+    cachedFunctions: new Map<string, string>()
+  }
 }
 
 describe('core/scanner', () => {
-  describe('createScanner function', () => {
-    it('should export createScanner function', () => {
-      expect(typeof createScanner).toBe('function')
+  describe('public API', () => {
+    it('should export scanComponentFiles as a function', () => {
+      expect(typeof scanComponentFiles).toBe('function')
     })
 
-    it('should create a scanner function', () => {
-      const scanner = createScanner(mockReactHandlerConfig)
-      expect(typeof scanner).toBe('function')
-    })
-  })
-
-  describe('mockHandlerConfig', () => {
-    it('should have mockReactHandlerConfig defined', () => {
-      expect(mockReactHandlerConfig).toBeDefined()
+    it('should export scanConfigFiles as a function', () => {
+      expect(typeof scanConfigFiles).toBe('function')
     })
 
-    it('should have mockVueHandlerConfig defined', () => {
-      expect(mockVueHandlerConfig).toBeDefined()
+    it('scanComponentFiles should return a Record<string, string>', () => {
+      const projectRoot = '/fake/project'
+      const ctx = buildTestCtx(projectRoot, '/fake/project/src/routes.ts')
+      const result = scanComponentFiles(
+        '**/*.tsx',
+        projectRoot + '/src/pages',
+        undefined,
+        true,
+        ctx
+      )
+      expect(typeof result).toBe('object')
+      expect(result).not.toBeNull()
+    })
+
+    it('scanConfigFiles should return a Record<string, PageConfigBase>', () => {
+      const projectRoot = '/fake/project'
+      const ctx = buildTestCtx(projectRoot, '/fake/project/src/routes.ts')
+      const result = scanConfigFiles(
+        '**/*.config.ts',
+        projectRoot + '/src/pages',
+        ctx
+      )
+      expect(typeof result).toBe('object')
+      expect(result).not.toBeNull()
     })
   })
 })

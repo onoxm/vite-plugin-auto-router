@@ -117,6 +117,11 @@ export const getCompPathFromConfig = (
   return configPath.replace(`index${configExt}`, indexExt)
 }
 
+/**
+ * 从配置文件路径中提取原始路由路径
+ * @param pagesDir pages 目录的相对路径，**必须带前导斜杠**（如 '/src/pages'），
+ *                 用于从 configPath 中截取去掉前缀后的部分
+ */
 export const getRawPathFromConfig = (
   configPath: string,
   pagesDir: string,
@@ -189,8 +194,8 @@ export const normalizePath = (
 export interface CreateBaseRoutesInput {
   pagesComponent: Record<string, string>
   pagesConfig: Record<string, PageConfigBase>
-  // 相对 projectRoot 的 pages 目录路径，格式如 'src/pages'（无前后斜杠）
-  // 用于从扫描到的文件路径中提取路由路径
+  // 相对 projectRoot 的 pages 目录路径，**不带前后斜杠**（如 'src/pages'）
+  // 传入后在 createBaseRoutes 内部会拼接 '/' 前缀，用于匹配 pagesComponent 的 key
   pagesDir: string
   isTs: boolean
   keepHome: boolean
