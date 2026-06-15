@@ -20,15 +20,6 @@ export const deleteDir = (dirPath: string) => {
   }
 }
 
-export async function writeFile(
-  filePath: string,
-  content: string
-): Promise<void> {
-  const dir = path.dirname(filePath)
-  await fs.promises.mkdir(dir, { recursive: true })
-  await fs.promises.writeFile(filePath, content, 'utf-8')
-}
-
 export function writeFileSync(filePath: string, content: string): void {
   const dir = path.dirname(filePath)
   fs.mkdirSync(dir, { recursive: true })

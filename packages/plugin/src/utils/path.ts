@@ -3,8 +3,7 @@
  * @description 提供路径格式化、相对路径计算、跨平台路径适配等功能
  */
 import path from 'node:path'
-
-const SOURCE_FILE_EXTENSIONS = ['.js', '.jsx', '.ts', '.tsx', '.vue'] as const
+import { SOURCE_FILE_EXTENSIONS } from './constants'
 
 /**
  * 格式化 pages 目录路径

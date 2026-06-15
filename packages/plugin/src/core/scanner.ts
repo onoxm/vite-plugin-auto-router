@@ -22,9 +22,7 @@ export interface CachedRoute {
   componentName: string
 }
 
-export type PageConfig = Partial<Omit<PageConfigBase, 'children'>>
-
-interface SharedScanContext {
+export interface SharedScanContext {
   projectRoot: string
   targetPath: string
   isTs: boolean
@@ -131,7 +129,7 @@ export function scanConfigFiles(
   ctx: SharedScanContext
 ): Record<string, PageConfigBase> {
   const result: Record<string, PageConfigBase> = {}
-  const files = collectFiles(pageRule, pageDir, undefined, true)
+  const files = collectFiles(pageRule, pageDir, undefined, false)
 
   for (const filePath of files) {
     processConfigFile(filePath, result, ctx)

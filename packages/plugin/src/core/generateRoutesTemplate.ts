@@ -1,9 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { deleteDir, deleteFile, formatRoutesFile, useTs } from '../utils'
+import {
+  DEFAULT_CONFIG_PATTERN,
+  ROUTER_FILE_EXTENSIONS,
+  deleteDir,
+  deleteFile,
+  formatRoutesFile,
+  useTs
+} from '../utils'
 import { generateRoutes, reactAdapter, vueAdapter } from './generator'
-
-const ROUTER_FILE_EXTENSIONS = ['.js', '.ts', '.jsx', '.tsx'] as const
 
 const deleteRoutesFile = (routesDir: string) => {
   for (const suffix of ROUTER_FILE_EXTENSIONS) {
@@ -42,7 +47,7 @@ export const generateRoutesTemplate = async ({
   keepHome = false,
   keepRoot = false,
   lazy = true,
-  configPattern = '/**/*.config.{js,ts}',
+  configPattern = DEFAULT_CONFIG_PATTERN,
   onGenerated,
   action = 'generate'
 }: GenerateRoutesTemplateParams) => {

@@ -5,64 +5,43 @@
 import path from 'node:path'
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
 import { generateRoutesTemplate } from '../core/generateRoutesTemplate'
-import { formatPagesDir } from '../utils'
+import {
+  DEFAULT_CONFIG_PATTERN,
+  DEFAULT_HMR,
+  DEFAULT_KEEP_HOME,
+  DEFAULT_KEEP_ROOT,
+  DEFAULT_LAZY,
+  DEFAULT_PAGES_DIR,
+  HMR_DEBOUNCE_MS,
+  HMR_IGNORE_PATTERNS,
+  formatPagesDir
+} from '../utils'
 import type { OnoVitePluginOptions } from './types'
 
 type GenerateRoutesTemplateParams = Parameters<typeof generateRoutesTemplate>[0]
 
-/**
- * HMR 防抖延迟（毫秒）
- * @description 短时间内的连续文件变化会合并为一次路由重建
- */
-const HMR_DEBOUNCE_MS = 200
-
-/**
- * HMR 忽略的目录/路径模式
- * @description 匹配这些模式的文件变化会被直接忽略
- */
-const HMR_IGNORE_PATTERNS: ReadonlyArray<RegExp> = [
-  /node_modules/,
-  /\.git/,
-  /\.DS_Store$/,
-  /~$/,
-  /\.swp$/,
-  /\.tmp$/,
-  /Thumbs\.db$/
-]
-
-/**
- * HMR 允许的文件扩展名（按框架区分）
- */
 const HMR_ALLOWED_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
   vue: ['.vue', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'],
   react: ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']
 }
 
-/**
- * 判断 filePath 是否在 baseDir 目录下（精确匹配路径分段）
- */
 const isUnderDirectory = (filePath: string, baseDir: string): boolean => {
   const relative = path.relative(baseDir, filePath)
   return relative.length > 0 && !relative.startsWith('..')
 }
 
-/**
- * 创建指定框架的 Vite 插件
- * @param framework - 框架类型（react 或 vue）
- * @returns 插件创建函数
- */
 export function createVitePlugin(framework: 'react' | 'vue') {
   return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptions) {
     let generationParams: GenerateRoutesTemplateParams | null = null
 
     const {
-      pagesDir = './src/pages',
+      pagesDir = DEFAULT_PAGES_DIR,
       routesFile,
-      keepHome = false,
-      keepRoot = false,
-      lazy = true,
-      hmr = true,
-      configPattern = '/**/*.config.{js,ts}',
+      keepHome = DEFAULT_KEEP_HOME,
+      keepRoot = DEFAULT_KEEP_ROOT,
+      lazy = DEFAULT_LAZY,
+      hmr = DEFAULT_HMR,
+      configPattern = DEFAULT_CONFIG_PATTERN,
       onGenerated
     } = options || {}
 

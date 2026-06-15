@@ -39,12 +39,6 @@ export interface FrameworkConfig {
   normalizedIndexExts: string[]
   autoRouterExts: { ts: string; js: string }
   checkComponentExists?: boolean
-  /**
-   * Vue 专用：在 buildRouteTree 中是否移除路径前导斜杠
-   * React: false | undefined
-   * Vue: true（在根路由嵌套时需要去掉子路由的前导斜杠）
-   */
-  removeLeadingSlash?: boolean
 }
 
 // ============================================================================
@@ -145,7 +139,7 @@ export const getRawPathFromConfig = (
 /**
  * 将 { pagesComponent, pagesConfig } 格式化为 [configPath, pageConfig][] 数组
  */
-export const formatPageModule = (
+const formatPageModule = (
   pagesString: Record<string, string>,
   pagesModule: Record<string, PageConfigBase>,
   isTs: boolean,

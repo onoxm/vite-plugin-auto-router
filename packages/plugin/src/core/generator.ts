@@ -14,7 +14,7 @@ import {
 } from '../utils'
 import type { FrameworkConfig } from './routes'
 import { createBaseRoutes, formatRoutes, replacePaths } from './routes'
-import type { CachedRoute, PageConfigBase } from './scanner'
+import type { CachedRoute, PageConfigBase, SharedScanContext } from './scanner'
 import { scanComponentFiles, scanConfigFiles } from './scanner'
 import {
   generateReactComponentList,
@@ -23,15 +23,9 @@ import {
   generateVueImportList,
   generateVueTemplate,
   getReactComponentInfoTemplates,
-  getVueComponentInfoTemplates
+  getVueComponentInfoTemplates,
+  type ComponentInfoTemplates
 } from './templates'
-
-interface ComponentInfo {
-  import: string
-  component: string
-  lazy?: string
-  lazyComponent?: string
-}
 
 interface TemplateFormatParams {
   temp: string
@@ -41,7 +35,7 @@ interface TemplateFormatParams {
   getComponentInfo: (
     componentName: string,
     relativePath: string
-  ) => ComponentInfo
+  ) => ComponentInfoTemplates
 }
 
 const formatTemplateCommon = ({
@@ -76,10 +70,7 @@ export const formatReactTemplate = (
     cachedRoutes,
     cachedFunctions,
     lazy,
-    getComponentInfo: getReactComponentInfoTemplates as unknown as (
-      componentName: string,
-      relativePath: string
-    ) => ComponentInfo
+    getComponentInfo: getReactComponentInfoTemplates
   })
 }
 
@@ -94,10 +85,7 @@ export const formatVueTemplate = (
     cachedRoutes,
     cachedFunctions,
     lazy,
-    getComponentInfo: getVueComponentInfoTemplates as unknown as (
-      componentName: string,
-      relativePath: string
-    ) => ComponentInfo
+    getComponentInfo: getVueComponentInfoTemplates
   })
 }
 
@@ -169,7 +157,7 @@ export function generateRoutes({
 
   const componentPattern = `/**/*.{${config.componentExts.map(ext => ext.slice(1)).join(',')}}`
 
-  const sharedCtx = {
+  const sharedCtx: SharedScanContext = {
     projectRoot,
     targetPath: routesPath,
     isTs,
