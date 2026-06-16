@@ -31,6 +31,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/a',
     component: ViewsA,
+    name: 'a',
     children: [
       {
         path: 'ba',

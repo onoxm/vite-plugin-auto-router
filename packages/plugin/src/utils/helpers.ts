@@ -110,7 +110,7 @@ export function getDefaultExportContent(filePath: string) {
       return null
     }
 
-    const defaultExportContent = match[1].trim()
+    const defaultExportContent = match[1].trim().replace(/;+$/, '')
 
     try {
       if (defaultExportContent.startsWith('{')) {
