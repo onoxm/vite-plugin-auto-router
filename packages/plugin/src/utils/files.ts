@@ -11,15 +11,6 @@ export const deleteFile = (filePath: string) => {
   }
 }
 
-export const deleteDir = (dirPath: string) => {
-  try {
-    if (!fs.existsSync(dirPath)) return
-    fs.rmSync(dirPath, { recursive: true })
-  } catch (error) {
-    console.error(`[ono-auto-router] Failed to delete directory:`, error)
-  }
-}
-
 export function writeFileSync(filePath: string, content: string): void {
   const dir = path.dirname(filePath)
   fs.mkdirSync(dir, { recursive: true })

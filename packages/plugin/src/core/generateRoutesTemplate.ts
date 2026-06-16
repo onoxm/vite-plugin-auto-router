@@ -3,7 +3,6 @@ import path from 'node:path'
 import {
   DEFAULT_CONFIG_PATTERN,
   ROUTER_FILE_EXTENSIONS,
-  deleteDir,
   deleteFile,
   formatRoutesFile,
   useTs
@@ -11,10 +10,11 @@ import {
 import { generateRoutes, reactAdapter, vueAdapter } from './generator'
 
 const deleteRoutesFile = (routesDir: string) => {
+  const dir = path.dirname(routesDir)
+  const name = path.basename(routesDir)
   for (const suffix of ROUTER_FILE_EXTENSIONS) {
-    deleteFile(routesDir + suffix)
+    deleteFile(path.join(dir, name + suffix))
   }
-  deleteDir(routesDir)
 }
 
 const FRAMEWORK_ADAPTERS = {

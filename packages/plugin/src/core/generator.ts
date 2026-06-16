@@ -241,18 +241,15 @@ export const vueAdapter: GeneratorConfig = {
   normalizedIndexExts: ['index.ts', 'index.js'],
   autoRouterExts: { ts: '.ts', js: '.js' },
   normalizeIndexPath: normalizeVueIndexPath,
-  filterComponentFiles: (pageDir: string, files: string[]) =>
-    files
-      .map(f => {
-        if (f.includes('index.vue')) return f
-        else {
-          const pathArr = f
-            .replace(pageDir.replaceAll('\\', '/'), '')
-            .split('/')
-          if (pathArr.length === 2) return f
-        }
-      })
-      .filter(Boolean) as string[],
+  filterComponentFiles: (pageDir: string, files: string[]) => {
+    const normalizedDir = pageDir.replaceAll('\\', '/')
+    return files.filter(filePath => {
+      const isIndexFile = filePath.endsWith('index.vue')
+      const relativePath = filePath.replace(normalizedDir, '')
+      const isTopLevelFile = relativePath.split('/').length === 2
+      return isIndexFile || isTopLevelFile
+    })
+  },
   generateTemplate: generateVueTemplate,
   formatTemplate: formatVueTemplate,
   generateImportList: generateVueImportList
