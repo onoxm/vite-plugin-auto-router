@@ -26,98 +26,110 @@ export const defineConfig = (config: PageConfig) => config
 
 export const routes: RouteObject[] = [
   {
-    "path": "/",
-    "element": <PagesRoot />,
-    "children": [
+    path: '/',
+    element: <PagesRoot />,
+    children: [
       {
-        "path": "/",
-        "element": <Pages />,
-        "index": true
+        path: '/',
+        element: <Pages />,
+        index: true
       },
       {
-        "path": "/ab",
-        "element": <PagesA />,
-        "children": [
+        path: '/ab',
+        element: <PagesA />,
+        children: [
           {
-            "path": "b",
-            "children": [
+            path: 'b',
+            children: [
               {
-                "path": "",
-                "index": true,
-                "element": <PagesAB />
+                path: '',
+                index: true,
+                element: <PagesAB />
               }
             ]
           },
           {
-            "path": "c",
-            "children": [
+            path: 'c',
+            children: [
               {
-                "path": "",
-                "index": true,
-                "element": <PagesAC />
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "path": "/lib",
-        "children": [
-          {
-            "path": "",
-            "index": true,
-            "element": <PagesLib />
-          },
-          {
-            "path": ":id",
-            "children": [
-              {
-                "path": "",
-                "index": true,
-                "element": <PagesLibId />,
-                "action": async function () { return myAction(); },
-                "loader": ({ params }) => { myLoader(); return { params } }
+                path: '',
+                index: true,
+                element: <PagesAC />
               }
             ]
           }
         ]
       },
       {
-        "path": "/test",
-        "children": [
+        path: '/lib',
+        children: [
           {
-            "path": "",
-            "index": true,
-            "element": <PagesTest />
+            path: '',
+            index: true,
+            element: <PagesLib />
+          },
+          {
+            path: ':id',
+            children: [
+              {
+                path: '',
+                index: true,
+                element: <PagesLibId />,
+                action: async function () {
+                  return myAction()
+                },
+                loader: ({ params }) => {
+                  myLoader()
+                  return { params }
+                }
+              }
+            ]
           }
         ]
       },
       {
-        "path": "/user",
-        "children": [
+        path: '/test',
+        children: [
           {
-            "path": "",
-            "index": true,
-            "element": <PagesUser />
+            path: '',
+            index: true,
+            element: <PagesTest />
+          }
+        ]
+      },
+      {
+        path: '/user',
+        children: [
+          {
+            path: '',
+            index: true,
+            element: <PagesUser />
           },
           {
-            "path": ":id",
-            "children": [
+            path: ':id',
+            children: [
               {
-                "path": "",
-                "index": true,
-                "element": <PagesUserId />,
-                "action": async function () { const abc = () => { myAction(); }; return abc(); },
-                "loader": async ({ params }) => await { params }
+                path: '',
+                index: true,
+                element: <PagesUserId />,
+                action: async function () {
+                  const abc = () => {
+                    myAction()
+                  }
+                  return abc()
+                },
+                loader: async ({ params }) => await { params }
               },
               {
-                "path": ":uid",
-                "children": [
+                path: ':uid',
+                children: [
                   {
-                    "path": "",
-                    "index": true,
-                    "element": <PagesUserIdUid />,
-                    "loader": ({ params }) => { return { params } }
+                    path: '',
+                    index: true,
+                    element: <PagesUserIdUid />,
+                    loader: ({ params }) => {
+                      return { params }
+                    }
                   }
                 ]
               }
@@ -126,16 +138,16 @@ export const routes: RouteObject[] = [
         ]
       },
       {
-        "path": "/about1",
-        "element": <PagesAbout />,
-        "children": [
+        path: '/about1',
+        element: <PagesAbout />,
+        children: [
           {
-            "path": "content",
-            "children": [
+            path: 'content',
+            children: [
               {
-                "path": "",
-                "index": true,
-                "element": <PagesAboutContent />
+                path: '',
+                index: true,
+                element: <PagesAboutContent />
               }
             ]
           }
@@ -144,7 +156,7 @@ export const routes: RouteObject[] = [
     ]
   },
   {
-    "path": "/*",
-    "element": <Pages404 />
+    path: '/*',
+    element: <Pages404 />
   }
 ]

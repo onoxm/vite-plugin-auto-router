@@ -28,9 +28,8 @@ const HMR_ALLOWED_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
 }
 
 const isUnderDirectory = (filePath: string, baseDir: string): boolean => {
-  const normalizedFile = path.resolve(filePath)
-  const normalizedBase = path.resolve(baseDir)
-  return normalizedFile.startsWith(normalizedBase + path.sep)
+  const rel = path.relative(baseDir, filePath)
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel)
 }
 
 export function createVitePlugin(framework: 'react' | 'vue') {
