@@ -14,25 +14,20 @@ import {
 import { readIdentifier, skipSpaces } from './tokenizer'
 import { scanTopLevel, type ImportInfo } from './top-level-scanner'
 
-// 重新导出子模块中的函数（保持向后兼容）
+// 重新导出子模块中的函数（保持向后兼容，仅导出被外部使用的函数）
 export {
   captureFunctionSource,
   parseAnyValue,
-  parseArrayLiteral,
-  parseObjectLiteral,
-  wrapFunctionSource,
-  wrapSource
+  parseObjectLiteral
 } from './object-parser'
 export {
   findMatchingBracket,
-  readAnyExpression,
   readIdentifier,
-  readNumberLiteral,
   readStringLiteral,
   readTemplateLiteral,
   skipSpaces
 } from './tokenizer'
-export { readFromSource, scanTopLevel } from './top-level-scanner'
+export { scanTopLevel } from './top-level-scanner'
 export type { ImportInfo, TopLevelScan } from './top-level-scanner'
 
 // ============================================================

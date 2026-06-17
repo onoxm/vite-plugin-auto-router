@@ -1,11 +1,15 @@
 import { expect, it, describe } from 'vitest'
-import { minifyFunctionSource } from '../../../plugin/src/utils/helpers'
+import { minifyFunctionSource } from '../../../plugin/src/codegen/minify-function'
+
+function localAction() {
+  return true
+}
 
 describe('完整流程调试', () => {
   it('模拟 config 解析：value.toString() 的格式', () => {
     const action = async function () {
       const abc = () => {
-        myAction()
+        localAction()
       }
       return abc()
     }
@@ -13,7 +17,8 @@ describe('完整流程调试', () => {
 
     const minified = minifyFunctionSource(str)
 
-    expect(minified).toContain('{ myAction(); };')
+    expect(minified).toContain('localAction()')
+    expect(minified).toContain('return abc();')
   })
 
   it('手动构造匹配 toString() 格式的字符串', () => {

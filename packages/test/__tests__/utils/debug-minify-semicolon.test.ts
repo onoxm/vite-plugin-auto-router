@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minifyFunctionSource } from '../../../plugin/src/utils/helpers'
+import { minifyFunctionSource } from '../../../plugin/src/codegen/minify-function'
 
 describe('minifyFunctionSource 嵌套箭头函数问题', () => {
   it('嵌套箭头函数体闭合后应该补分号', () => {

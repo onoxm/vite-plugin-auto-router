@@ -2,7 +2,7 @@
 // 源码捕获：把函数 / 复杂表达式序列化
 // ============================================================
 import { code } from '../utils/code-fragment'
-import { minifyFunctionSource } from '../utils/helpers'
+import { minifyFunctionSource } from '../codegen/minify-function'
 import {
   skipSpaces,
   readStringLiteral,

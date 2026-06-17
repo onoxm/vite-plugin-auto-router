@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { minifyFunctionSource } from '../../../plugin/src/codegen/minify-function'
 import {
   formatFunction,
   generateComponentName,
   generateUniqueComponentName,
   hasDuplicateProperty,
-  minifyFunctionSource,
   replaceBracketsWithColon
 } from '../../../plugin/src/utils/helpers'
 
@@ -34,8 +34,20 @@ describe('utils/helpers', () => {
       )
     })
 
-    it('should handle src/pages style paths (includes all segments)', () => {
-      expect(generateComponentName('src/pages/index.tsx')).toBe('SrcPages')
+    it('should strip src prefix from path', () => {
+      expect(generateComponentName('src/pages/index.tsx')).toBe('Pages')
+    })
+
+    it('should strip src prefix from nested paths', () => {
+      expect(generateComponentName('src/pages/user/profile.tsx')).toBe(
+        'PagesUserProfile'
+      )
+    })
+
+    it('should strip src prefix and handle index files', () => {
+      expect(generateComponentName('src/pages/user/index.tsx')).toBe(
+        'PagesUser'
+      )
     })
   })
 

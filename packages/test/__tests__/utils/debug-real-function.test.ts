@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minifyFunctionSource } from '../../../plugin/src/utils/helpers'
+import { minifyFunctionSource } from '../../../plugin/src/codegen/minify-function'
 
 describe('minifyFunctionSource 完整流程测试', () => {
   it('模拟真实场景：从 ast-parser 提取的 action 函数', () => {
