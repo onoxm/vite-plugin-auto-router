@@ -3,6 +3,7 @@ import {
   generateComponentName,
   generateUniqueComponentName,
   hasDuplicateProperty,
+  minifyFunctionSource,
   replaceBracketsWithColon
 } from '../../plugin/src/utils'
 
@@ -302,6 +303,246 @@ describe('utils/generateUniqueComponentName', () => {
       expect(r2).toBe('Home_1')
       expect(names.has('Home_1')).toBe(false)
       expect(names.size).toBe(1)
+    })
+  })
+})
+
+// ============================================================================
+// minifyFunctionSource —— 函数源码压缩（特殊字符场景）
+// ============================================================================
+
+describe('utils/minifyFunctionSource - 特殊字符场景', () => {
+  describe('字符串字面量中的特殊字符', () => {
+    it('应该正确处理单引号字符串中的分号和括号', () => {
+      const input = `function () {
+  const msg = 'hello; world'
+  return msg
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain("const msg = 'hello; world';")
+      expect(output).toContain('return msg;')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确处理双引号字符串中的花括号', () => {
+      const input = `function () {
+  const template = "if (x) { return true }"
+  return template
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('const template = "if (x) { return true }";')
+      expect(output).toContain('return template;')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确处理反引号模板字符串', () => {
+      const input = `function (name) {
+  const greeting = \`hello, \${name}!\`
+  return greeting
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('const greeting = `hello, ${name}!`;')
+      expect(output).toContain('return greeting;')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确处理字符串中的转义字符', () => {
+      const input = `function () {
+  const path = 'C:\\\\Users\\\\test'
+  const quote = "she said \\"hello\\""
+  return path + quote
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain("const path = 'C:\\\\Users\\\\test';")
+      expect(output).toContain('const quote = "she said \\"hello\\"";')
+      expect(output).toContain('return path + quote;')
+      expect(output).not.toContain('\n')
+    })
+  })
+
+  describe('花括号类型识别（对象字面量 vs 控制流）', () => {
+    it('应该正确识别 if 语句后的控制流块', () => {
+      const input = `function (x) {
+  if (x > 0) {
+    return 'positive'
+  }
+  return 'other'
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('if (x > 0) {')
+      expect(output).toContain("return 'positive';")
+      expect(output).toContain("return 'other';")
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确识别 for 循环的控制流块', () => {
+      const input = `function () {
+  let sum = 0
+  for (let i = 0; i < 10; i++) {
+    sum += i
+  }
+  return sum
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('for (let i = 0; i < 10; i++) {')
+      expect(output).toContain('sum += i;')
+      expect(output).toContain('return sum;')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确识别嵌套对象字面量', () => {
+      const input = `function () {
+  const config = {
+    enabled: true,
+    timeout: 3000
+  }
+  return config
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('const config = {')
+      expect(output).toContain('enabled: true,')
+      expect(output).toContain('timeout: 3000')
+      expect(output).toContain('return config;')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确识别对象字面量后跟语句', () => {
+      const input = `function () {
+  const data = { a: 1, b: 2 }
+  const sum = data.a + data.b
+  return sum
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('const data = { a: 1, b: 2 };')
+      expect(output).toContain('const sum = data.a + data.b;')
+      expect(output).toContain('return sum;')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确识别 switch 语句块', () => {
+      const input = `function (x) {
+  switch (x) {
+    case 1: return 'one'
+    default: return 'other'
+  }
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('switch (x) {')
+      expect(output).toContain("case 1: return 'one'")
+      expect(output).not.toContain('\n')
+    })
+  })
+
+  describe('嵌套箭头函数', () => {
+    it('应该正确处理嵌套箭头函数体', () => {
+      const input = `function () {
+  const double = (x) => {
+    return x * 2
+  }
+  return double(5)
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('const double = (x) => { return x * 2; };')
+      expect(output).toContain('return double(5);')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确处理 async 箭头函数嵌套', () => {
+      const input = `async function () {
+  const fetchData = async () => {
+    const res = await fetch('/api')
+    return res.json()
+  }
+  return await fetchData()
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('const fetchData = async () => {')
+      expect(output).toContain("const res = await fetch('/api');")
+      expect(output).toContain('return res.json();')
+      expect(output).toContain('return await fetchData();')
+      expect(output).not.toContain('\n')
+    })
+  })
+
+  describe('边界和边缘场景', () => {
+    it('应该正确处理空函数体', () => {
+      const input = `function () { }`
+      const output = minifyFunctionSource(input)
+      expect(output).toBe('function () {}')
+    })
+
+    it('应该正确处理只有一行语句的函数', () => {
+      const input = `function () {
+  return 42
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toBe('function () { return 42; }')
+    })
+
+    it('应该正确处理表达式体箭头函数（不补分号）', () => {
+      const input = `async ({ params }) => await { params }`
+      const output = minifyFunctionSource(input)
+      expect(output).toBe('async ({ params }) => await { params }')
+    })
+
+    it('应该正确处理 try/catch/finally 嵌套', () => {
+      const input = `function () {
+  try {
+    const data = fetch('/api')
+    return { data }
+  } catch (e) {
+    console.error(e)
+    return { error: true }
+  }
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('try {')
+      expect(output).toContain("const data = fetch('/api');")
+      expect(output).toContain('return { data };')
+      expect(output).toContain('} catch (e) {')
+      expect(output).toContain('console.error(e);')
+      expect(output).toContain('return { error: true };')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确处理包含花括号的字符串', () => {
+      const input = `function () {
+  const code = "function() { return 1 }"
+  return code
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('const code = "function() { return 1 }";')
+      expect(output).toContain('return code;')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确处理数组字面量内的对象', () => {
+      const input = `function () {
+  const items = [
+    { id: 1, name: 'a' },
+    { id: 2, name: 'b' }
+  ]
+  return items
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain("const items = [ { id: 1, name: 'a' },")
+      expect(output).toContain('return items;')
+      expect(output).not.toContain('\n')
+    })
+
+    it('应该正确处理函数参数中的括号', () => {
+      const input = `function (config) {
+  const result = processConfig(config, {
+    strict: true
+  })
+  return result
+}`
+      const output = minifyFunctionSource(input)
+      expect(output).toContain('const result = processConfig(config, {')
+      expect(output).toContain('strict: true')
+      expect(output).toContain('});')
+      expect(output).toContain('return result;')
+      expect(output).not.toContain('\n')
     })
   })
 })

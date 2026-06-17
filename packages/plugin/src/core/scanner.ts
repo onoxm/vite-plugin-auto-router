@@ -23,6 +23,13 @@ export interface CachedRoute {
   componentName: string
 }
 
+export interface ConfigImport {
+  name: string
+  source: string
+  kind: 'default' | 'named' | 'namespace'
+  exported?: string
+}
+
 export interface SharedScanContext {
   projectRoot: string
   targetPath: string
@@ -33,12 +40,51 @@ export interface SharedScanContext {
   cachedRoutes: Map<string, CachedRoute>
   componentNames: Set<string>
   cachedFunctions: Map<string, string>
-  cachedConfigImports: Array<{
-    name: string
-    source: string
-    kind: 'default' | 'named' | 'namespace'
-    exported?: string
-  }>
+  // 使用 Map 实现 O(1) 去重：key = `${source}:${kind}:${name}`
+  cachedConfigImports: Map<string, ConfigImport>
+}
+
+/**
+ * 统一的 import 添加函数：处理路径别名、规范化、去重
+ * 避免了在多个地方重复实现去重逻辑
+ */
+export function addConfigImport(
+  ctx: SharedScanContext,
+  imp: Omit<ConfigImport, 'source'> & { source: string },
+  configDir: string
+): void {
+  // 跳过 defineConfig - 生成的路由文件本身已经定义了这个函数
+  if (imp.name === 'defineConfig') return
+
+  // 处理路径别名 @/ → src/
+  let source = imp.source
+  const targetDir = path.dirname(ctx.targetPath)
+  if (source.startsWith('@/')) {
+    const srcDir = path.resolve(ctx.projectRoot, 'src')
+    const absPath = path.resolve(srcDir, source.slice(2))
+    source = path.relative(targetDir, absPath)
+  } else {
+    const resolvedSource = path.resolve(configDir, source)
+    source = path.relative(targetDir, resolvedSource)
+  }
+
+  // 转换为 POSIX 风格并确保以 ./ 或 ../ 开头
+  const normalized = source.replace(/\\/g, '/')
+  const finalSource =
+    normalized.startsWith('.') || normalized.startsWith('/')
+      ? normalized
+      : './' + normalized
+
+  // O(1) 去重
+  const key = `${finalSource}:${imp.kind}:${imp.name}`
+  if (!ctx.cachedConfigImports.has(key)) {
+    ctx.cachedConfigImports.set(key, {
+      name: imp.name,
+      source: finalSource,
+      kind: imp.kind,
+      exported: imp.exported
+    })
+  }
 }
 
 function processComponentFile(
@@ -74,51 +120,16 @@ function processConfigFile(
   const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
   const content = getDefaultExportContent(filePath)
   if (content && typeof content === 'object') {
-    // 提取 import 信息，转换路径后存入 ctx
+    // 提取 import 信息，通过统一的 addConfigImport 函数处理
     const imports = (
       content as unknown as {
-        _imports?: Array<{
-          name: string
-          source: string
-          kind: 'default' | 'named' | 'namespace'
-          exported?: string
-        }>
+        _imports?: ConfigImport[]
       }
     )._imports
     if (Array.isArray(imports) && imports.length > 0) {
       const configDir = path.dirname(filePath)
-      const targetDir = path.dirname(ctx.targetPath)
       for (const imp of imports) {
-        // 跳过 defineConfig - 生成的路由文件本身已经定义了这个函数
-        if (imp.name === 'defineConfig') continue
-        // 处理路径别名 @/ → src/
-        let source = imp.source
-        if (source.startsWith('@/')) {
-          const srcDir = path.resolve(ctx.projectRoot, 'src')
-          const absPath = path.resolve(srcDir, source.slice(2))
-          source = path.relative(targetDir, absPath)
-        } else {
-          const resolvedSource = path.resolve(configDir, source)
-          source = path.relative(targetDir, resolvedSource)
-        }
-        // 转换为 POSIX 风格并确保以 ./ 或 ../ 开头
-        let normalized = source.replace(/\\/g, '/')
-        if (!normalized.startsWith('.') && !normalized.startsWith('/')) {
-          normalized = './' + normalized
-        }
-        // 去重：检查同名 + 同 source 的 import 是否已经存在
-        const exists = ctx.cachedConfigImports.some(
-          existing =>
-            existing.name === imp.name && existing.source === normalized
-        )
-        if (!exists) {
-          ctx.cachedConfigImports.push({
-            name: imp.name,
-            source: normalized,
-            kind: imp.kind,
-            exported: imp.exported
-          })
-        }
+        addConfigImport(ctx, imp, configDir)
       }
     }
     configsMap[`/${relativeProjectPath}`] = formatFunction(

@@ -3,8 +3,8 @@
  * @description 集中管理生成路由文件时使用的所有模板字符串常量
  */
 
-import type { CachedRoute } from './scanner'
 import { stringifyWithCode } from '../utils'
+import type { CachedRoute, ConfigImport } from './scanner'
 
 // ============================================================
 // 代码片段模板 - 类型定义 & 工具函数
@@ -109,12 +109,8 @@ export interface GenerateTemplateParams {
   componentList: string[]
   isTs: boolean
   lazy: boolean
-  configImports?: Array<{
-    name: string
-    source: string
-    kind: 'default' | 'named' | 'namespace'
-    exported?: string
-  }>
+  // 已去重的 import 映射：key = `${source}:${kind}:${name}`
+  configImports?: Map<string, ConfigImport>
 }
 
 function resolveParams(args: IArguments | unknown[]): GenerateTemplateParams {
@@ -136,39 +132,23 @@ function resolveParams(args: IArguments | unknown[]): GenerateTemplateParams {
     componentList: (args[2] as string[]) || [],
     isTs: args[3] !== false,
     lazy: (args[4] as boolean) || false,
-    configImports: undefined
+    configImports: (args[5] as Map<string, ConfigImport>) || undefined
   }
 }
 
-function renderConfigImports(
+export function renderConfigImports(
   configImports: NonNullable<GenerateTemplateParams['configImports']>
 ): string[] {
   // 按 source 分组，避免同一个 source 生成多个 import 语句
-  const bySource: Record<
-    string,
-    Array<{
-      name: string
-      kind: 'default' | 'named' | 'namespace'
-      exported?: string
-    }>
-  > = {}
-  // 去重：同名同 source 的导入只保留一次
-  const seen = new Set<string>()
-  for (const imp of configImports) {
-    const key = `${imp.source}:${imp.kind}:${imp.name}`
-    if (seen.has(key)) continue
-    seen.add(key)
+  // Map 已经确保了去重，这里只需分组和格式化
+  const bySource: Record<string, ConfigImport[]> = {}
+  for (const imp of configImports.values()) {
     if (!bySource[imp.source]) bySource[imp.source] = []
-    bySource[imp.source].push({
-      name: imp.name,
-      kind: imp.kind,
-      exported: imp.exported
-    })
+    bySource[imp.source].push(imp)
   }
   const result: string[] = []
   for (const source of Object.keys(bySource)) {
     const items = bySource[source]
-    // 分 default, named, namespace
     const defaultName = items.find(i => i.kind === 'default')?.name
     const namedItems = items.filter(i => i.kind === 'named')
     const namespaceItems = items.filter(i => i.kind === 'namespace')
@@ -218,7 +198,7 @@ export const generateReactTemplate = function (
     lines.push(imp)
   }
 
-  if (configImports && configImports.length > 0) {
+  if (configImports && configImports.size > 0) {
     for (const imp of renderConfigImports(configImports)) {
       lines.push(imp)
     }
@@ -265,7 +245,7 @@ export const generateVueTemplate = function (
     }
   }
 
-  if (configImports && configImports.length > 0) {
+  if (configImports && configImports.size > 0) {
     for (const imp of renderConfigImports(configImports)) {
       lines.push(imp)
     }

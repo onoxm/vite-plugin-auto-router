@@ -164,7 +164,8 @@ export function generateRoutes({
   const cachedRoutes: Map<string, CachedRoute> = new Map()
   const componentNames: Set<string> = new Set()
   const cachedFunctions: Map<string, string> = new Map()
-  const cachedConfigImports: SharedScanContext['cachedConfigImports'] = []
+  const cachedConfigImports: SharedScanContext['cachedConfigImports'] =
+    new Map()
 
   const pagesDir = normalizePathWithWindows(
     path.relative(projectRoot, resolvedPagesDir)

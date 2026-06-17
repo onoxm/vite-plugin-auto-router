@@ -1,6 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { hasDefaultExportByAST, parseConfigFile } from './ast-parser'
+import {
+  findMatchingBracket,
+  hasDefaultExportByAST,
+  parseConfigFile,
+  readIdentifier,
+  readStringLiteral,
+  readTemplateLiteral,
+  skipSpaces
+} from './ast-parser'
 import { isCodeFragment } from './code-fragment'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
@@ -154,81 +162,37 @@ export function getDefaultExportContent(filePath: string) {
 }
 
 function convertFunctionToArrow(str: string): string {
-  let index = skipWhitespace(str, 0)
+  let index = skipSpaces(str, 0)
 
   let hasAsync = false
-  if (
-    index + 5 <= str.length &&
-    str.slice(index, index + 5).toLowerCase() === 'async'
-  ) {
+  const ident = readIdentifier(str, index)
+  if (ident && ident.name === 'async') {
     hasAsync = true
-    index = skipWhitespace(str, index + 5)
+    index = skipSpaces(str, ident.end)
   }
 
+  // 如果已经是箭头函数形式： (...) => ...
   if (index < str.length && str[index] === '(') {
-    const parenEnd = findMatchingParen(str, index)
-    if (parenEnd !== -1) {
-      let afterParenIndex = skipWhitespace(str, parenEnd + 1)
-      if (
-        afterParenIndex + 1 < str.length &&
-        str[afterParenIndex] === '=' &&
-        str[afterParenIndex + 1] === '>'
-      ) {
+    const parenEnd = findMatchingBracket(str, index, '(', ')')
+    if (parenEnd >= 0) {
+      const afterArrow = skipSpaces(str, parenEnd + 1)
+      if (str[afterArrow] === '=' && str[afterArrow + 1] === '>') {
         return str
       }
     }
   }
 
+  // 查找 params
   const firstParen = str.indexOf('(')
   if (firstParen === -1) return str
 
-  const lastParen = findMatchingParen(str, firstParen)
-  if (lastParen === -1) return str
+  const lastParen = findMatchingBracket(str, firstParen, '(', ')')
+  if (lastParen < 0) return str
 
   const params = str.slice(firstParen, lastParen + 1)
   const body = str.slice(lastParen + 1)
 
   return (hasAsync ? 'async ' : '') + params + ' => ' + body
-}
-
-function skipWhitespace(str: string, startIndex: number): number {
-  while (startIndex < str.length && /\s/.test(str[startIndex])) {
-    startIndex++
-  }
-  return startIndex
-}
-
-function findMatchingParen(str: string, startIndex: number): number {
-  let parenCount = 0
-  let inString = false
-  let stringChar = ''
-
-  for (let i = startIndex; i < str.length; i++) {
-    const char = str[i]
-
-    if (char === '"' || char === "'" || char === '`') {
-      if (!inString) {
-        inString = true
-        stringChar = char
-      } else if (char === stringChar) {
-        inString = false
-      }
-      continue
-    }
-
-    if (inString) continue
-
-    if (char === '(') {
-      parenCount++
-    } else if (char === ')') {
-      parenCount--
-      if (parenCount === 0) {
-        return i
-      }
-    }
-  }
-
-  return -1
 }
 
 /**
@@ -242,63 +206,92 @@ function findMatchingParen(str: string, startIndex: number): number {
  *   async function () { const abc = () => { myAction(); }; return abc(); }
  *
  * 对于表达式体箭头函数（如 `async ({ p }) => await { p }`），仅压缩空白，不补充分号
- *
- * 核心逻辑：
- * - 区分 3 种块类型：对象字面量(obj)、函数体(fn)、控制流块(ctrl)
- * - 对象字面量内部的属性行不加 ;
- * - 表达式型块（对象、函数）闭合后的 } 需要加 ;
- * - 控制流块（if/for/while/switch/try/catch）内部的 } 不加 ;
  */
 export const minifyFunctionSource = (src: string): string => {
   const trimmed = src.trim()
 
-  const hasBlockBody = detectFunctionBlockBody(trimmed)
-  if (!hasBlockBody) {
+  const blockInfo = findFunctionBlock(trimmed)
+  if (!blockInfo) {
     return trimmed.replace(/\s+/g, ' ').trim()
   }
 
-  const bodyStart = findFunctionBlockStart(trimmed)
-  if (bodyStart < 0) {
-    return trimmed.replace(/\s+/g, ' ').trim()
-  }
+  const { braceStart, braceEnd } = blockInfo
+  const header = trimmed.substring(0, braceStart + 1)
+  const body = trimmed.substring(braceStart + 1, braceEnd)
+  const footer = trimmed.substring(braceEnd)
 
-  const header = trimmed.substring(0, bodyStart + 1)
-  const bodyWithBrace = trimmed.substring(bodyStart + 1)
-  const lastClose = bodyWithBrace.lastIndexOf('}')
-  if (lastClose < 0) {
-    return trimmed.replace(/\s+/g, ' ').trim()
-  }
-  const body = bodyWithBrace.substring(0, lastClose)
-  const footer = bodyWithBrace.substring(lastClose)
+  // Step 1: 将 body 压缩成单行（去除多余空白）
+  const joined = body
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 
-  // Step 1: split into lines and do initial per-line formatting
-  const bodyLines = body.split('\n')
-  const processed: string[] = []
-  for (let lineIdx = 0; lineIdx < bodyLines.length; lineIdx++) {
-    const rawLine = bodyLines[lineIdx]
-    const line = rawLine.trim()
-    if (line === '') continue
-    processed.push(line)
-  }
-
-  // Step 2: join lines into a single string (still with proper whitespace)
-  const joined = processed.join(' ').replace(/\s+/g, ' ').trim()
-
-  // Step 3: final pass — character-by-character insertion of ;
-  // This handles both:
-  //   a) nested blocks within a single line
-  //   b) blocks that ended at a line boundary (now adjacent in joined string)
+  // Step 2: 使用 tokenizer 工具扫描 body，在合适位置插入分号
   const bodyMinified = insertSemicolonsInBody(joined)
 
   const headerMinified = header.replace(/\s+/g, ' ').trim()
   const footerMinified = footer.replace(/\s+/g, ' ').trim()
-  return `${headerMinified} ${bodyMinified} ${footerMinified}`
+  const bodyNormalized = bodyMinified.trim()
+  if (bodyNormalized === '') {
+    return `${headerMinified}${footerMinified}`
+  }
+  return `${headerMinified} ${bodyNormalized} ${footerMinified}`
 }
 
 /**
- * 对已合并成单行的函数体进行逐字符扫描，在合适位置插入分号
- * 输入：已压缩成单行、已去除多余空白的函数体内容
- * （即外层 { } 之间的内容）
+ * 找到函数块 { ... } 的起始和结束位置
+ * 返回 null 表示不是块体形式
+ */
+function findFunctionBlock(
+  src: string
+): { braceStart: number; braceEnd: number } | null {
+  const trimmed = src.trim()
+  if (!trimmed.endsWith('}')) return null
+
+  // 从后向前扫描，跳过字符串/注释，匹配括号
+  let depth = 0
+  let inString: '"' | "'" | '`' | null = null
+  for (let i = trimmed.length - 1; i >= 0; i--) {
+    const ch = trimmed[i]
+
+    if (inString) {
+      if (ch === inString && trimmed[i - 1] !== '\\') inString = null
+      continue
+    }
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      inString = ch
+      continue
+    }
+
+    if (ch === '}') depth++
+    else if (ch === '{') {
+      depth--
+      if (depth === 0) {
+        const before = trimmed.substring(0, i).trim()
+        if (before.endsWith('=>')) {
+          const braceEnd = findMatchingBracket(trimmed, i, '{', '}')
+          if (braceEnd >= 0) return { braceStart: i, braceEnd }
+          return null
+        }
+        if (before.endsWith(')')) {
+          const braceEnd = findMatchingBracket(trimmed, i, '{', '}')
+          if (braceEnd >= 0) {
+            return { braceStart: i, braceEnd }
+          }
+        }
+        return null
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * 语句起始关键字集合
  */
 const STMT_START_KEYWORDS = new Set([
   'return',
@@ -330,42 +323,101 @@ const STMT_START_KEYWORDS = new Set([
   'case'
 ])
 
+/**
+ * 对已合并成单行的函数体进行逐字符扫描，在合适位置插入分号
+ * 核心思路：默认逐字符复制 → 字符串/括号用 tokenizer 工具精确定位 → 边界判断
+ */
 function insertSemicolonsInBody(body: string): string {
   if (!body || !body.trim()) return body
+
   let result = ''
-  let inString = false
-  let stringChar = ''
   const stack: Array<'obj' | 'fn' | 'ctrl'> = []
 
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i]
+  let pos = 0
+  while (pos < body.length) {
+    const ch = body[pos]
 
-    if (inString) {
-      if (ch === stringChar && body[i - 1] !== '\\') inString = false
-      result += ch
-      continue
-    }
-
+    // —— 字符串字面量（单引号、双引号、反引号）——
     if (ch === '"' || ch === "'" || ch === '`') {
-      inString = true
-      stringChar = ch
-      result += ch
-      continue
+      if (ch === '`') {
+        const tpl = readTemplateLiteral(body, pos)
+        if (tpl) {
+          result += body.substring(pos, tpl.end)
+          pos = tpl.end
+          continue
+        }
+      } else {
+        const strLit = readStringLiteral(body, pos)
+        if (strLit) {
+          result += body.substring(pos, strLit.end)
+          pos = strLit.end
+          continue
+        }
+      }
     }
 
+    // —— 标识符 / 关键字检测：只判断是否插入分号，不改变字符写入 ——
+    if (/[a-zA-Z_$]/.test(ch)) {
+      const trimmedResult = result.trim()
+      const lastResultChar =
+        trimmedResult.length > 0
+          ? trimmedResult.charAt(trimmedResult.length - 1)
+          : ''
+      // 需要语句中断：前面是标识符、数字、字符串、括号、数组等
+      const needsStmtBreak =
+        trimmedResult.length > 0 && /[a-zA-Z0-9_)\]"'`]/.test(lastResultChar)
+
+      if (needsStmtBreak) {
+        // 用 readIdentifier 精确识别当前单词（不改变写入）
+        const ident = readIdentifier(body, pos)
+        if (ident && STMT_START_KEYWORDS.has(ident.name)) {
+          const topIsObj = stack.length > 0 && stack[stack.length - 1] === 'obj'
+          if (!topIsObj) {
+            // 特殊处理：return / await / yield 后跟 await / yield / new 等不应断开
+            // 例如 "return await fetchData()" 不应变成 "return; await fetchData()"
+            const words = trimmedResult.split(/\s+/).filter(Boolean)
+            const lastWord = words.length > 0 ? words[words.length - 1] : ''
+            const isContinuationKeyword =
+              /^(return|await|throw|yield|new|typeof|void|delete|instanceof)$/.test(
+                lastWord
+              )
+            if (!isContinuationKeyword) {
+              result = result.replace(/\s+$/, '') + '; '
+              while (pos < body.length && /\s/.test(body[pos])) {
+                pos++
+              }
+              continue // 当前字符在下一轮处理
+            }
+          }
+        }
+      }
+    }
+
+    // —— 括号 / 方括号 —— 用 findMatchingBracket 跳过整个内部
+    if (ch === '(' || ch === '[') {
+      const close = ch === '(' ? ')' : ']'
+      const matchIdx = findMatchingBracket(body, pos, ch, close)
+      if (matchIdx >= 0) {
+        // 对于括号内部内容不插入分号（那是表达式，不是语句序列）
+        result += body.substring(pos, matchIdx + 1)
+        pos = matchIdx + 1
+        continue
+      }
+    }
+
+    // —— 花括号：判断是对象字面量 / 函数体 / 控制流块 ——
     if (ch === '{') {
-      const beforeOpen = result.trim()
-      const kind = getBlockKind(body, beforeOpen)
+      const trimmedBeforeOpen = result.replace(/\s+$/, '')
+      const kind = getBlockKind(body, pos, trimmedBeforeOpen)
       stack.push(kind)
       result += ch
+      pos++
       continue
-    } else if (ch === '}') {
+    }
+    if (ch === '}') {
       const popped = stack.pop()
 
-      // —— Step 1: 在 } 之前补 ; ——
-      // 如果是函数体或对象字面量内部，检查 } 前面是否需要分号
-      // 例如: { myAction() }  →  { myAction(); }
-      // 同样控制块（if/for/while 等）内部也需要
+      // Step 1: } 之前是否需要分号（函数体/控制流内部的语句末尾）
       if (popped === 'fn' || popped === 'ctrl') {
         const trimmedBeforeClose = result.replace(/\s+$/, '')
         const lastCharBefore =
@@ -375,10 +427,8 @@ function insertSemicolonsInBody(body: string): string {
         const needsInnerSemicolon =
           lastCharBefore !== '' &&
           !/[;,{}:([!~+\-*/%^&|=<>?]/.test(lastCharBefore) &&
-          // 排除如 "return {" 这样的情况（关键字后面直接跟 {）
-          !/^(return|await|throw|yield|new|typeof|void|delete|instanceof|in|of|case)\s*$/.test(
-            trimmedBeforeClose.split(/\s+/).slice(-2).join(' ')
-          )
+          !matchesKeywordBeforeBrace(trimmedBeforeClose)
+
         if (needsInnerSemicolon) {
           result = trimmedBeforeClose + '; '
         }
@@ -386,169 +436,145 @@ function insertSemicolonsInBody(body: string): string {
 
       result += ch
 
-      // —— Step 2: 在 } 之后补 ; ——
+      // Step 2: } 之后是否需要分号
       if (popped === 'fn' || popped === 'obj') {
-        let j = i + 1
-        while (j < body.length && /\s/.test(body[j])) j++
-        const restAfterClose = body.substring(j)
+        const afterPos = skipSpaces(body, pos + 1)
+        if (afterPos < body.length) {
+          const nextChar = body[afterPos]
+          const rest = body.substring(afterPos)
+          const isPunctuation = /^[)\]},;:]/.test(nextChar)
+          const isCtrlKeyword = /^(else|catch|finally|while|do)\b/.test(rest)
+          const topIsObjAfterPop =
+            stack.length > 0 && stack[stack.length - 1] === 'obj'
+          const insideObjWithComma = topIsObjAfterPop && /^[,}]/.test(nextChar)
 
-        const atEnd = j >= body.length
-        const nextChar = atEnd ? '' : body[j]
-        const isPunctuation = /^[)\]},;:]/.test(nextChar)
-        const isCtrlKeyword = /^(else|catch|finally|while|do)\b/.test(
-          restAfterClose
-        )
-        const topIsObjAfterPop =
-          stack.length > 0 && stack[stack.length - 1] === 'obj'
-        const insideObjWithComma = topIsObjAfterPop && /^[,}]/.test(nextChar)
-
-        if (!atEnd && !isPunctuation && !isCtrlKeyword && !insideObjWithComma) {
-          result = result.replace(/\s+$/, '') + '; '
-          // 跳过 body 中紧随的空格，避免重复添加空格
-          while (i + 1 < body.length && /\s/.test(body[i + 1])) {
-            i++
+          if (!isPunctuation && !isCtrlKeyword && !insideObjWithComma) {
+            result = result.replace(/\s+$/, '') + '; '
+            while (pos + 1 < body.length && /\s/.test(body[pos + 1])) {
+              pos++
+            }
+          } else if (
+            popped === 'obj' &&
+            /^[}]/.test(nextChar) &&
+            !topIsObjAfterPop
+          ) {
+            // 对象字面量后面紧跟另一个 } 且不在对象内部：需要分号
+            // 例如: return { data } } catch → return { data }; } catch
+            result = result.replace(/\s+$/, '') + '; '
           }
         }
       }
+      pos++
       continue
     }
 
-    // —— 语句起始关键字检测：在关键字前插入 ; ——
-    if (/[a-zA-Z_]/.test(ch)) {
-      const trimmedResult = result.trim()
-      const lastResultChar =
-        trimmedResult.length > 0
-          ? trimmedResult.charAt(trimmedResult.length - 1)
-          : ''
-      const needsStmtBreak = /[a-zA-Z0-9_)\]]/.test(lastResultChar)
-
-      if (needsStmtBreak) {
-        const restFromI = body.substring(i)
-        const wordMatch = restFromI.match(/^[a-zA-Z_$][\w$]*/)
-        if (wordMatch) {
-          const word = wordMatch[0]
-          if (STMT_START_KEYWORDS.has(word)) {
-            const topIsObj =
-              stack.length > 0 && stack[stack.length - 1] === 'obj'
-            if (!topIsObj) {
-              result = result.replace(/\s+$/, '') + '; '
-              while (i + 1 < body.length && /\s/.test(body[i + 1])) {
-                i++
-              }
-            }
-          }
-        }
-      }
-    }
-
+    // —— 其他字符 ——
     result += ch
+    pos++
   }
 
+  // 收尾：确保整体格式正确
+  result = result.replace(/\s+/g, ' ').trim()
   if (result.length === 0) return result
   const lastChar = result.charAt(result.length - 1)
-  if (/[;,{}]/.test(lastChar)) {
-    return result.replace(/\s+/g, ' ').trim()
-  }
+  if (/[;,{}]/.test(lastChar)) return result
 
+  // 如果最外层是对象字面量，不追加分号
   const topIsObj = stack.length > 0 && stack[stack.length - 1] === 'obj'
-  if (topIsObj && looksLikeObjectProperty(result)) {
-    return result.replace(/\s+/g, ' ').trim()
-  }
+  if (topIsObj) return result
 
-  return (result.replace(/\s+/g, ' ') + ';').trim()
+  return (result + ';').trim()
 }
 
-function looksLikeObjectProperty(line: string): boolean {
-  if (
-    /^(const|let|var|return|if|for|while|function|class|switch|try|throw|new|typeof|yield|void|delete|async|await|export|import|with|do|break|continue|case|default)\b/.test(
-      line
-    )
-  ) {
-    return false
-  }
-  if (line.includes('=>')) return false
-  if (line.includes(':')) {
-    const colonIdx = line.indexOf(':')
-    const beforeColon = line.substring(0, colonIdx).trim()
-    if (/^[\w$]+$/.test(beforeColon)) return true
-    if (/^["'][\s\S]*["']$/.test(beforeColon)) return true
-    if (/^\[.+\]$/.test(beforeColon)) return true
-    return false
-  }
-  const tokens = line.trim().split(/\s+/)
-  return tokens.length === 1 && /^[\w$]+$/.test(tokens[0])
+/**
+ * 判断 } 之前是否是 "return"、"await" 等关键字（这种情况不需要补分号）
+ * 例如: "function foo() { if(x) return {x: 1} }" 中的 return 后面跟对象字面量
+ */
+function matchesKeywordBeforeBrace(ctx: string): boolean {
+  const lastTwo = ctx.trim().split(/\s+/).slice(-2).join(' ')
+  return /^(return|await|throw|yield|new|typeof|void|delete|instanceof|in|of|case)\s*$/.test(
+    lastTwo
+  )
 }
 
+/**
+ * 判断一个 { 是对象字面量(obj)、函数体(fn)还是控制流块(ctrl)
+ * 用 readIdentifier 分析 body 中 pos 前后的 token
+ *
+ * 关键修复：从 beforeOpen 末尾往回看时，需要跳过括号对 (xxx)
+ * 例如 "if (x) {" 末 token 是 "x"，需要跳过 (x) 才能看到 "if"
+ */
 function getBlockKind(
-  fullLine: string,
+  body: string,
+  bracePos: number,
   beforeOpen: string
 ): 'obj' | 'fn' | 'ctrl' {
-  if (/^}\s*(else|catch|finally|while|do)\b/.test(fullLine)) {
+  if (/=>\s*$/.test(beforeOpen)) return 'fn'
+  if (/function\s*\*?\s*(\([^)]*\)\s*)?$/.test(beforeOpen)) return 'fn'
+
+  const trimmedBefore = beforeOpen.trim()
+  let seekPos = trimmedBefore.length - 1
+  while (seekPos >= 0 && /\s/.test(trimmedBefore[seekPos])) seekPos--
+
+  // 跳过末尾的括号对 (...) / [...]，可以是多层嵌套如 for (x in y)
+  let continueSeeking = true
+  while (continueSeeking && seekPos >= 0) {
+    const ch = trimmedBefore[seekPos]
+    if (ch === ')' || ch === ']') {
+      const openChar = ch === ')' ? '(' : '['
+      let depth = 1
+      seekPos--
+      while (seekPos >= 0 && depth > 0) {
+        if (trimmedBefore[seekPos] === ch) depth++
+        else if (trimmedBefore[seekPos] === openChar) depth--
+        seekPos--
+      }
+      while (seekPos >= 0 && /\s/.test(trimmedBefore[seekPos])) seekPos--
+    } else {
+      continueSeeking = false
+    }
+  }
+
+  // 提取括号前面的关键字
+  const keywordEnd = seekPos + 1
+  while (seekPos >= 0 && /[a-zA-Z0-9_$]/.test(trimmedBefore[seekPos])) {
+    seekPos--
+  }
+  const keywordStart = seekPos + 1
+  const lastKeyword =
+    keywordStart < keywordEnd
+      ? trimmedBefore.substring(keywordStart, keywordEnd)
+      : ''
+
+  if (
+    [
+      'if',
+      'for',
+      'while',
+      'switch',
+      'catch',
+      'do',
+      'else',
+      'finally',
+      'try',
+      'class'
+    ].includes(lastKeyword)
+  ) {
     return 'ctrl'
   }
 
-  const firstKeyword = fullLine.match(/^\s*(if|for|while|switch|try|do)\b/)
-  if (firstKeyword) return 'ctrl'
+  if (/[=,[({:]\s*$/.test(beforeOpen)) return 'obj'
 
-  if (/^\s*(else|catch|finally)\b/.test(fullLine)) return 'ctrl'
-
-  if (/=>\s*$/.test(beforeOpen)) return 'fn'
-
-  if (/function\s*\*?\s*(\([^)]*\)\s*)?$/.test(beforeOpen)) return 'fn'
-  if (/^\s*function\b/.test(fullLine)) return 'fn'
-
-  if (/^\s*class\b/.test(fullLine)) return 'ctrl'
-
-  if (/[=,[({:]\s*$/.test(beforeOpen)) {
-    return 'obj'
-  }
-
-  const ctrlMatch = beforeOpen.match(
-    /\b(if|for|while|switch|catch|typeof|instanceof|new|return|yield|void|delete)\b\s*[(\s]/
-  )
-  if (ctrlMatch) {
-    const kw = ctrlMatch[1]
-    if (['if', 'for', 'while', 'switch', 'catch'].includes(kw)) return 'ctrl'
-    return 'obj'
+  const afterOpen = skipSpaces(body, bracePos + 1)
+  if (afterOpen < body.length) {
+    const nextIdent = readIdentifier(body, afterOpen)
+    if (nextIdent) {
+      const afterIdent = skipSpaces(body, nextIdent.end)
+      if (body[afterIdent] === ':') return 'obj'
+    }
   }
 
   return 'obj'
-}
-
-function detectFunctionBlockBody(src: string): boolean {
-  const trimmed = src.trim()
-  if (!trimmed.endsWith('}')) return false
-  let depth = 0
-  for (let i = trimmed.length - 1; i >= 0; i--) {
-    const ch = trimmed[i]
-    if (ch === '}') depth++
-    else if (ch === '{') {
-      depth--
-      if (depth === 0) {
-        const before = trimmed.substring(0, i).trim()
-        if (before.endsWith('=>')) return true
-        if (before.endsWith(')')) {
-          if (/^(async\s+)?function\b/.test(trimmed)) return true
-          if (/=>\s*$/.test(before)) return true
-        }
-        return false
-      }
-    }
-  }
-  return false
-}
-
-function findFunctionBlockStart(src: string): number {
-  let depth = 0
-  for (let i = src.length - 1; i >= 0; i--) {
-    const ch = src[i]
-    if (ch === '}') depth++
-    else if (ch === '{') {
-      depth--
-      if (depth === 0) return i
-    }
-  }
-  return -1
 }
 
 export const formatFunction = <T extends Record<string, unknown>>(

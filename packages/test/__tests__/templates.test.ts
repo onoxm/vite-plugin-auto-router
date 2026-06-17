@@ -3,7 +3,7 @@ import {
   formatReactTemplate,
   formatVueTemplate
 } from '../../plugin/src/core/generator'
-import type { CachedRoute } from '../../plugin/src/core/scanner'
+import type { CachedRoute, ConfigImport } from '../../plugin/src/core/scanner'
 import {
   REACT_DEFINE_CONFIG,
   REACT_PAGE_CONFIG_TYPE,
@@ -16,6 +16,7 @@ import {
   generateVueTemplate,
   getReactComponentInfoTemplates,
   getVueComponentInfoTemplates,
+  renderConfigImports,
   type ComponentInfoTemplates
 } from '../../plugin/src/core/templates'
 
@@ -718,5 +719,255 @@ describe('core/templates - Vue 端到端完整场景', () => {
 
     expect(finalResult).toContain('Home')
     expect(finalResult).not.toContain('__ROUTE_HOME__')
+  })
+})
+
+// ============================================================
+// 测试：renderConfigImports —— configImports Map 渲染
+// ============================================================
+
+describe('core/templates - renderConfigImports', () => {
+  it('应渲染单个默认导入', () => {
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/utils:default:util', {
+      name: 'util',
+      source: './pages/utils',
+      kind: 'default'
+    })
+
+    const result = renderConfigImports(configImports)
+
+    expect(result).toHaveLength(1)
+    expect(result[0]).toBe("import util from './pages/utils'")
+  })
+
+  it('应渲染单个命名导入', () => {
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/utils:named:myAction', {
+      name: 'myAction',
+      source: './pages/utils',
+      kind: 'named'
+    })
+
+    const result = renderConfigImports(configImports)
+
+    expect(result).toHaveLength(1)
+    expect(result[0]).toBe("import { myAction } from './pages/utils'")
+  })
+
+  it('应渲染单个命名空间导入', () => {
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/utils:namespace:utils', {
+      name: 'utils',
+      source: './pages/utils',
+      kind: 'namespace'
+    })
+
+    const result = renderConfigImports(configImports)
+
+    expect(result).toHaveLength(1)
+    expect(result[0]).toBe("import * as utils from './pages/utils'")
+  })
+
+  it('应将同 source 下的默认导入和命名导入合并为一行', () => {
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/utils:default:defaultExport', {
+      name: 'defaultExport',
+      source: './pages/utils',
+      kind: 'default'
+    })
+    configImports.set('./pages/utils:named:namedExport', {
+      name: 'namedExport',
+      source: './pages/utils',
+      kind: 'named'
+    })
+
+    const result = renderConfigImports(configImports)
+
+    // 同 source 的默认导入和命名导入应合并
+    expect(result).toHaveLength(1)
+    expect(result[0]).toBe(
+      "import defaultExport, { namedExport } from './pages/utils'"
+    )
+  })
+
+  it('应将同 source 下的多个命名导入合并到一个 import 语句中', () => {
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/utils:named:action1', {
+      name: 'action1',
+      source: './pages/utils',
+      kind: 'named'
+    })
+    configImports.set('./pages/utils:named:action2', {
+      name: 'action2',
+      source: './pages/utils',
+      kind: 'named'
+    })
+
+    const result = renderConfigImports(configImports)
+
+    expect(result).toHaveLength(1)
+    expect(result[0]).toContain('action1')
+    expect(result[0]).toContain('action2')
+    expect(result[0]).toContain('./pages/utils')
+  })
+
+  it('应为不同 source 生成独立 import 语句', () => {
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/about/utils:default:aboutUtil', {
+      name: 'aboutUtil',
+      source: './pages/about/utils',
+      kind: 'default'
+    })
+    configImports.set('./pages/contact/utils:default:contactUtil', {
+      name: 'contactUtil',
+      source: './pages/contact/utils',
+      kind: 'default'
+    })
+
+    const result = renderConfigImports(configImports)
+
+    expect(result).toHaveLength(2)
+    const hasAbout = result.some(r => r.includes('./pages/about/utils'))
+    const hasContact = result.some(r => r.includes('./pages/contact/utils'))
+    expect(hasAbout).toBe(true)
+    expect(hasContact).toBe(true)
+  })
+
+  it('应正确处理带别名 (exported) 的导入', () => {
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/utils:named:localName', {
+      name: 'localName',
+      source: './pages/utils',
+      kind: 'named',
+      exported: 'originalName'
+    })
+
+    const result = renderConfigImports(configImports)
+
+    expect(result[0]).toBe(
+      "import { originalName as localName } from './pages/utils'"
+    )
+  })
+
+  it('处理空 Map 应返回空数组', () => {
+    const configImports = new Map<string, ConfigImport>()
+    const result = renderConfigImports(configImports)
+    expect(result).toEqual([])
+  })
+
+  it('命名空间导入应与默认导入/命名导入分开', () => {
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/utils:namespace:utils', {
+      name: 'utils',
+      source: './pages/utils',
+      kind: 'namespace'
+    })
+    configImports.set('./pages/utils:default:defaultFunc', {
+      name: 'defaultFunc',
+      source: './pages/utils',
+      kind: 'default'
+    })
+
+    const result = renderConfigImports(configImports)
+
+    // 命名空间和默认导入应分开为两条 import 语句
+    expect(result.length).toBeGreaterThanOrEqual(2)
+    expect(result.some(r => r.includes('* as utils')))
+    expect(result.some(r => r.includes('defaultFunc')))
+  })
+})
+
+// ============================================================
+// 测试：configImports 在 generateReactTemplate 集成
+// ============================================================
+
+describe('core/templates - generateReactTemplate with configImports 集成', () => {
+  it('React 模板应正确包含 configImports 生成的 import 语句', () => {
+    const routes = [{ path: '/', element: 'Home' }]
+
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/utils:named:myAction', {
+      name: 'myAction',
+      source: './pages/utils',
+      kind: 'named'
+    })
+
+    const template = generateReactTemplate(
+      routes,
+      [],
+      [],
+      true,
+      false,
+      configImports
+    )
+
+    expect(template).toContain("import { myAction } from './pages/utils'")
+    expect(template).toContain('PageConfig')
+    expect(template).toContain('defineConfig')
+  })
+
+  it('React 模板处理空 configImports 不应出错', () => {
+    const routes = [{ path: '/', element: 'Home' }]
+    const emptyImports = new Map<string, ConfigImport>()
+
+    const template = generateReactTemplate(
+      routes,
+      [],
+      [],
+      true,
+      false,
+      emptyImports
+    )
+
+    expect(template).toContain('RouteObject')
+    expect(template).toContain('defineConfig')
+  })
+})
+
+// ============================================================
+// 测试：configImports 在 generateVueTemplate 集成
+// ============================================================
+
+describe('core/templates - generateVueTemplate with configImports 集成', () => {
+  it('Vue 模板应正确包含 configImports 生成的 import 语句', () => {
+    const routes = [{ path: '/', component: 'Home' }]
+
+    const configImports = new Map<string, ConfigImport>()
+    configImports.set('./pages/utils:named:myAction', {
+      name: 'myAction',
+      source: './pages/utils',
+      kind: 'named'
+    })
+
+    const template = generateVueTemplate(
+      routes,
+      [],
+      [],
+      true,
+      false,
+      configImports
+    )
+
+    expect(template).toContain("import { myAction } from './pages/utils'")
+    expect(template).toContain('PageConfig')
+    expect(template).toContain('RouteRecordRaw')
+  })
+
+  it('Vue 模板处理空 configImports 不应出错', () => {
+    const routes = [{ path: '/', component: 'Home' }]
+    const emptyImports = new Map<string, ConfigImport>()
+
+    const template = generateVueTemplate(
+      routes,
+      [],
+      [],
+      true,
+      false,
+      emptyImports
+    )
+
+    expect(template).toContain('RouteRecordRaw')
+    expect(template).toContain('defineConfig')
   })
 })
