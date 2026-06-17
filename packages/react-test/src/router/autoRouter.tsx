@@ -107,7 +107,7 @@ export const routes: RouteObject[] = [
                 path: '',
                 index: true,
                 element: <PagesUserId />,
-                action: async () => {
+                action: async function () {
                   const abc = () => {}
                   return abc()
                 },

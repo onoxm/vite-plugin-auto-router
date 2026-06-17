@@ -60,7 +60,10 @@ export const getBasename = (filePath: string, ext?: string): string => {
 }
 
 export const getDirname = (filePath: string): string => {
-  return path.dirname(filePath)
+  const dir = path.dirname(filePath)
+  // 根级文件：'/index.tsx' 或 'index.tsx' 都应返回空字符串
+  if (dir === '.' || dir === '/' || dir === '') return ''
+  return dir
 }
 
 export const getComponentExt = (

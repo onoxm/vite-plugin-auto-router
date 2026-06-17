@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { hasDefaultExportByAST, parseConfigFile } from './ast-parser'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
 const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
@@ -91,6 +92,10 @@ export function hasDefaultExport(filePath: string): boolean {
       return false
     }
 
+    // 1. 优先使用 AST 解析（精确，忽略注释和字符串中的匹配）
+    if (hasDefaultExportByAST(filePath)) return true
+
+    // 2. 回退到正则（简单场景兜底）
     const content = fs.readFileSync(filePath, 'utf-8')
     return DEFAULT_EXPORT_REGEX.test(content)
   } catch (error) {
@@ -101,6 +106,13 @@ export function hasDefaultExport(filePath: string): boolean {
 
 export function getDefaultExportContent(filePath: string) {
   try {
+    // 1. 优先使用 AST 解析（支持多行、defineConfig、函数属性等复杂场景）
+    const astResult = parseConfigFile(filePath)
+    if (astResult && Object.keys(astResult).length > 0) {
+      return astResult
+    }
+
+    // 2. 回退到正则 + new Function（简单场景兜底）
     const content = fs.readFileSync(filePath, 'utf-8')
 
     const match = content.match(/export\s+default\s+([\s\S]*?)(?=\n\w|$)/)
@@ -218,6 +230,104 @@ function findMatchingParen(str: string, startIndex: number): number {
   return -1
 }
 
+/**
+ * 将多行函数源码压缩为单行并在块体内的语句末尾补充分号
+ * 例如：
+ *   async function () {
+ *     const abc = () => {}
+ *     return abc()
+ *   }
+ * 变成：
+ *   async function () { const abc = () => {}; return abc(); }
+ *
+ * 对于表达式体箭头函数（如 `async ({ p }) => await { p }`），仅压缩空白，不补充分号
+ */
+export const minifyFunctionSource = (src: string): string => {
+  const trimmed = src.trim()
+
+  // 检测是否有块体
+  const hasBlockBody = detectFunctionBlockBody(trimmed)
+  if (!hasBlockBody) {
+    // 表达式体箭头函数：只需压缩空白
+    return trimmed.replace(/\s+/g, ' ').trim()
+  }
+
+  // 找到函数体起始 { 的位置
+  const bodyStart = findFunctionBlockStart(trimmed)
+  if (bodyStart < 0) {
+    return trimmed.replace(/\s+/g, ' ').trim()
+  }
+
+  const header = trimmed.substring(0, bodyStart + 1) // 包括 {
+  const bodyWithBrace = trimmed.substring(bodyStart + 1)
+  const lastClose = bodyWithBrace.lastIndexOf('}')
+  if (lastClose < 0) {
+    return trimmed.replace(/\s+/g, ' ').trim()
+  }
+  const body = bodyWithBrace.substring(0, lastClose)
+  const footer = bodyWithBrace.substring(lastClose)
+
+  // 处理函数体内容
+  const bodyLines = body.split('\n')
+  const processed: string[] = []
+  for (const rawLine of bodyLines) {
+    const line = rawLine.trim()
+    if (line === '') continue
+    if (
+      line.endsWith('{') ||
+      line === '}' ||
+      line.startsWith('}') ||
+      line.endsWith(';') ||
+      line.endsWith(',')
+    ) {
+      processed.push(line)
+      continue
+    }
+    processed.push(line + ';')
+  }
+
+  const bodyMinified = processed.join(' ').replace(/\s+/g, ' ').trim()
+  const headerMinified = header.replace(/\s+/g, ' ').trim()
+  const footerMinified = footer.replace(/\s+/g, ' ').trim()
+  return `${headerMinified} ${bodyMinified} ${footerMinified}`
+}
+
+function detectFunctionBlockBody(src: string): boolean {
+  const trimmed = src.trim()
+  if (!trimmed.endsWith('}')) return false
+  let depth = 0
+  for (let i = trimmed.length - 1; i >= 0; i--) {
+    const ch = trimmed[i]
+    if (ch === '}') depth++
+    else if (ch === '{') {
+      depth--
+      if (depth === 0) {
+        const before = trimmed.substring(0, i).trim()
+        if (before.endsWith('=>')) return true
+        if (before.endsWith(')')) {
+          if (/^(async\s+)?function\b/.test(trimmed)) return true
+          if (/=>\s*$/.test(before)) return true
+        }
+        return false
+      }
+    }
+  }
+  return false
+}
+
+function findFunctionBlockStart(src: string): number {
+  let depth = 0
+  for (let i = src.length - 1; i >= 0; i--) {
+    const ch = src[i]
+    if (ch === '}') depth++
+    else if (ch === '{') {
+      depth--
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
 export const formatFunction = <T extends Record<string, unknown>>(
   filePath: string,
   content: T,
@@ -230,7 +340,7 @@ export const formatFunction = <T extends Record<string, unknown>>(
       result[key] = functionKey
       cachedFunctions.set(
         functionKey,
-        `<start>${convertFunctionToArrow(value.toString())}</end>`
+        `<start>${minifyFunctionSource(convertFunctionToArrow(value.toString()))}</end>`
       )
     } else {
       result[key] = value
@@ -253,7 +363,13 @@ export const hasDuplicateProperty = <T>(
 }
 
 export function removeCustomTagFunctionFromJSXAll(str: string): string {
-  return str.replace(/"<start>([\s\S]*?)<\/end>"/g, '$1')
+  return str.replace(/"<start>([\s\S]*?)<\/end>"/g, (_, inner) => {
+    try {
+      return JSON.parse('"' + inner + '"')
+    } catch {
+      return inner.replace(/\\n/g, '\n').replace(/\\"/g, '"')
+    }
+  })
 }
 
 export const replaceBracketsWithColon = (path: string): string => {

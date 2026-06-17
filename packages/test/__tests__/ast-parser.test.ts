@@ -1,0 +1,502 @@
+/**
+ * ast-parser 单元测试（轻量解析器版本，无 babel 依赖）
+ * @description 覆盖配置文件解析的 6+ 边界场景
+ */
+
+import { describe, expect, it } from 'vitest'
+import {
+  hasDefaultExportInContent,
+  parseConfigContent,
+  parseObjectExpression
+} from '../../plugin/src/utils/ast-parser'
+
+// ============================================================================
+// 辅助：统一对比结果对象是否与期望一致
+// ============================================================================
+
+function expectResult(
+  result: Record<string, unknown> | null
+): Record<string, unknown> {
+  expect(result).not.toBeNull()
+  return result as Record<string, unknown>
+}
+
+// ============================================================================
+// 场景 1：纯对象字面量 — 简单属性
+// ============================================================================
+
+describe('场景 1：纯对象字面量', () => {
+  it('解析基础字符串属性', () => {
+    const src = `export default { name: 'home' }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+
+  it('解析多个属性', () => {
+    const src = `export default { type: 'wrap', name: 'home' }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ type: 'wrap', name: 'home' })
+  })
+
+  it('使用双引号字符串', () => {
+    const src = `export default { name: "home" }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+
+  it('带分号结尾', () => {
+    const src = `export default { name: 'home' };`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+
+  it('空对象', () => {
+    const src = `export default {}`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({})
+  })
+
+  it('parseObjectExpression 直接解析', () => {
+    const result = expectResult(parseObjectExpression(`{ name: 'home' }`))
+    expect(result).toEqual({ name: 'home' })
+  })
+
+  it('带括号包裹的对象', () => {
+    const result = expectResult(parseObjectExpression(`({ name: 'home' })`))
+    expect(result).toEqual({ name: 'home' })
+  })
+})
+
+// ============================================================================
+// 场景 2：defineConfig 函数调用包装（最常见的用户书写形式）
+// ============================================================================
+
+describe('场景 2：defineConfig 函数调用包装', () => {
+  it('defineConfig({ name: "home" })', () => {
+    const src = `import { defineConfig } from '@/router/autoRouter'
+export default defineConfig({
+  name: 'home'
+})`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+
+  it('defineConfig 带 import 但未使用 defineConfig 返回', () => {
+    const src = `export default defineConfig({ type: 'wrap' })`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ type: 'wrap' })
+  })
+
+  it('任意包装函数名（非 defineConfig）', () => {
+    const src = `export default createRouter({ path: '/home' })`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ path: '/home' })
+  })
+
+  it('defineConfig 无参数', () => {
+    const src = `export default defineConfig()`
+    const result = parseConfigContent(src)
+    expect(result === null || Object.keys(result).length === 0).toBe(true)
+  })
+
+  it('defineConfig 第一个参数是对象', () => {
+    const src = `export default defineConfig({ name: 'home' }, extraArgs)`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+})
+
+// ============================================================================
+// 场景 3：包含箭头函数属性（React Router loader/action 典型场景）
+// ============================================================================
+
+describe('场景 3：包含箭头函数属性', () => {
+  it('单行箭头函数（返回对象字面量）', () => {
+    const src = `export default { loader: ({ params }) => ({ params }) }`
+    const result = expectResult(parseConfigContent(src))
+    expect(typeof result.loader).toBe('string')
+    expect(result.loader as string).toContain('params')
+    expect(result.loader as string).toContain('<start>')
+    expect(result.loader as string).toContain('</end>')
+  })
+
+  it('多行箭头函数（带块体）', () => {
+    const src = `export default {
+  loader: ({ params }) => {
+    return { params }
+  }
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(typeof result.loader).toBe('string')
+    expect(result.loader as string).toContain('return')
+  })
+
+  it('普通函数表达式', () => {
+    const src = `export default {
+  loader: function({ params }) {
+    return { params }
+  }
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(typeof result.loader).toBe('string')
+    expect(result.loader as string).toContain('function')
+  })
+
+  it('defineConfig + 箭头函数属性', () => {
+    const src = `export default defineConfig({
+  loader: ({ params }) => {
+    return { params }
+  }
+})`
+    const result = expectResult(parseConfigContent(src))
+    expect(typeof result.loader).toBe('string')
+    expect(result.loader as string).toContain('return')
+  })
+
+  it('async 函数属性', () => {
+    const src = `export default {
+  loader: async ({ params }) => {
+    const data = await fetchData(params)
+    return data
+  }
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(typeof result.loader).toBe('string')
+    expect(result.loader as string).toContain('async')
+    expect(result.loader as string).toContain('await')
+  })
+})
+
+// ============================================================================
+// 场景 4：嵌套对象 / meta 复杂结构（数组、数字、布尔混合）
+// ============================================================================
+
+describe('场景 4：嵌套对象与 meta 复杂结构', () => {
+  it('两层嵌套对象', () => {
+    const src = `export default {
+  meta: { title: 'Home Page', requiresAuth: true }
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({
+      meta: { title: 'Home Page', requiresAuth: true }
+    })
+  })
+
+  it('三层嵌套对象', () => {
+    const src = `export default {
+  meta: {
+    title: 'Home',
+    layout: { header: true, footer: false }
+  }
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({
+      meta: { title: 'Home', layout: { header: true, footer: false } }
+    })
+  })
+
+  it('数字、布尔、null、负数混合', () => {
+    const src = `export default { count: 42, flag: true, nothing: null, neg: -1 }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({
+      count: 42,
+      flag: true,
+      nothing: null,
+      neg: -1
+    })
+  })
+
+  it('数组属性', () => {
+    const src = `export default { roles: ['admin', 'user'] }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ roles: ['admin', 'user'] })
+  })
+
+  it('数组包含对象', () => {
+    const src = `export default { items: [{ id: 1, name: 'a' }, { id: 2, name: 'b' }] }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({
+      items: [
+        { id: 1, name: 'a' },
+        { id: 2, name: 'b' }
+      ]
+    })
+  })
+
+  it('字符串键名（带引号）', () => {
+    const src = `export default { 'path': '/home', "name": "home" }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ path: '/home', name: 'home' })
+  })
+
+  it('数字键名', () => {
+    const src = `export default { 0: 'zero', 1: 'one' }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result['0']).toBe('zero')
+    expect(result['1']).toBe('one')
+  })
+})
+
+// ============================================================================
+// 场景 5：模板字符串 / 复杂表达式（静态求值不可行 → 源码捕获）
+// ============================================================================
+
+describe('场景 5：模板字符串与复杂表达式', () => {
+  it('模板字符串路径（含 \${} 插值）', () => {
+    const src = `export default { path: \`/user/\${id}\` }`
+    const result = expectResult(parseConfigContent(src))
+    expect(typeof result.path).toBe('string')
+    expect((result.path as string).startsWith('<start>')).toBe(true)
+    expect((result.path as string).includes('user')).toBe(true)
+  })
+
+  it('标识符作为值（变量引用）', () => {
+    const src = `export default { version: VERSION_NUMBER }`
+    const result = expectResult(parseConfigContent(src))
+    expect(typeof result.version).toBe('string')
+    expect(result.version as string).toContain('VERSION_NUMBER')
+  })
+
+  it('成员表达式', () => {
+    const src = `export default { title: config.title }`
+    const result = expectResult(parseConfigContent(src))
+    expect(typeof result.title).toBe('string')
+    expect(result.title as string).toContain('config.title')
+  })
+
+  it('字符串内的转义字符', () => {
+    const src = `export default { text: 'a\\nb\\'c' }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result.text).toBe(`a\nb'c`)
+  })
+})
+
+// ============================================================================
+// 场景 6：变量追踪 — export default foo（拆分声明与导出）
+// ============================================================================
+
+describe('场景 6：变量追踪 — export default foo', () => {
+  it('追踪顶层 const 变量', () => {
+    const src = `const config = { name: 'home', type: 'page' }
+export default config`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home', type: 'page' })
+  })
+
+  it('追踪顶层 let 变量', () => {
+    const src = `let config = { path: '/a' }
+export default config`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ path: '/a' })
+  })
+
+  it('追踪被 defineConfig 包装的变量', () => {
+    const src = `const base = { type: 'page' }
+export default defineConfig(base)`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ type: 'page' })
+  })
+
+  it('const + defineConfig 链式包装', () => {
+    const src = `const config = defineConfig({ name: 'home' })
+export default config`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+})
+
+// ============================================================================
+// 场景 7：箭头函数导出 — export default () => ({ ... })
+// ============================================================================
+
+describe('场景 7：箭头函数导出', () => {
+  it('箭头函数返回对象字面量', () => {
+    const src = `export default () => ({ name: 'home' })`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+
+  it('箭头函数块体内 return 对象', () => {
+    const src = `export default () => {
+  return { name: 'home' }
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+})
+
+// ============================================================================
+// 场景 8：多行配置 / 正则无法处理的格式（轻量解析器对比旧正则）
+// ============================================================================
+
+describe('场景 8：多行配置（旧正则方案会截断）', () => {
+  it('多行 defineConfig + 多行箭头函数', () => {
+    const src = `import { defineConfig } from '@/router/autoRouter'
+
+export default defineConfig({
+  loader: ({ params }) => {
+    return { params }
+  },
+  action: ({ request }) => {
+    return handleForm(request)
+  }
+})`
+    const result = expectResult(parseConfigContent(src))
+    expect(typeof result.loader).toBe('string')
+    expect(typeof result.action).toBe('string')
+    expect(result.loader as string).toContain('return')
+    expect(result.action as string).toContain('handleForm')
+  })
+
+  it('多行纯对象字面量', () => {
+    const src = `export default {
+  name: 'home',
+  type: 'page',
+  meta: {
+    title: 'Home Page',
+    requiresAuth: true,
+    icon: '🏠'
+  }
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({
+      name: 'home',
+      type: 'page',
+      meta: { title: 'Home Page', requiresAuth: true, icon: '🏠' }
+    })
+  })
+
+  it('多行带 import + const 中间变量', () => {
+    const src = `import { baseConfig } from './base'
+const extra = { type: 'wrap' }
+export default {
+  name: 'home'
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+})
+
+// ============================================================================
+// 场景 9：注释干扰保护（旧正则容易误匹配）
+// ============================================================================
+
+describe('场景 9：注释干扰保护', () => {
+  it('行首有注释掉的 export default', () => {
+    const src = `// export default { name: 'old' }
+export default { name: 'new' }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'new' })
+  })
+
+  it('块注释中的 export default', () => {
+    const src = `/* export default { name: 'wrong' } */
+export default { name: 'right' }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'right' })
+  })
+
+  it('字符串中的 "export default"', () => {
+    const src = `const description = 'export default is a keyword';
+export default { name: 'real' }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'real' })
+  })
+
+  it('属性值中的 export default 字符串', () => {
+    const src = `export default { text: 'export default something' }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ text: 'export default something' })
+  })
+
+  it('对象内部的注释', () => {
+    const src = `export default {
+  // 这是一个属性
+  name: 'home',
+  /* 块注释 */
+  type: 'page'
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home', type: 'page' })
+  })
+})
+
+// ============================================================================
+// 场景 10：hasDefaultExport 精确检测（vs 旧正则的误匹配）
+// ============================================================================
+
+describe('场景 10：hasDefaultExportInContent 精确检测', () => {
+  it('检测标准 export default', () => {
+    expect(hasDefaultExportInContent(`export default { name: 'home' }`)).toBe(
+      true
+    )
+  })
+
+  it('检测 defineConfig 包装', () => {
+    expect(
+      hasDefaultExportInContent(`export default defineConfig({ name: 'home' })`)
+    ).toBe(true)
+  })
+
+  it('检测箭头函数', () => {
+    expect(
+      hasDefaultExportInContent(`export default () => ({ name: 'x' })`)
+    ).toBe(true)
+  })
+
+  it('忽略注释中的 export default', () => {
+    expect(
+      hasDefaultExportInContent(`// export default { name: 'home' }`)
+    ).toBe(false)
+  })
+
+  it('忽略字符串中的 export default', () => {
+    expect(hasDefaultExportInContent(`const s = 'export default {}'`)).toBe(
+      false
+    )
+  })
+
+  it('忽略纯命名导出', () => {
+    expect(
+      hasDefaultExportInContent(`export const config = { name: 'home' }`)
+    ).toBe(false)
+  })
+
+  it('检测 export { x as default } 语法', () => {
+    expect(
+      hasDefaultExportInContent(`const x = { name: 'home' }
+export { x as default }`)
+    ).toBe(true)
+  })
+
+  it('空字符串不报错', () => {
+    expect(hasDefaultExportInContent('')).toBe(false)
+  })
+})
+
+// ============================================================================
+// 场景 11：无法解析的场景 — 稳健性（应该返回 null 而非报错）
+// ============================================================================
+
+describe('场景 11：无法解析的场景 — 稳健性', () => {
+  it('空字符串返回 null', () => {
+    const result = parseConfigContent('')
+    expect(result === null).toBe(true)
+  })
+
+  it('仅 import 语句', () => {
+    const result = parseConfigContent(`import x from './module'`)
+    expect(result).toBe(null)
+  })
+
+  it('完全乱码的 JS', () => {
+    const result = parseConfigContent('this is not javascript at all')
+    expect(result).toBe(null)
+  })
+
+  it('export default 指向无法静态解析的函数调用', () => {
+    const src = `export default someFunction()`
+    const result = parseConfigContent(src)
+    expect(result).toBe(null)
+  })
+})
