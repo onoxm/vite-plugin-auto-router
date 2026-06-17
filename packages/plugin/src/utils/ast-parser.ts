@@ -688,6 +688,10 @@ function parseObjectLiteral(
     }
     // 读取 key
     pos = skipSpaces(src, pos)
+    if (src[pos] === '}') {
+      pos++
+      return { value: result, end: pos }
+    }
     let key: string | null = null
     // key 可能是：字符串字面量 / 数字字面量 / 标识符
     if (src[pos] === '"' || src[pos] === "'") {
@@ -748,6 +752,10 @@ function parseArrayLiteral(
       return { value: result, end: pos }
     }
     pos = skipSpaces(src, pos)
+    if (src[pos] === ']') {
+      pos++
+      return { value: result, end: pos }
+    }
     // 空槽位（连续逗号）
     if (src[pos] === ',') {
       result.push(undefined)
@@ -882,18 +890,52 @@ function parseAnyValue(
  *   - exportDefaultPos: export default 之后 value 的起始位置（-1 表示没找到）
  *   - topLevelVars: 顶层变量 name → init 起始位置
  */
+interface ImportInfo {
+  source: string
+  kind: 'default' | 'named' | 'namespace'
+  exported?: string
+}
+
 interface TopLevelScan {
   exportDefaultPos: number
   topLevelVars: Map<string, number>
   // 为 export { x as default } 或 export default <ident> 场景存引用名
   exportDefaultRefName: string | null
+  imports: Map<string, ImportInfo>
+}
+
+function readFromSource(src: string, pos: number): string | null {
+  // 从 pos 开始，跳过空白，找 from 关键字，再跳过空白，读字符串字面量
+  let p = pos
+  const fromKw = readIdentifier(src, skipSpaces(src, p))
+  if (fromKw && fromKw.name === 'from') {
+    p = fromKw.end
+  } else {
+    // 没找到 from，向前找（可能是其他格式）
+    // 尝试从 pos 开始找下一个字符串字面量（忽略 , } 等）
+    const strStart = src.indexOf("'", pos)
+    const strStartD = src.indexOf('"', pos)
+    const s =
+      strStart >= 0 && (strStartD < 0 || strStart < strStartD)
+        ? strStart
+        : strStartD
+    if (s >= 0) {
+      const str = readStringLiteral(src, s)
+      return str ? str.value : null
+    }
+    return null
+  }
+  const strPos = skipSpaces(src, p)
+  const str = readStringLiteral(src, strPos)
+  return str ? str.value : null
 }
 
 function scanTopLevel(src: string): TopLevelScan {
   const result: TopLevelScan = {
     exportDefaultPos: -1,
     topLevelVars: new Map(),
-    exportDefaultRefName: null
+    exportDefaultRefName: null,
+    imports: new Map()
   }
   let pos = 0
   while (pos < src.length) {
@@ -918,6 +960,120 @@ function scanTopLevel(src: string): TopLevelScan {
     // 可能是关键字
     const ident = readIdentifier(src, pos)
     if (ident) {
+      // --- import ---
+      if (ident.name === 'import') {
+        const afterImport = skipSpaces(src, ident.end)
+        // import 'foo' （纯副作用导入）
+        if (src[afterImport] === '"' || src[afterImport] === "'") {
+          const s = readStringLiteral(src, afterImport)
+          if (s) pos = s.end
+          else pos = ident.end
+          continue
+        }
+        // import x from 'foo'
+        // import { a, b as c } from 'foo'
+        // import * as ns from 'foo'
+        // import def, { a } from 'foo'
+        const braceIdx = src.indexOf('{', afterImport)
+        const starIdx = src.indexOf('*', afterImport)
+        const fromIdx = src.indexOf('from', afterImport)
+        let specifiersEnd = afterImport
+        if (braceIdx >= 0 && (fromIdx < 0 || braceIdx < fromIdx)) {
+          const braceEnd = findMatchingBracket(src, braceIdx, '{', '}')
+          if (braceEnd >= 0) {
+            const inside = src.slice(braceIdx + 1, braceEnd).trim()
+            if (inside) {
+              inside.split(',').forEach(spec => {
+                const trimmed = spec.trim()
+                if (!trimmed) return
+                const asIdx = trimmed.indexOf(' as ')
+                const name =
+                  asIdx >= 0 ? trimmed.slice(0, asIdx).trim() : trimmed
+                const alias =
+                  asIdx >= 0 ? trimmed.slice(asIdx + 3).trim() : name
+                const fromStr = readFromSource(src, braceEnd)
+                if (alias && fromStr) {
+                  result.imports.set(alias, {
+                    source: fromStr,
+                    kind: 'named',
+                    exported: name
+                  })
+                }
+              })
+            }
+            specifiersEnd = braceEnd + 1
+          }
+        } else if (starIdx >= 0 && (fromIdx < 0 || starIdx < fromIdx)) {
+          const asWordEnd = skipSpaces(src, starIdx + 1)
+          const asWord = readIdentifier(src, asWordEnd)
+          if (asWord && asWord.name === 'as') {
+            const nsIdent = readIdentifier(src, skipSpaces(src, asWord.end))
+            if (nsIdent) {
+              const fromStr = readFromSource(src, nsIdent.end)
+              if (fromStr) {
+                result.imports.set(nsIdent.name, {
+                  source: fromStr,
+                  kind: 'namespace'
+                })
+              }
+              specifiersEnd = nsIdent.end
+            }
+          }
+        } else {
+          // import def from 'foo' 或 import def, { a } from 'foo'
+          const defIdent = readIdentifier(src, afterImport)
+          if (
+            defIdent &&
+            defIdent.name !== 'from' &&
+            defIdent.name !== 'type'
+          ) {
+            const fromStr = readFromSource(src, defIdent.end)
+            if (fromStr) {
+              result.imports.set(defIdent.name, {
+                source: fromStr,
+                kind: 'default'
+              })
+            }
+            specifiersEnd = defIdent.end
+            // 可能还有 , { a, b } from 'foo'
+            const nextComma = skipSpaces(src, defIdent.end)
+            if (src[nextComma] === ',') {
+              const afterComma = skipSpaces(src, nextComma + 1)
+              if (src[afterComma] === '{') {
+                const braceEnd = findMatchingBracket(src, afterComma, '{', '}')
+                if (braceEnd >= 0) {
+                  const inside = src.slice(afterComma + 1, braceEnd).trim()
+                  if (inside) {
+                    inside.split(',').forEach(spec => {
+                      const trimmed = spec.trim()
+                      if (!trimmed) return
+                      const asIdx = trimmed.indexOf(' as ')
+                      const name =
+                        asIdx >= 0 ? trimmed.slice(0, asIdx).trim() : trimmed
+                      const alias =
+                        asIdx >= 0 ? trimmed.slice(asIdx + 3).trim() : name
+                      const fromStr2 = readFromSource(src, braceEnd)
+                      if (alias && fromStr2) {
+                        result.imports.set(alias, {
+                          source: fromStr2,
+                          kind: 'named',
+                          exported: name
+                        })
+                      }
+                    })
+                  }
+                  specifiersEnd = braceEnd + 1
+                }
+              }
+            }
+          }
+        }
+        pos = specifiersEnd
+        // 跳过剩余到行尾
+        while (pos < src.length && src[pos] !== '\n' && src[pos] !== ';') pos++
+        if (src[pos] === ';') pos++
+        continue
+      }
       // --- export default ---
       if (ident.name === 'export') {
         const after = skipSpaces(src, ident.end)
@@ -1196,10 +1352,36 @@ export function parseConfigContent(
   _filePath?: string
 ): Record<string, unknown> | null {
   try {
-    return parseConfigContentInternal(content)
+    const result = parseConfigContentInternal(content)
+    if (result) {
+      const imports = scanForImports(content)
+      if (imports.size > 0) {
+        const importArray: Array<{
+          name: string
+          source: string
+          kind: 'default' | 'named' | 'namespace'
+          exported?: string
+        }> = []
+        for (const [name, info] of imports) {
+          importArray.push({ name, ...info })
+        }
+        Object.defineProperty(result, '_imports', {
+          value: importArray,
+          enumerable: false,
+          configurable: true,
+          writable: true
+        })
+      }
+    }
+    return result
   } catch {
     return null
   }
+}
+
+function scanForImports(src: string): Map<string, ImportInfo> {
+  const scan = scanTopLevel(src)
+  return scan.imports
 }
 
 /**

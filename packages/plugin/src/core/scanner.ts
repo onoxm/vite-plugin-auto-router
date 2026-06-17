@@ -1,3 +1,4 @@
+import path from 'node:path'
 import {
   extractIdentifier,
   formatFunction,
@@ -32,6 +33,12 @@ export interface SharedScanContext {
   cachedRoutes: Map<string, CachedRoute>
   componentNames: Set<string>
   cachedFunctions: Map<string, string>
+  cachedConfigImports: Array<{
+    name: string
+    source: string
+    kind: 'default' | 'named' | 'namespace'
+    exported?: string
+  }>
 }
 
 function processComponentFile(
@@ -67,6 +74,53 @@ function processConfigFile(
   const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
   const content = getDefaultExportContent(filePath)
   if (content && typeof content === 'object') {
+    // 提取 import 信息，转换路径后存入 ctx
+    const imports = (
+      content as unknown as {
+        _imports?: Array<{
+          name: string
+          source: string
+          kind: 'default' | 'named' | 'namespace'
+          exported?: string
+        }>
+      }
+    )._imports
+    if (Array.isArray(imports) && imports.length > 0) {
+      const configDir = path.dirname(filePath)
+      const targetDir = path.dirname(ctx.targetPath)
+      for (const imp of imports) {
+        // 跳过 defineConfig - 生成的路由文件本身已经定义了这个函数
+        if (imp.name === 'defineConfig') continue
+        // 处理路径别名 @/ → src/
+        let source = imp.source
+        if (source.startsWith('@/')) {
+          const srcDir = path.resolve(ctx.projectRoot, 'src')
+          const absPath = path.resolve(srcDir, source.slice(2))
+          source = path.relative(targetDir, absPath)
+        } else {
+          const resolvedSource = path.resolve(configDir, source)
+          source = path.relative(targetDir, resolvedSource)
+        }
+        // 转换为 POSIX 风格并确保以 ./ 或 ../ 开头
+        let normalized = source.replace(/\\/g, '/')
+        if (!normalized.startsWith('.') && !normalized.startsWith('/')) {
+          normalized = './' + normalized
+        }
+        // 去重：检查同名 + 同 source 的 import 是否已经存在
+        const exists = ctx.cachedConfigImports.some(
+          existing =>
+            existing.name === imp.name && existing.source === normalized
+        )
+        if (!exists) {
+          ctx.cachedConfigImports.push({
+            name: imp.name,
+            source: normalized,
+            kind: imp.kind,
+            exported: imp.exported
+          })
+        }
+      }
+    }
     configsMap[`/${relativeProjectPath}`] = formatFunction(
       relativeProjectPath,
       content,

@@ -14,6 +14,7 @@ import PagesUser from './../pages/user/index.tsx'
 import PagesUserId from './../pages/user/[id]/index.tsx'
 import PagesUserIdUid from './../pages/user/[id]/[uid].tsx'
 import PagesRoot from './../pages/__root__.tsx'
+import { myAction, myLoader } from '../utils'
 
 type PageConfig = Partial<
   Omit<RouteObject, 'Component' | 'element' | 'children'> & {
@@ -74,7 +75,11 @@ export const routes: RouteObject[] = [
                 path: '',
                 index: true,
                 element: <PagesLibId />,
+                action: async function () {
+                  return myAction()
+                },
                 loader: ({ params }) => {
+                  myLoader()
                   return { params }
                 }
               }
@@ -108,7 +113,9 @@ export const routes: RouteObject[] = [
                 index: true,
                 element: <PagesUserId />,
                 action: async function () {
-                  const abc = () => {}
+                  const abc = () => {
+                    myAction()
+                  }
                   return abc()
                 },
                 loader: async ({ params }) => await { params }

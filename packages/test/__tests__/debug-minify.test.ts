@@ -22,7 +22,9 @@ describe('minify function source - 单行压缩', () => {
     console.log('action:', action)
     console.log('loader:', loader)
 
-    expect(action).toBe('async function () { const abc = () => {}; return abc(); }')
+    expect(action).toBe(
+      'async function () { const abc = () => {}; return abc(); }'
+    )
     expect(loader).toBe('async ({ params }) => await { params }')
   })
 
@@ -51,8 +53,8 @@ describe('minify function source - 单行压缩', () => {
     const result = parseConfigContent(src)
     const output = unwrap(result!.action)
     console.log('nested:', output)
-    expect(output).toContain("if (true) {")
-    expect(output).toContain("console.log(1);")
+    expect(output).toContain('if (true) {')
+    expect(output).toContain('console.log(1);')
     expect(output).toContain("return 'ok';")
     expect(output).not.toContain('\n')
   })
