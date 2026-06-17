@@ -3,8 +3,15 @@ import { parseConfigContent } from '../../plugin/src/utils/ast-parser'
 import { minifyFunctionSource } from '../../plugin/src/utils/helpers'
 
 function unwrap(s: unknown): string {
-  if (typeof s !== 'string') return ''
-  return s.replace(/^<start>|<\/end>$/g, '')
+  if (typeof s === 'string') return s
+  if (
+    s &&
+    typeof s === 'object' &&
+    (s as { __code?: unknown }).__code === true
+  ) {
+    return (s as { source: string }).source
+  }
+  return ''
 }
 
 describe('minify function source - 单行压缩', () => {
@@ -17,8 +24,8 @@ describe('minify function source - 单行压缩', () => {
   loader: async ({ params }) => await { params }
 }`
     const result = parseConfigContent(src)
-    const action = unwrap(result!.action)
-    const loader = unwrap(result!.loader)
+    const action = minifyFunctionSource(unwrap(result!.action))
+    const loader = minifyFunctionSource(unwrap(result!.loader))
     console.log('action:', action)
     console.log('loader:', loader)
 
@@ -36,7 +43,7 @@ describe('minify function source - 单行压缩', () => {
   }
 }`
     const result = parseConfigContent(src)
-    const output = unwrap(result!.loader)
+    const output = minifyFunctionSource(unwrap(result!.loader))
     console.log('result:', output)
     expect(output).toBe('function ({ params }) { const a = 1; return a; }')
   })
@@ -51,7 +58,7 @@ describe('minify function source - 单行压缩', () => {
   }
 }`
     const result = parseConfigContent(src)
-    const output = unwrap(result!.action)
+    const output = minifyFunctionSource(unwrap(result!.action))
     console.log('nested:', output)
     expect(output).toContain('if (true) {')
     expect(output).toContain('console.log(1);')

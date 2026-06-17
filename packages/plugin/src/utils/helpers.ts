@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { hasDefaultExportByAST, parseConfigFile } from './ast-parser'
+import { isCodeFragment } from './code-fragment'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
 const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
@@ -364,8 +365,8 @@ function insertSemicolonsInBody(body: string): string {
       // —— Step 1: 在 } 之前补 ; ——
       // 如果是函数体或对象字面量内部，检查 } 前面是否需要分号
       // 例如: { myAction() }  →  { myAction(); }
-      // 但对象字面量内部的 { a: 1 } 不应加 ;
-      if (popped === 'fn') {
+      // 同样控制块（if/for/while 等）内部也需要
+      if (popped === 'fn' || popped === 'ctrl') {
         const trimmedBeforeClose = result.replace(/\s+$/, '')
         const lastCharBefore =
           trimmedBeforeClose.length > 0
@@ -562,21 +563,13 @@ export const formatFunction = <T extends Record<string, unknown>>(
       result[key] = functionKey
       cachedFunctions.set(
         functionKey,
-        `<start>${minifyFunctionSource(convertFunctionToArrow(value.toString()))}</end>`
+        minifyFunctionSource(convertFunctionToArrow(value.toString()))
       )
-    } else if (
-      typeof value === 'string' &&
-      value.startsWith('<start>') &&
-      value.endsWith('</end>')
-    ) {
-      // 来自 ast-parser 的字符串形式函数
-      const inner = value.substring(7, value.length - 6)
+    } else if (isCodeFragment(value)) {
+      // 来自 ast-parser 的 CodeFragment（函数 / 组件名 / 标识符等）
       const functionKey = `${filePath}-${key}`
       result[key] = functionKey
-      cachedFunctions.set(
-        functionKey,
-        `<start>${minifyFunctionSource(inner)}</end>`
-      )
+      cachedFunctions.set(functionKey, minifyFunctionSource(value.source))
     } else {
       result[key] = value
     }
@@ -595,16 +588,6 @@ export const hasDuplicateProperty = <T>(
     seen.add(value)
   }
   return false
-}
-
-export function removeCustomTagFunctionFromJSXAll(str: string): string {
-  return str.replace(/"<start>([\s\S]*?)<\/end>"/g, (_, inner) => {
-    try {
-      return JSON.parse('"' + inner + '"')
-    } catch {
-      return inner.replace(/\\n/g, '\n').replace(/\\"/g, '"')
-    }
-  })
 }
 
 export const replaceBracketsWithColon = (path: string): string => {

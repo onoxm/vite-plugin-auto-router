@@ -21,6 +21,20 @@ function expectResult(
   return result as Record<string, unknown>
 }
 
+function isCodeFragment(v: unknown): v is { __code: true; source: string } {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    (v as { __code?: unknown }).__code === true
+  )
+}
+
+function unwrap(v: unknown): string {
+  if (isCodeFragment(v)) return v.source
+  if (typeof v === 'string') return v
+  return ''
+}
+
 // ============================================================================
 // 场景 1：纯对象字面量 — 简单属性
 // ============================================================================
@@ -114,10 +128,8 @@ describe('场景 3：包含箭头函数属性', () => {
   it('单行箭头函数（返回对象字面量）', () => {
     const src = `export default { loader: ({ params }) => ({ params }) }`
     const result = expectResult(parseConfigContent(src))
-    expect(typeof result.loader).toBe('string')
-    expect(result.loader as string).toContain('params')
-    expect(result.loader as string).toContain('<start>')
-    expect(result.loader as string).toContain('</end>')
+    expect(isCodeFragment(result.loader)).toBe(true)
+    expect(unwrap(result.loader)).toContain('params')
   })
 
   it('多行箭头函数（带块体）', () => {
@@ -127,8 +139,8 @@ describe('场景 3：包含箭头函数属性', () => {
   }
 }`
     const result = expectResult(parseConfigContent(src))
-    expect(typeof result.loader).toBe('string')
-    expect(result.loader as string).toContain('return')
+    expect(isCodeFragment(result.loader)).toBe(true)
+    expect(unwrap(result.loader)).toContain('return')
   })
 
   it('普通函数表达式', () => {
@@ -138,8 +150,8 @@ describe('场景 3：包含箭头函数属性', () => {
   }
 }`
     const result = expectResult(parseConfigContent(src))
-    expect(typeof result.loader).toBe('string')
-    expect(result.loader as string).toContain('function')
+    expect(isCodeFragment(result.loader)).toBe(true)
+    expect(unwrap(result.loader)).toContain('function')
   })
 
   it('defineConfig + 箭头函数属性', () => {
@@ -149,8 +161,8 @@ describe('场景 3：包含箭头函数属性', () => {
   }
 })`
     const result = expectResult(parseConfigContent(src))
-    expect(typeof result.loader).toBe('string')
-    expect(result.loader as string).toContain('return')
+    expect(isCodeFragment(result.loader)).toBe(true)
+    expect(unwrap(result.loader)).toContain('return')
   })
 
   it('async 函数属性', () => {
@@ -161,9 +173,9 @@ describe('场景 3：包含箭头函数属性', () => {
   }
 }`
     const result = expectResult(parseConfigContent(src))
-    expect(typeof result.loader).toBe('string')
-    expect(result.loader as string).toContain('async')
-    expect(result.loader as string).toContain('await')
+    expect(isCodeFragment(result.loader)).toBe(true)
+    expect(unwrap(result.loader)).toContain('async')
+    expect(unwrap(result.loader)).toContain('await')
   })
 })
 
@@ -245,23 +257,22 @@ describe('场景 5：模板字符串与复杂表达式', () => {
   it('模板字符串路径（含 \${} 插值）', () => {
     const src = `export default { path: \`/user/\${id}\` }`
     const result = expectResult(parseConfigContent(src))
-    expect(typeof result.path).toBe('string')
-    expect((result.path as string).startsWith('<start>')).toBe(true)
-    expect((result.path as string).includes('user')).toBe(true)
+    expect(isCodeFragment(result.path)).toBe(true)
+    expect(unwrap(result.path)).toContain('user')
   })
 
   it('标识符作为值（变量引用）', () => {
     const src = `export default { version: VERSION_NUMBER }`
     const result = expectResult(parseConfigContent(src))
-    expect(typeof result.version).toBe('string')
-    expect(result.version as string).toContain('VERSION_NUMBER')
+    expect(isCodeFragment(result.version)).toBe(true)
+    expect(unwrap(result.version)).toContain('VERSION_NUMBER')
   })
 
   it('成员表达式', () => {
     const src = `export default { title: config.title }`
     const result = expectResult(parseConfigContent(src))
-    expect(typeof result.title).toBe('string')
-    expect(result.title as string).toContain('config.title')
+    expect(isCodeFragment(result.title)).toBe(true)
+    expect(unwrap(result.title)).toContain('config.title')
   })
 
   it('字符串内的转义字符', () => {
@@ -342,10 +353,10 @@ export default defineConfig({
   }
 })`
     const result = expectResult(parseConfigContent(src))
-    expect(typeof result.loader).toBe('string')
-    expect(typeof result.action).toBe('string')
-    expect(result.loader as string).toContain('return')
-    expect(result.action as string).toContain('handleForm')
+    expect(isCodeFragment(result.loader)).toBe(true)
+    expect(isCodeFragment(result.action)).toBe(true)
+    expect(unwrap(result.loader)).toContain('return')
+    expect(unwrap(result.action)).toContain('handleForm')
   })
 
   it('多行纯对象字面量', () => {

@@ -1,3 +1,4 @@
+export * from './code-fragment'
 export * from './constants'
 export * from './files'
 export * from './helpers'

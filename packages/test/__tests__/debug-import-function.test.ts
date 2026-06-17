@@ -2,8 +2,23 @@ import { describe, expect, it } from 'vitest'
 import { parseConfigContent } from '../../plugin/src/utils/ast-parser'
 
 function unwrap(s: unknown): string {
-  if (typeof s !== 'string') return ''
-  return s.replace(/^<start>|<\/end>$/g, '')
+  if (typeof s === 'string') return s
+  if (
+    s &&
+    typeof s === 'object' &&
+    (s as { __code?: unknown }).__code === true
+  ) {
+    return (s as { source: string }).source
+  }
+  return ''
+}
+
+function isCodeFragment(v: unknown): v is { __code: true; source: string } {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    (v as { __code?: unknown }).__code === true
+  )
 }
 
 describe('跨文件 import 函数的解析行为', () => {
@@ -19,11 +34,11 @@ export default {
     console.log('import case result:', result)
 
     // AST 解析只能看到标识符——无法获取函数源码
-    // result.action 应该是字符串形式的标识符名
+    // result.action 应该是 CodeFragment 对象包装的标识符名
     const action = unwrap(result?.action)
     console.log('action value:', action)
     // 无法获取函数源码——只能拿到标识符本身
-    expect(typeof result?.action).toBe('string')
+    expect(isCodeFragment(result?.action)).toBe(true)
   })
 
   it('函数从别处 import（通过 defineConfig 包装）', () => {
@@ -36,7 +51,11 @@ const config = {
 export default config`
     const result = parseConfigContent(src)
     console.log('defineConfig import case:', result)
-    expect(typeof result?.action).toBe('string')
+    // 顶层变量 config 是对象字面量，会被展开，但 sharedAction 被包装为 CodeFragment
+    const action = unwrap(result?.action)
+    console.log('action value:', action)
+    expect(isCodeFragment(result?.action)).toBe(true)
+    expect(action).toBe('sharedAction')
   })
 
   it('对比：函数在当前文件内联定义', () => {

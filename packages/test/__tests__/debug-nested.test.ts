@@ -3,8 +3,15 @@ import { parseConfigContent } from '../../plugin/src/utils/ast-parser'
 import { minifyFunctionSource } from '../../plugin/src/utils/helpers'
 
 function unwrap(s: unknown): string {
-  if (typeof s !== 'string') return ''
-  return s.replace(/^<start>|<\/end>$/g, '')
+  if (typeof s === 'string') return s
+  if (
+    s &&
+    typeof s === 'object' &&
+    (s as { __code?: unknown }).__code === true
+  ) {
+    return (s as { source: string }).source
+  }
+  return ''
 }
 
 describe('复杂嵌套块级作用域压缩', () => {

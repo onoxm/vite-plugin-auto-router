@@ -4,6 +4,7 @@
  */
 
 import type { CachedRoute } from './scanner'
+import { stringifyWithCode } from '../utils'
 
 // ============================================================
 // 代码片段模板 - 类型定义 & 工具函数
@@ -41,9 +42,9 @@ export const getReactComponentInfoTemplates = (
   relativePath: string
 ): ComponentInfoTemplates => ({
   import: `import ${componentName} from './${relativePath}'`,
-  component: `<start><${componentName} /></end>`,
+  component: `<${componentName} />`,
   lazy: `const ${componentName} = lazy(() => import('${relativePath}'))`,
-  lazyComponent: `<start><Suspense><${componentName} /></Suspense></end>`
+  lazyComponent: `<Suspense><${componentName} /></Suspense>`
 })
 
 export const getVueComponentInfoTemplates = (
@@ -51,8 +52,8 @@ export const getVueComponentInfoTemplates = (
   relativePath: string
 ): ComponentInfoTemplates => ({
   import: `import ${componentName} from './${relativePath}'`,
-  component: `<start>${componentName}</end>`,
-  lazyComponent: `<start>() => import('${relativePath}')</end>`
+  component: `${componentName}`,
+  lazyComponent: `() => import('${relativePath}')`
 })
 
 // ============================================================
@@ -239,7 +240,7 @@ export const generateReactTemplate = function (
 
   const routesType = isTs ? ': RouteObject[]' : ''
   lines.push(
-    `\nexport const routes${routesType} = ${JSON.stringify(routes, null, 2)}`
+    `\nexport const routes${routesType} = ${stringifyWithCode(routes, 2)}`
   )
 
   return lines.join('\n') + '\n'
@@ -279,7 +280,7 @@ export const generateVueTemplate = function (
 
   const routesType = isTs ? ': RouteRecordRaw[]' : ''
   lines.push(
-    `\nexport const routes${routesType} = ${JSON.stringify(routes, null, 2)}`
+    `\nexport const routes${routesType} = ${stringifyWithCode(routes, 2)}`
   )
 
   return lines.join('\n') + '\n'

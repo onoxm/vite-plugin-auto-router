@@ -9,7 +9,6 @@ import {
   normalizePathWithWindows,
   normalizeReactIndexPath,
   normalizeVueIndexPath,
-  removeCustomTagFunctionFromJSXAll,
   writeFileSync
 } from '../utils'
 import type { FrameworkConfig } from './routes'
@@ -39,6 +38,23 @@ interface TemplateFormatParams {
   ) => ComponentInfoTemplates
 }
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function replacePlaceholder(
+  content: string,
+  key: string,
+  value: string
+): string {
+  // 同时匹配三种格式："key" 或 'key' 或裸 key
+  const quoted = new RegExp(`["']${escapeRegExp(key)}["']`, 'g')
+  if (quoted.test(content)) {
+    return content.replace(quoted, value)
+  }
+  return content.replace(new RegExp(escapeRegExp(key), 'g'), value)
+}
+
 const formatTemplateCommon = ({
   temp,
   cachedRoutes,
@@ -50,14 +66,18 @@ const formatTemplateCommon = ({
 
   for (const [key, value] of cachedRoutes) {
     const info = getComponentInfo(value.componentName, value.path)
-    result = result.replace(key, lazy ? info.lazyComponent! : info.component)
+    result = replacePlaceholder(
+      result,
+      key,
+      lazy ? info.lazyComponent! : info.component
+    )
   }
 
   for (const [key, value] of cachedFunctions) {
-    result = result.replace(key, value)
+    result = replacePlaceholder(result, key, value)
   }
 
-  return removeCustomTagFunctionFromJSXAll(result)
+  return result
 }
 
 export const formatReactTemplate = (

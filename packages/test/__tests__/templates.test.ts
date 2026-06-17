@@ -91,7 +91,7 @@ describe('core/templates - getReactComponentInfoTemplates', () => {
 
   it('应该返回 JSX 组件占位符', () => {
     info = getReactComponentInfoTemplates('HomePage', 'pages/HomePage')
-    expect(info.component).toBe('<start><HomePage /></end>')
+    expect(info.component).toBe('<HomePage />')
   })
 
   it('应该返回 lazy 模式的组件定义语句', () => {
@@ -103,9 +103,7 @@ describe('core/templates - getReactComponentInfoTemplates', () => {
 
   it('应该返回 lazy 模式的 Suspense 组件占位符', () => {
     info = getReactComponentInfoTemplates('HomePage', 'pages/HomePage')
-    expect(info.lazyComponent).toBe(
-      '<start><Suspense><HomePage /></Suspense></end>'
-    )
+    expect(info.lazyComponent).toBe('<Suspense><HomePage /></Suspense>')
   })
 
   it('不同组件名称应生成不同的模板内容', () => {
@@ -131,14 +129,12 @@ describe('core/templates - getVueComponentInfoTemplates', () => {
 
   it('应该返回组件占位符（无 JSX）', () => {
     const info = getVueComponentInfoTemplates('HomePage', 'views/HomePage')
-    expect(info.component).toBe('<start>HomePage</end>')
+    expect(info.component).toBe('HomePage')
   })
 
   it('应该返回 lazy 模式的组件占位符（动态 import）', () => {
     const info = getVueComponentInfoTemplates('HomePage', 'views/HomePage')
-    expect(info.lazyComponent).toBe(
-      "<start>() => import('views/HomePage')</end>"
-    )
+    expect(info.lazyComponent).toBe("() => import('views/HomePage')")
   })
 
   it('Vue 模板不应该包含 lazy 属性（因为 Vue 不需要 lazy 变量）', () => {

@@ -6,6 +6,8 @@
  */
 
 import fs from 'node:fs'
+import { code, isCodeFragment } from './code-fragment'
+import { minifyFunctionSource } from './helpers'
 
 // ============================================================
 // 底层：字符级扫描工具
@@ -390,113 +392,15 @@ function readAnyExpression(src: string, pos: number): number {
 // 源码捕获：把函数 / 复杂表达式序列化
 // ============================================================
 
-/** 函数源码包装标记，与原 babel 版保持一致 */
-function wrapSource(src: string): string {
-  const trimmed = src.trim()
-  // 检测是否是函数形式：包含 function 关键字或 => 箭头函数
-  const isFunction =
-    /\bfunction\b/.test(trimmed) ||
-    /=>/.test(trimmed) ||
-    (trimmed.startsWith('async') && trimmed.includes('('))
-  if (!isFunction) {
-    return `<start>${trimmed}</end>`
-  }
-
-  // 检查函数是否有块体（最后一个字符是 } 且存在与之匹配的函数体起始 {）
-  const hasBlockBody = detectBlockBody(trimmed)
-  if (!hasBlockBody) {
-    // 表达式体箭头函数：只需压缩空白，不需要加 ;
-    const minified = trimmed.replace(/\s+/g, ' ').trim()
-    return `<start>${minified}</end>`
-  }
-
-  // 有块体的函数：逐行处理，在语句末尾补充分号
-  // 先找到函数体 { ... } 的起始位置，只对**块体内**的行补充分号
-  const bodyStart = findBlockBodyStart(trimmed)
-  if (bodyStart < 0) {
-    // 回退：直接压缩空白
-    return `<start>${trimmed.replace(/\s+/g, ' ').trim()}</end>`
-  }
-
-  const header = trimmed.substring(0, bodyStart + 1) // 包括 {
-  const bodyWithBrace = trimmed.substring(bodyStart + 1)
-  const lastClose = bodyWithBrace.lastIndexOf('}')
-  if (lastClose < 0) {
-    return `<start>${trimmed.replace(/\s+/g, ' ').trim()}</end>`
-  }
-  const body = bodyWithBrace.substring(0, lastClose)
-  const footer = bodyWithBrace.substring(lastClose) // 结尾 }
-
-  // 处理函数体内容
-  const bodyLines = body.split('\n')
-  const processed: string[] = []
-  for (const rawLine of bodyLines) {
-    const line = rawLine.trim()
-    if (line === '') continue
-    // 块内行：不加分号的情况
-    if (
-      line.endsWith('{') || // 子块开始
-      line === '}' || // 块结束
-      line.startsWith('}') || // 块结束 + 可能其他
-      line.endsWith(';') || // 已有分号
-      line.endsWith(',') // 对象属性结尾
-    ) {
-      processed.push(line)
-      continue
-    }
-    // 普通语句行：补充分号
-    processed.push(line + ';')
-  }
-
-  const bodyMinified = processed.join(' ').replace(/\s+/g, ' ').trim()
-  const headerMinified = header.replace(/\s+/g, ' ').trim()
-  const footerMinified = footer.replace(/\s+/g, ' ').trim()
-  return `<start>${headerMinified} ${bodyMinified} ${footerMinified}</end>`
+/** 函数源码包装为 CodeFragment 对象
+ *  压缩逻辑统一在 helpers.ts minifyFunctionSource 中处理
+ */
+function wrapSource(src: string) {
+  return code(src.trim())
 }
 
-/** 检测函数源码是否有块体（{ ... } 形式的函数体） */
-function detectBlockBody(src: string): boolean {
-  const trimmed = src.trim()
-  if (!trimmed.endsWith('}')) return false
-  // 从后往前找匹配的最外层 {
-  let depth = 0
-  for (let i = trimmed.length - 1; i >= 0; i--) {
-    const ch = trimmed[i]
-    if (ch === '}') depth++
-    else if (ch === '{') {
-      depth--
-      if (depth === 0) {
-        // 找到了最外层的 {
-        // 检查它是否是函数体起始：
-        // 1. 前面是 =>（箭头函数块体）
-        // 2. 前面是 ) 且源码以 function/async function 开头
-        const before = trimmed.substring(0, i).trim()
-        if (before.endsWith('=>')) return true
-        if (before.endsWith(')')) {
-          // 源码整体以 function 或 async function 开头
-          if (/^(async\s+)?function\b/.test(trimmed)) return true
-          // 或 => (params) { 形式
-          if (/=>\s*$/.test(before)) return true
-        }
-        return false
-      }
-    }
-  }
-  return false
-}
-
-/** 找到函数体起始 { 的位置 */
-function findBlockBodyStart(src: string): number {
-  let depth = 0
-  for (let i = src.length - 1; i >= 0; i--) {
-    const ch = src[i]
-    if (ch === '}') depth++
-    else if (ch === '{') {
-      depth--
-      if (depth === 0) return i
-    }
-  }
-  return -1
+function wrapFunctionSource(src: string) {
+  return code(minifyFunctionSource(src))
 }
 
 /**
@@ -830,13 +734,13 @@ function parseAnyValue(
     // function(...) {...}  /  async function(...) {...}
     if (ident.name === 'function' || ident.name === 'async') {
       const cap = captureFunctionSource(src, pos)
-      if (cap) return { value: wrapSource(cap.source), end: cap.end }
+      if (cap) return { value: wrapFunctionSource(cap.source), end: cap.end }
     }
     // 标识符后面跟 => 是箭头函数（如 params => ...）
     pos = skipSpaces(src, ident.end)
     if (src[pos] === '=' && src[pos + 1] === '>') {
       const cap = captureFunctionSource(src, pos - ident.name.length)
-      if (cap) return { value: wrapSource(cap.source), end: cap.end }
+      if (cap) return { value: wrapFunctionSource(cap.source), end: cap.end }
     }
     // 标识符后面跟 (  → 可能是函数调用：如 defineConfig({...})
     if (src[pos] === '(') {
@@ -871,7 +775,7 @@ function parseAnyValue(
   // 直接以 ( 开头 → 箭头函数
   if (ch === '(') {
     const cap = captureFunctionSource(src, pos)
-    if (cap) return { value: wrapSource(cap.source), end: cap.end }
+    if (cap) return { value: wrapFunctionSource(cap.source), end: cap.end }
   }
   return null
 }
@@ -1196,25 +1100,25 @@ function parseConfigContentInternal(
           if (
             objAtVar &&
             typeof objAtVar.value === 'object' &&
-            objAtVar.value !== null
+            objAtVar.value !== null &&
+            !isCodeFragment(objAtVar.value)
           ) {
-            // 如果变量 init 是对象字面量，直接用；如果是包装字符串（call expression）
+            // 如果变量 init 是对象字面量，直接用；如果是 CodeFragment（call expression）
             // 尝试再解析一遍（如 const config = defineConfig({...})）
             if (Array.isArray(objAtVar.value)) {
               // 数组不是配置对象
               return null
             }
-            // 如果 value 已经是普通对象（不是 <start>...<end>），直接用
+            // 如果 value 是普通对象（不包含 CodeFragment 嵌套），直接用
             const allSimple = Object.entries(objAtVar.value).every(
-              ([k, v]) =>
-                typeof v !== 'string' || !v.startsWith('<start>') || k === ''
+              ([k, v]) => !isCodeFragment(v) || k === ''
             )
             // 简单的情况：直接就是对象字面量
             if (allSimple || Object.keys(objAtVar.value).length > 0) {
               return objAtVar.value as Record<string, unknown>
             }
           }
-          // 如果变量 init 被序列化为 <start>defineConfig({...})</end>
+          // 如果变量 init 是 CodeFragment（如 defineConfig({...}) 被包装为代码片段）
           // 那么去源码里找 { ... } 部分手动解析
           const initStart = varPos
           const initIdent = readIdentifier(src, initStart)
@@ -1240,7 +1144,8 @@ function parseConfigContentInternal(
         obj &&
         typeof obj.value === 'object' &&
         obj.value !== null &&
-        !Array.isArray(obj.value)
+        !Array.isArray(obj.value) &&
+        !isCodeFragment(obj.value)
       ) {
         return obj.value as Record<string, unknown>
       }
@@ -1265,7 +1170,8 @@ function parseConfigContentInternal(
           obj &&
           typeof obj.value === 'object' &&
           obj.value !== null &&
-          !Array.isArray(obj.value)
+          !Array.isArray(obj.value) &&
+          !isCodeFragment(obj.value)
         ) {
           return obj.value as Record<string, unknown>
         }

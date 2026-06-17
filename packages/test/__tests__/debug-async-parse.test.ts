@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { parseConfigContent } from '../../plugin/src/utils/ast-parser'
 
 function unwrap(s: unknown): string {
-  if (typeof s !== 'string') return ''
-  return s.replace(/^<start>|<\/end>$/g, '')
+  if (typeof s === 'string') return s
+  if (
+    s &&
+    typeof s === 'object' &&
+    (s as { __code?: unknown }).__code === true
+  ) {
+    return (s as { source: string }).source
+  }
+  return ''
 }
 
 describe('debug parse async functions', () => {
