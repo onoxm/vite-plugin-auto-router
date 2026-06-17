@@ -5,7 +5,7 @@
  *              不执行用户代码，不依赖 babel
  */
 import fs from 'node:fs'
-import { isCodeFragment } from '../code-fragment'
+import { isCodeFragment } from '../utils/code-fragment'
 import {
   captureFunctionSource,
   parseAnyValue,

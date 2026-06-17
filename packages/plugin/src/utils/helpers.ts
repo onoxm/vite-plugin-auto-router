@@ -8,7 +8,7 @@ import {
   readStringLiteral,
   readTemplateLiteral,
   skipSpaces
-} from './ast-parser'
+} from '../parser'
 import { isCodeFragment } from './code-fragment'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/

@@ -1,8 +1,8 @@
 // ============================================================
 // 源码捕获：把函数 / 复杂表达式序列化
 // ============================================================
-import { code } from '../code-fragment'
-import { minifyFunctionSource } from '../helpers'
+import { code } from '../utils/code-fragment'
+import { minifyFunctionSource } from '../utils/helpers'
 import {
   skipSpaces,
   readStringLiteral,

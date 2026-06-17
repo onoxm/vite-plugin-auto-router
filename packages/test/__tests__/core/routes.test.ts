@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reactAdapter, vueAdapter } from '../../plugin/src/core/generator'
+import { reactAdapter, vueAdapter } from '../../../plugin/src/core/generator'
 import {
   buildRouteTree,
   cleanIsRoot,
@@ -16,12 +16,8 @@ import {
   replacePaths,
   type FrameworkConfig,
   type RouteObject
-} from '../../plugin/src/core/routes'
-import type { PageConfigBase } from '../../plugin/src/core/scanner'
-
-// ============================================================================
-// 基础工具函数测试
-// ============================================================================
+} from '../../../plugin/src/core/routes'
+import type { PageConfigBase } from '../../../plugin/src/core/scanner'
 
 describe('core/routes', () => {
   describe('Framework configs', () => {
@@ -39,10 +35,6 @@ describe('core/routes', () => {
       expect(vueAdapter.indexValue).toBe('')
     })
   })
-
-  // =========================================================================
-  // getBasename
-  // =========================================================================
 
   describe('getBasename function', () => {
     it('should extract basename from simple file path', () => {
@@ -76,10 +68,6 @@ describe('core/routes', () => {
     })
   })
 
-  // =========================================================================
-  // getDirname
-  // =========================================================================
-
   describe('getDirname function', () => {
     it('should extract directory from file path', () => {
       expect(getDirname('/pages/index.tsx')).toBe('/pages')
@@ -104,10 +92,6 @@ describe('core/routes', () => {
     })
   })
 
-  // =========================================================================
-  // getComponentExt
-  // =========================================================================
-
   describe('getComponentExt function', () => {
     it('should return first extension for TS (React)', () => {
       expect(getComponentExt(['.tsx', '.jsx'], true)).toBe('.tsx')
@@ -125,10 +109,6 @@ describe('core/routes', () => {
       expect(getComponentExt(['.vue'], false)).toBe('.vue')
     })
   })
-
-  // =========================================================================
-  // getConfigFileName
-  // =========================================================================
 
   describe('getConfigFileName function', () => {
     it('should generate config filename for React TS component', () => {
@@ -182,10 +162,6 @@ describe('core/routes', () => {
     })
   })
 
-  // =========================================================================
-  // getCompPathFromConfig
-  // =========================================================================
-
   describe('getCompPathFromConfig function', () => {
     it('should get component path from config file (React index — returns index.ts)', () => {
       const result = getCompPathFromConfig(
@@ -237,10 +213,6 @@ describe('core/routes', () => {
       expect(result).toBe('/pages/index.js')
     })
   })
-
-  // =========================================================================
-  // getRawPathFromConfig
-  // =========================================================================
 
   describe('getRawPathFromConfig function', () => {
     it('should extract raw path from index config', () => {
@@ -299,10 +271,6 @@ describe('core/routes', () => {
     })
   })
 
-  // =========================================================================
-  // normalizePath
-  // =========================================================================
-
   describe('normalizePath function', () => {
     it('should return path unchanged for normal route', () => {
       expect(normalizePath('/about', false, false, '/*')).toBe('/about')
@@ -342,10 +310,6 @@ describe('core/routes', () => {
       )
     })
   })
-
-  // =========================================================================
-  // replacePaths
-  // =========================================================================
 
   describe('replacePaths function', () => {
     it('should return unchanged routes if no replacePath', () => {
@@ -403,10 +367,6 @@ describe('core/routes', () => {
     })
   })
 
-  // =========================================================================
-  // cleanIsRoot
-  // =========================================================================
-
   describe('cleanIsRoot function', () => {
     it('should remove isRoot property from routes', () => {
       const route: RouteObject & { isRoot?: boolean } = {
@@ -455,10 +415,6 @@ describe('core/routes', () => {
       expect(cleaned.children?.[0]?.children?.[0]).not.toHaveProperty('isRoot')
     })
   })
-
-  // =========================================================================
-  // removeEmptyChildren
-  // =========================================================================
 
   describe('removeEmptyChildren function', () => {
     it('should remove empty children array', () => {
@@ -529,15 +485,10 @@ describe('core/routes', () => {
       }
       const result = removeEmptyChildren(route, reactAdapter as FrameworkConfig)
       expect(result.children).toBeDefined()
-      // Nested child's empty children should be removed and restructured
       const childB = result.children?.[1]
       expect(childB).not.toHaveProperty('children')
     })
   })
-
-  // =========================================================================
-  // buildRouteTree
-  // =========================================================================
 
   describe('buildRouteTree function', () => {
     it('should build a simple route tree', () => {
@@ -587,15 +538,8 @@ describe('core/routes', () => {
     })
   })
 
-  // =========================================================================
-  // createBaseRoutes
-  // =========================================================================
-
   describe('createBaseRoutes function', () => {
     it('should create base routes from component and config files', () => {
-      // 注意：
-      // 1. component key：scanner 中 normalizeReactIndexPath 会把 index.tsx 转换为 index.ts
-      // 2. config key：必须匹配 getConfigFileName 返回的名字（xxx.config.ts）
       const components = {
         '/index.ts': 'element(./index)'
       }
@@ -638,7 +582,6 @@ describe('core/routes', () => {
     })
 
     it('should handle multiple components', () => {
-      // index 文件：scanner normalizeReactIndexPath 会把 index.tsx → index.ts
       const components = {
         '/index.ts': 'element(./index)',
         '/about.tsx': 'element(./about)',
@@ -669,7 +612,6 @@ describe('core/routes', () => {
     })
 
     it('should handle custom config path override (end-to-end pipeline)', () => {
-      // config.path → createBaseRoutes 提取为 replacePath → processSingleRoute 把 replacePath 保留在父路由 → replacePaths 替换父路由的 path
       const components = {
         '/about.tsx': 'element(./about)'
       }
@@ -677,7 +619,6 @@ describe('core/routes', () => {
         '/about.config.ts': { path: '/custom-about', title: 'About' }
       }
 
-      // 1. createBaseRoutes: path 由文件路径计算，config.path → replacePath
       const baseRoutes = createBaseRoutes({
         pagesComponent: components,
         pagesConfig: configs,
@@ -694,26 +635,22 @@ describe('core/routes', () => {
       expect((baseRoutes[0] as any).replacePath).toBe('/custom-about')
       expect((baseRoutes[0] as any).title).toBe('About')
 
-      // 2. formatRoutes: processSingleRoute 把 replacePath 保留在父路由，title 进入 index 子路由
-      //    结果结构：{ path: "/about", replacePath: "/custom-about", children: [{ path: "", index: true, title: "About", ... }] }
       const formatted = formatRoutes(
         baseRoutes,
         reactAdapter as FrameworkConfig
       )
 
       expect(formatted.length).toBe(1)
-      expect(formatted[0].path).toBe('/about') // 父路由 path 暂保持
-      expect((formatted[0] as any).replacePath).toBe('/custom-about') // replacePath 在父路由上
+      expect(formatted[0].path).toBe('/about')
+      expect((formatted[0] as any).replacePath).toBe('/custom-about')
       expect(formatted[0].children).toBeDefined()
       expect((formatted[0].children![0] as any).index).toBe(true)
 
-      // 3. replacePaths: 用 replacePath 替换父路由的 path
       const finalRoutes = replacePaths(formatted)
 
       expect(finalRoutes.length).toBe(1)
-      expect(finalRoutes[0].path).toBe('/custom-about') // 父路由 path 被替换
-      expect(finalRoutes[0]).not.toHaveProperty('replacePath') // replacePath 被消费
-      // index 子路由保持空 path，title 等元信息在子路由上
+      expect(finalRoutes[0].path).toBe('/custom-about')
+      expect(finalRoutes[0]).not.toHaveProperty('replacePath')
       expect(finalRoutes[0].children).toBeDefined()
       expect(finalRoutes[0].children![0].path).toBe('')
       expect((finalRoutes[0].children![0] as any).title).toBe('About')
@@ -825,7 +762,6 @@ describe('core/routes', () => {
     })
 
     it('should handle JS variant (isTs=false)', () => {
-      // isTs=false：normalizeReactIndexPath 把 index.jsx → index.js
       const components = {
         '/index.js': 'element(./index)'
       }
@@ -893,7 +829,6 @@ describe('core/routes', () => {
     })
 
     it('should handle checkComponentExists filter (skip unmatched components)', () => {
-      // Create a config where checkComponentExists is set (vueAdapter)
       const components = {
         '/about.vue': 'component(./about)'
       }
@@ -915,10 +850,6 @@ describe('core/routes', () => {
       expect(Array.isArray(routes)).toBe(true)
     })
   })
-
-  // =========================================================================
-  // formatRoutes
-  // =========================================================================
 
   describe('formatRoutes function', () => {
     it('should format flat routes correctly', () => {
@@ -976,7 +907,6 @@ describe('core/routes', () => {
         reactAdapter as FrameworkConfig
       )
       expect(formatted.length).toBeGreaterThan(0)
-      // Root route should be at the top level and contain other routes as children
       const root = formatted.find(
         r => (r as any).path === '/' && !('isRoot' in r)
       )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseConfigContent } from '../../plugin/src/utils/ast-parser'
-import { minifyFunctionSource } from '../../plugin/src/utils/helpers'
+import { parseConfigContent } from '../../../plugin/src/parser'
+import { minifyFunctionSource } from '../../../plugin/src/utils/helpers'
 
 function unwrap(s: unknown): string {
   if (typeof s === 'string') return s
@@ -43,7 +43,6 @@ describe('复杂嵌套块级作用域压缩', () => {
 }`
     const result = parseConfigContent(src)
     const output = unwrap(result!.loader)
-    console.log('output:', output)
 
     expect(output).toContain('if (params.id) {')
     expect(output).toContain("console.log('id exists');")
@@ -74,7 +73,6 @@ describe('复杂嵌套块级作用域压缩', () => {
 }`
     const result = parseConfigContent(src)
     const output = unwrap(result!.action)
-    console.log('nested-funcs:', output)
 
     expect(output).toContain('const handler = (x) => {')
     expect(output).toContain('[1, 2, 3].map(function (n) {')
@@ -105,7 +103,6 @@ describe('复杂嵌套块级作用域压缩', () => {
   }
 }`
     const output = minifyFunctionSource(rawFn)
-    console.log('helpers:', output)
 
     expect(output).toContain('const a = () => {')
     expect(output).toContain('try {')
@@ -116,7 +113,6 @@ describe('复杂嵌套块级作用域压缩', () => {
   it('helpers 路径：表达式体箭头函数不被误加分号', () => {
     const arrowExpr = `async ({ params }) => await { params }`
     const output = minifyFunctionSource(arrowExpr)
-    console.log('arrow-expr:', output)
     expect(output).toBe('async ({ params }) => await { params }')
     expect(output).not.toContain(';')
   })
@@ -127,7 +123,6 @@ describe('复杂嵌套块级作用域压缩', () => {
   return a
 }`
     const output = minifyFunctionSource(simple)
-    console.log('simple:', output)
     expect(output).toBe('function () { const a = 1; return a; }')
   })
 })

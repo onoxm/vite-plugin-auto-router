@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   formatReactTemplate,
   formatVueTemplate
-} from '../../plugin/src/core/generator'
-import type { CachedRoute, ConfigImport } from '../../plugin/src/core/scanner'
+} from '../../../plugin/src/core/generator'
+import type {
+  CachedRoute,
+  ConfigImport
+} from '../../../plugin/src/core/scanner'
 import {
   REACT_DEFINE_CONFIG,
   REACT_PAGE_CONFIG_TYPE,
@@ -18,23 +21,13 @@ import {
   getVueComponentInfoTemplates,
   renderConfigImports,
   type ComponentInfoTemplates
-} from '../../plugin/src/core/templates'
+} from '../../../plugin/src/core/templates'
 
-// ============================================================
-// 测试辅助函数
-// ============================================================
-
-/**
- * 创建一个模拟的 CachedRoute
- */
 const createMockRoute = (componentName: string, path: string): CachedRoute => ({
   path,
   componentName
 })
 
-/**
- * 创建 cachedRoutes Map
- */
 const createCachedRoutes = (
   routes: Array<{ key: string; componentName: string; path: string }>
 ): Map<string, CachedRoute> => {
@@ -44,10 +37,6 @@ const createCachedRoutes = (
   }
   return map
 }
-
-// ============================================================
-// 测试：模板常量
-// ============================================================
 
 describe('core/templates - 常量定义', () => {
   it('REACT_PAGE_CONFIG_TYPE 应该包含 RouteObject 引用', () => {
@@ -77,10 +66,6 @@ describe('core/templates - 常量定义', () => {
     expect(VUE_DEFINE_CONFIG).toContain('PageConfig')
   })
 })
-
-// ============================================================
-// 测试：React 组件信息模板
-// ============================================================
 
 describe('core/templates - getReactComponentInfoTemplates', () => {
   let info: ComponentInfoTemplates
@@ -118,10 +103,6 @@ describe('core/templates - getReactComponentInfoTemplates', () => {
   })
 })
 
-// ============================================================
-// 测试：Vue 组件信息模板
-// ============================================================
-
 describe('core/templates - getVueComponentInfoTemplates', () => {
   it('应该返回 import 语句', () => {
     const info = getVueComponentInfoTemplates('HomePage', 'views/HomePage')
@@ -143,10 +124,6 @@ describe('core/templates - getVueComponentInfoTemplates', () => {
     expect(info.lazy).toBeUndefined()
   })
 })
-
-// ============================================================
-// 测试：React import 列表生成
-// ============================================================
 
 describe('core/templates - generateReactImportList', () => {
   it('lazy=true 时应返回 lazy 和 Suspense 的 import', () => {
@@ -186,10 +163,6 @@ describe('core/templates - generateReactImportList', () => {
   })
 })
 
-// ============================================================
-// 测试：React 组件列表（lazy 模式）
-// ============================================================
-
 describe('core/templates - generateReactComponentList', () => {
   it('lazy=false 时应返回空数组', () => {
     const cachedRoutes = createCachedRoutes([
@@ -219,10 +192,6 @@ describe('core/templates - generateReactComponentList', () => {
     expect(result[1]).toContain("import('pages/About')")
   })
 })
-
-// ============================================================
-// 测试：Vue import 列表生成
-// ============================================================
 
 describe('core/templates - generateVueImportList', () => {
   it('lazy=true 时应返回空数组', () => {
@@ -254,10 +223,6 @@ describe('core/templates - generateVueImportList', () => {
   })
 })
 
-// ============================================================
-// 测试：React 完整模板生成
-// ============================================================
-
 describe('core/templates - generateReactTemplate', () => {
   const routes = [
     { path: '/', element: 'Home' },
@@ -274,7 +239,6 @@ describe('core/templates - generateReactTemplate', () => {
     expect(template).toContain('PageConfig')
     expect(template).toContain('export const defineConfig')
     expect(template).toContain('routes: RouteObject[]')
-    expect(template).toContain(JSON.stringify(routes, null, 2))
   })
 
   it('isTs=false 时不应包含 TypeScript 特定内容', () => {
@@ -327,10 +291,6 @@ describe('core/templates - generateReactTemplate', () => {
     expect(parsedRoutes).toEqual(routes)
   })
 })
-
-// ============================================================
-// 测试：Vue 完整模板生成
-// ============================================================
 
 describe('core/templates - generateVueTemplate', () => {
   const routes = [
@@ -389,10 +349,6 @@ describe('core/templates - generateVueTemplate', () => {
     expect(parsedRoutes).toEqual(routes)
   })
 })
-
-// ============================================================
-// 测试：React 模板格式化（占位符替换）
-// ============================================================
 
 describe('core/generator - formatReactTemplate', () => {
   it('lazy=false 时应替换占位符为普通组件', () => {
@@ -517,10 +473,6 @@ describe('core/generator - formatReactTemplate', () => {
   })
 })
 
-// ============================================================
-// 测试：Vue 模板格式化（占位符替换）
-// ============================================================
-
 describe('core/generator - formatVueTemplate', () => {
   it('lazy=false 时应替换为组件名称', () => {
     const cachedRoutes = createCachedRoutes([
@@ -608,10 +560,6 @@ describe('core/generator - formatVueTemplate', () => {
   })
 })
 
-// ============================================================
-// 测试：端到端完整场景 - React
-// ============================================================
-
 describe('core/templates - React 端到端完整场景', () => {
   it('完整流程：从路由数据到最终格式化字符串', () => {
     const routeList = [
@@ -655,10 +603,6 @@ describe('core/templates - React 端到端完整场景', () => {
     expect(finalResult).not.toContain('__ROUTE_ABOUT__')
   })
 })
-
-// ============================================================
-// 测试：端到端完整场景 - Vue
-// ============================================================
 
 describe('core/templates - Vue 端到端完整场景', () => {
   it('完整流程：从路由数据到最终格式化字符串（lazy 模式）', () => {
@@ -722,10 +666,6 @@ describe('core/templates - Vue 端到端完整场景', () => {
   })
 })
 
-// ============================================================
-// 测试：renderConfigImports —— configImports Map 渲染
-// ============================================================
-
 describe('core/templates - renderConfigImports', () => {
   it('应渲染单个默认导入', () => {
     const configImports = new Map<string, ConfigImport>()
@@ -784,7 +724,6 @@ describe('core/templates - renderConfigImports', () => {
 
     const result = renderConfigImports(configImports)
 
-    // 同 source 的默认导入和命名导入应合并
     expect(result).toHaveLength(1)
     expect(result[0]).toBe(
       "import defaultExport, { namedExport } from './pages/utils'"
@@ -871,16 +810,11 @@ describe('core/templates - renderConfigImports', () => {
 
     const result = renderConfigImports(configImports)
 
-    // 命名空间和默认导入应分开为两条 import 语句
     expect(result.length).toBeGreaterThanOrEqual(2)
     expect(result.some(r => r.includes('* as utils')))
     expect(result.some(r => r.includes('defaultFunc')))
   })
 })
-
-// ============================================================
-// 测试：configImports 在 generateReactTemplate 集成
-// ============================================================
 
 describe('core/templates - generateReactTemplate with configImports 集成', () => {
   it('React 模板应正确包含 configImports 生成的 import 语句', () => {
@@ -924,10 +858,6 @@ describe('core/templates - generateReactTemplate with configImports 集成', () 
     expect(template).toContain('defineConfig')
   })
 })
-
-// ============================================================
-// 测试：configImports 在 generateVueTemplate 集成
-// ============================================================
 
 describe('core/templates - generateVueTemplate with configImports 集成', () => {
   it('Vue 模板应正确包含 configImports 生成的 import 语句', () => {

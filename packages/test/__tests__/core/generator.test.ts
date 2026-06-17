@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { GeneratorConfig } from '../../plugin/src/core/generator'
-import { reactAdapter, vueAdapter } from '../../plugin/src/core/generator'
+import type { GeneratorConfig } from '../../../plugin/src/core/generator'
+import { reactAdapter, vueAdapter } from '../../../plugin/src/core/generator'
 
 describe('core/generator', () => {
   describe('reactAdapter', () => {

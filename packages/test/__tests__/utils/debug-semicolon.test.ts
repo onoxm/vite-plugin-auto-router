@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-/**
- * 最终版：区分表达式型块中的 "对象字面量" 和 "函数体"
- *
- * 栈类型：
- *   'obj'  - 对象字面量：内部是属性行，不要加 ;
- *   'fn'   - 函数/箭头函数体：内部是语句行，需要加 ;
- *   'ctrl' - 控制流块：内部是语句行，需要加 ;
- */
 function minifyFunctionSource(src: string): string {
   const trimmed = src.trim()
 
@@ -83,20 +75,16 @@ function processLine(
     }
   }
 
-  // 判断是否需要加分号
-  // 1. 已有分号 / 逗号 / { 结尾 → 不加
   if (line.endsWith(';') || line.endsWith(',') || line.endsWith('{')) {
     return line
   }
 
-  // 2. 整行就是 } → 看闭合的是否是表达式型块
   if (line === '}') {
     if (closedFnInThisLine) return '};'
-    if (closedObjInThisLine) return '};' // 对象字面量闭合也需要 ; (const x = {}; const y = 1)
+    if (closedObjInThisLine) return '};'
     return '}'
   }
 
-  // 3. 以 } 开头（如 "} else {"、"} catch(e) {"、"} finally {"）
   if (line.startsWith('}')) {
     if (/^}\s*(else|catch|finally|while|do)\b/.test(line)) {
       return line
@@ -107,20 +95,14 @@ function processLine(
     return line
   }
 
-  // 4. 在对象字面量内部（栈顶是 'obj'）且看起来像属性 → 不加 ;
   const topIsObj = stack.length > 0 && stack[stack.length - 1] === 'obj'
   if (topIsObj && looksLikeObjectProperty(line)) {
     return line
   }
 
-  // 5. 其他情况：加 ;
   return line + ';'
 }
 
-/**
- * 判断一行是否是对象字面量的属性：key: value 形式
- * 不是语句关键字（const/let/var/return/if/...）开头，且包含 :
- */
 function looksLikeObjectProperty(line: string): boolean {
   if (
     /^(const|let|var|return|if|for|while|function|class|switch|try|throw|new|typeof|yield|void|delete|async|await|export|import|with|do|break|continue|case|default)\b/.test(
@@ -129,23 +111,15 @@ function looksLikeObjectProperty(line: string): boolean {
   ) {
     return false
   }
-  // key: value 形式：开头是可选的引号/方括号 + 标识符 + :
-  // 例如: a: 1, "b": 2, 'c': 3, [d]: 4, keyA
-  // 排除包含 => 的（箭头函数）
   if (line.includes('=>')) return false
-  // 必须包含冒号，或者是简单标识符（简写属性）
   if (line.includes(':')) {
-    // 确保冒号不是在字符串内（简单检查：冒号不在引号内）
-    // 检查 : 前面是否是 key（标识符/字符串）
     const colonIdx = line.indexOf(':')
     const beforeColon = line.substring(0, colonIdx).trim()
-    // 简写属性 / 字符串key / 计算key
-    if (/^[\w$]+$/.test(beforeColon)) return true // key:
-    if (/^["'][\s\S]*["']$/.test(beforeColon)) return true // "key": / 'key':
-    if (/^\[.+\]$/.test(beforeColon)) return true // [key]:
+    if (/^[\w$]+$/.test(beforeColon)) return true
+    if (/^["'][\s\S]*["']$/.test(beforeColon)) return true
+    if (/^\[.+\]$/.test(beforeColon)) return true
     return false
   }
-  // 简写属性（单纯的 key）：只是标识符，没有 = 没有 () 没有 空格分隔的多个 token
   const tokens = line.trim().split(/\s+/)
   return tokens.length === 1 && /^[\w$]+$/.test(tokens[0])
 }
@@ -154,50 +128,35 @@ function getBlockKind(
   fullLine: string,
   beforeOpen: string
 ): 'obj' | 'fn' | 'ctrl' {
-  // 1. } else { / } catch / } finally / } while
   if (/^}\s*(else|catch|finally|while|do)\b/.test(fullLine)) {
     return 'ctrl'
   }
 
-  // 2. 行首关键字：if / for / while / switch / try / do
   const firstKeyword = fullLine.match(/^\s*(if|for|while|switch|try|do)\b/)
   if (firstKeyword) return 'ctrl'
 
-  // 3. else / catch / finally
   if (/^\s*(else|catch|finally)\b/.test(fullLine)) return 'ctrl'
 
-  // 4. 箭头函数： => { 前面是 =>
   if (/=>\s*$/.test(beforeOpen)) return 'fn'
 
-  // 5. function 表达式/声明
   if (/function\s*\*?\s*(\([^)]*\)\s*)?$/.test(beforeOpen)) return 'fn'
   if (/^\s*function\b/.test(fullLine)) return 'fn'
 
-  // 6. class 声明
   if (/^\s*class\b/.test(fullLine)) return 'ctrl'
 
-  // 7. 对象字面量：前面是 = , ( [ { :
-  //    例如: const x = { ... }, foo({ ... }), [ { ... } ], { a: 1, b: { ... } }
   if (/[=,[({:]\s*$/.test(beforeOpen)) {
-    // 排除 return { ... }: return 后的 { 是对象字面量
-    // 但排除 if/for/while/switch/catch 的括号
-    // if/for/while/switch 已经在 firstKeyword 中处理
-    // catch 后面的 { 是控制流，但 catch 通常是 "} catch(e) {" 形式，在规则1处理
     return 'obj'
   }
 
-  // 8. 前面有关键字：如 return { ... }, new Foo { ... }
   const ctrlMatch = beforeOpen.match(
     /\b(if|for|while|switch|catch|typeof|instanceof|new|return|yield|void|delete)\b\s*[(\s]/
   )
   if (ctrlMatch) {
     const kw = ctrlMatch[1]
     if (['if', 'for', 'while', 'switch', 'catch'].includes(kw)) return 'ctrl'
-    // return / new / yield 等后面的 { ... } 是对象字面量
     return 'obj'
   }
 
-  // 9. 默认：对象字面量（更保守）
   return 'obj'
 }
 
@@ -246,7 +205,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return abc();
 }`
     const result = minifyFunctionSource(src)
-    console.log('[1]:', result)
     expect(result).toContain('() => { myAction(); };')
   })
 
@@ -261,7 +219,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return a()
 }`
     const result = minifyFunctionSource(src)
-    console.log('[2]:', result)
     expect(result).toContain('{ doSomething(); };')
     expect(result).toContain('return b(); };')
   })
@@ -274,7 +231,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return ok()
 }`
     const result = minifyFunctionSource(src)
-    console.log('[3]:', result)
     expect(result).toContain('} return ok()')
     expect(result).not.toContain('}; return')
   })
@@ -285,7 +241,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return abc();
 }`
     const result = minifyFunctionSource(src)
-    console.log('[4]:', result)
     expect(result).toContain('() => { myAction(); };')
   })
 
@@ -298,7 +253,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return obj
 }`
     const result = minifyFunctionSource(src)
-    console.log('[5]:', result)
     expect(result).toContain('a: 1,')
     expect(result).toContain('b: 2 }')
     expect(result).not.toContain('b: 2;')
@@ -312,7 +266,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return done()
 }`
     const result = minifyFunctionSource(src)
-    console.log('[6]:', result)
     expect(result).toContain('} return done()')
     expect(result).not.toContain('}; return')
   })
@@ -333,7 +286,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return handler()
 }`
     const result = minifyFunctionSource(src)
-    console.log('[7]:', result)
     expect(result).toContain('return ok(); };')
     expect(result).toContain('return handler()')
   })
@@ -345,7 +297,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return y
 }`
     const result = minifyFunctionSource(src)
-    console.log('[8]:', result)
     expect(result).toContain('const x = 1;')
     expect(result).toContain('const y = x + 2;')
     expect(result).toContain('return y;')
@@ -359,7 +310,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return fn()
 }`
     const result = minifyFunctionSource(src)
-    console.log('[9]:', result)
     expect(result).toContain('return 42; };')
   })
 
@@ -373,7 +323,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return done()
 }`
     const result = minifyFunctionSource(src)
-    console.log('[10]:', result)
     expect(result).toContain('} return done()')
     expect(result).not.toContain('}; return')
   })
@@ -390,7 +339,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return ok()
 }`
     const result = minifyFunctionSource(src)
-    console.log('[11]:', result)
     expect(result).toContain('} return ok()')
   })
 
@@ -405,7 +353,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return done()
 }`
     const result = minifyFunctionSource(src)
-    console.log('[12]:', result)
     expect(result).toContain('x++; }')
     expect(result).toContain('return done()')
   })
@@ -422,10 +369,6 @@ describe('最终版 minifyFunctionSource 测试', () => {
   return obj
 }`
     const result = minifyFunctionSource(src)
-    console.log('[13]:', result)
-    // name: 'test' — 对象属性 → 不加 ;
-    // handler: () => { doSomething() } — 箭头函数 → doSomething() 加 ;
-    // other: 1 — 对象属性 → 不加 ;
     expect(result).toContain("name: 'test',")
     expect(result).toContain('handler: () => { doSomething(); },')
     expect(result).toContain('other: 1 }')

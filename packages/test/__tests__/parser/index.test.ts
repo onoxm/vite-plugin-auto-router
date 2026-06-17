@@ -1,6 +1,6 @@
 /**
- * ast-parser 单元测试（轻量解析器版本，无 babel 依赖）
- * @description 覆盖配置文件解析的 6+ 边界场景
+ * parser 单元测试（轻量解析器版本，无 babel 依赖）
+ * @description 覆盖配置文件解析的 6+ 边界场景，含复杂 async 函数
  */
 
 import { describe, expect, it } from 'vitest'
@@ -8,11 +8,7 @@ import {
   hasDefaultExportInContent,
   parseConfigContent,
   parseObjectExpression
-} from '../../plugin/src/utils/ast-parser'
-
-// ============================================================================
-// 辅助：统一对比结果对象是否与期望一致
-// ============================================================================
+} from '../../../plugin/src/parser'
 
 function expectResult(
   result: Record<string, unknown> | null
@@ -35,11 +31,7 @@ function unwrap(v: unknown): string {
   return ''
 }
 
-// ============================================================================
-// 场景 1：纯对象字面量 — 简单属性
-// ============================================================================
-
-describe('场景 1：纯对象字面量', () => {
+describe('parser/index - 场景 1：纯对象字面量', () => {
   it('解析基础字符串属性', () => {
     const src = `export default { name: 'home' }`
     const result = expectResult(parseConfigContent(src))
@@ -81,11 +73,7 @@ describe('场景 1：纯对象字面量', () => {
   })
 })
 
-// ============================================================================
-// 场景 2：defineConfig 函数调用包装（最常见的用户书写形式）
-// ============================================================================
-
-describe('场景 2：defineConfig 函数调用包装', () => {
+describe('parser/index - 场景 2：defineConfig 函数调用包装', () => {
   it('defineConfig({ name: "home" })', () => {
     const src = `import { defineConfig } from '@/router/autoRouter'
 export default defineConfig({
@@ -120,11 +108,7 @@ export default defineConfig({
   })
 })
 
-// ============================================================================
-// 场景 3：包含箭头函数属性（React Router loader/action 典型场景）
-// ============================================================================
-
-describe('场景 3：包含箭头函数属性', () => {
+describe('parser/index - 场景 3：包含箭头函数属性', () => {
   it('单行箭头函数（返回对象字面量）', () => {
     const src = `export default { loader: ({ params }) => ({ params }) }`
     const result = expectResult(parseConfigContent(src))
@@ -179,11 +163,7 @@ describe('场景 3：包含箭头函数属性', () => {
   })
 })
 
-// ============================================================================
-// 场景 4：嵌套对象 / meta 复杂结构（数组、数字、布尔混合）
-// ============================================================================
-
-describe('场景 4：嵌套对象与 meta 复杂结构', () => {
+describe('parser/index - 场景 4：嵌套对象与 meta 复杂结构', () => {
   it('两层嵌套对象', () => {
     const src = `export default {
   meta: { title: 'Home Page', requiresAuth: true }
@@ -249,13 +229,9 @@ describe('场景 4：嵌套对象与 meta 复杂结构', () => {
   })
 })
 
-// ============================================================================
-// 场景 5：模板字符串 / 复杂表达式（静态求值不可行 → 源码捕获）
-// ============================================================================
-
-describe('场景 5：模板字符串与复杂表达式', () => {
-  it('模板字符串路径（含 \${} 插值）', () => {
-    const src = `export default { path: \`/user/\${id}\` }`
+describe('parser/index - 场景 5：模板字符串与复杂表达式', () => {
+  it('模板字符串路径（含 ${} 插值）', () => {
+    const src = 'export default { path: `/user/${id}` }'
     const result = expectResult(parseConfigContent(src))
     expect(isCodeFragment(result.path)).toBe(true)
     expect(unwrap(result.path)).toContain('user')
@@ -282,11 +258,7 @@ describe('场景 5：模板字符串与复杂表达式', () => {
   })
 })
 
-// ============================================================================
-// 场景 6：变量追踪 — export default foo（拆分声明与导出）
-// ============================================================================
-
-describe('场景 6：变量追踪 — export default foo', () => {
+describe('parser/index - 场景 6：变量追踪 — export default foo', () => {
   it('追踪顶层 const 变量', () => {
     const src = `const config = { name: 'home', type: 'page' }
 export default config`
@@ -316,11 +288,7 @@ export default config`
   })
 })
 
-// ============================================================================
-// 场景 7：箭头函数导出 — export default () => ({ ... })
-// ============================================================================
-
-describe('场景 7：箭头函数导出', () => {
+describe('parser/index - 场景 7：箭头函数导出', () => {
   it('箭头函数返回对象字面量', () => {
     const src = `export default () => ({ name: 'home' })`
     const result = expectResult(parseConfigContent(src))
@@ -336,11 +304,7 @@ describe('场景 7：箭头函数导出', () => {
   })
 })
 
-// ============================================================================
-// 场景 8：多行配置 / 正则无法处理的格式（轻量解析器对比旧正则）
-// ============================================================================
-
-describe('场景 8：多行配置（旧正则方案会截断）', () => {
+describe('parser/index - 场景 8：多行配置（旧正则方案会截断）', () => {
   it('多行 defineConfig + 多行箭头函数', () => {
     const src = `import { defineConfig } from '@/router/autoRouter'
 
@@ -388,11 +352,7 @@ export default {
   })
 })
 
-// ============================================================================
-// 场景 9：注释干扰保护（旧正则容易误匹配）
-// ============================================================================
-
-describe('场景 9：注释干扰保护', () => {
+describe('parser/index - 场景 9：注释干扰保护', () => {
   it('行首有注释掉的 export default', () => {
     const src = `// export default { name: 'old' }
 export default { name: 'new' }`
@@ -432,11 +392,7 @@ export default { name: 'real' }`
   })
 })
 
-// ============================================================================
-// 场景 10：hasDefaultExport 精确检测（vs 旧正则的误匹配）
-// ============================================================================
-
-describe('场景 10：hasDefaultExportInContent 精确检测', () => {
+describe('parser/index - 场景 10：hasDefaultExportInContent 精确检测', () => {
   it('检测标准 export default', () => {
     expect(hasDefaultExportInContent(`export default { name: 'home' }`)).toBe(
       true
@@ -485,11 +441,7 @@ export { x as default }`)
   })
 })
 
-// ============================================================================
-// 场景 11：无法解析的场景 — 稳健性（应该返回 null 而非报错）
-// ============================================================================
-
-describe('场景 11：无法解析的场景 — 稳健性', () => {
+describe('parser/index - 场景 11：无法解析的场景 — 稳健性', () => {
   it('空字符串返回 null', () => {
     const result = parseConfigContent('')
     expect(result === null).toBe(true)
@@ -509,5 +461,36 @@ describe('场景 11：无法解析的场景 — 稳健性', () => {
     const src = `export default someFunction()`
     const result = parseConfigContent(src)
     expect(result).toBe(null)
+  })
+})
+
+describe('parser/index - 场景 12：async 函数复杂场景（调试）', () => {
+  it('should parse async function action with nested arrow', () => {
+    const src = `export default {
+  action: async function () {
+    const abc = () => {}
+    return abc()
+  },
+  loader: async ({ params }) => await { params }
+}`
+    const result = parseConfigContent(src)
+    const action = unwrap(result!.action)
+    const loader = unwrap(result!.loader)
+
+    expect(action).toContain('const abc = () => {};')
+    expect(action).toContain('return abc();')
+    expect(action).not.toContain('\n')
+
+    expect(loader).toMatch(/await\s*\{\s*params\s*\}/)
+    expect(loader).not.toContain(';')
+  })
+
+  it('should parse simple async arrow with object return', () => {
+    const src = `export default {
+  loader: async ({ params }) => await { params }
+}`
+    const result = parseConfigContent(src)
+    const loader = unwrap(result!.loader)
+    expect(loader).toBe('async ({ params }) => await { params }')
   })
 })

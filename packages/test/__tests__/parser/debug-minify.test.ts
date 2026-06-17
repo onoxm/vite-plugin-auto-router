@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseConfigContent } from '../../plugin/src/utils/ast-parser'
-import { minifyFunctionSource } from '../../plugin/src/utils/helpers'
+import { parseConfigContent } from '../../../plugin/src/parser'
+import { minifyFunctionSource } from '../../../plugin/src/utils/helpers'
 
 function unwrap(s: unknown): string {
   if (typeof s === 'string') return s
@@ -26,8 +26,6 @@ describe('minify function source - 单行压缩', () => {
     const result = parseConfigContent(src)
     const action = minifyFunctionSource(unwrap(result!.action))
     const loader = minifyFunctionSource(unwrap(result!.loader))
-    console.log('action:', action)
-    console.log('loader:', loader)
 
     expect(action).toBe(
       'async function () { const abc = () => {}; return abc(); }'
@@ -44,7 +42,6 @@ describe('minify function source - 单行压缩', () => {
 }`
     const result = parseConfigContent(src)
     const output = minifyFunctionSource(unwrap(result!.loader))
-    console.log('result:', output)
     expect(output).toBe('function ({ params }) { const a = 1; return a; }')
   })
 
@@ -59,7 +56,6 @@ describe('minify function source - 单行压缩', () => {
 }`
     const result = parseConfigContent(src)
     const output = minifyFunctionSource(unwrap(result!.action))
-    console.log('nested:', output)
     expect(output).toContain('if (true) {')
     expect(output).toContain('console.log(1);')
     expect(output).toContain("return 'ok';")

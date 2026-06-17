@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseConfigContent } from '../../plugin/src/utils/ast-parser'
+import { parseConfigContent } from '../../../plugin/src/parser'
 
 function unwrap(s: unknown): string {
   if (typeof s === 'string') return s
@@ -23,7 +23,6 @@ function isCodeFragment(v: unknown): v is { __code: true; source: string } {
 
 describe('跨文件 import 函数的解析行为', () => {
   it('函数从别处 import（在对象字面量中直接引用标识符）', () => {
-    // 模拟 config 文件内容：import 别的文件中的函数，然后在对象中引用
     const src = `import { sharedAction, sharedLoader } from './shared'
 
 export default {
@@ -31,13 +30,7 @@ export default {
   loader: sharedLoader
 }`
     const result = parseConfigContent(src)
-    console.log('import case result:', result)
-
-    // AST 解析只能看到标识符——无法获取函数源码
-    // result.action 应该是 CodeFragment 对象包装的标识符名
     const action = unwrap(result?.action)
-    console.log('action value:', action)
-    // 无法获取函数源码——只能拿到标识符本身
     expect(isCodeFragment(result?.action)).toBe(true)
   })
 
@@ -50,10 +43,7 @@ const config = {
 
 export default config`
     const result = parseConfigContent(src)
-    console.log('defineConfig import case:', result)
-    // 顶层变量 config 是对象字面量，会被展开，但 sharedAction 被包装为 CodeFragment
     const action = unwrap(result?.action)
-    console.log('action value:', action)
     expect(isCodeFragment(result?.action)).toBe(true)
     expect(action).toBe('sharedAction')
   })
@@ -68,9 +58,6 @@ export default config`
     const result = parseConfigContent(src)
     const action = unwrap(result?.action)
     const loader = unwrap(result?.loader)
-    console.log('inline action:', action)
-    console.log('inline loader:', loader)
-    // 内联定义的函数能拿到完整源码
     expect(action).toContain('async function')
     expect(loader).toContain('await')
   })
@@ -86,9 +73,6 @@ export default {
 }`
     const result = parseConfigContent(src)
     const action = unwrap(result?.action)
-    console.log('top-level ref action:', action)
-    // ⚠️ parseObjectLiteral 内部的 parseAnyValue 不会查 topLevelVars
-    // 所以 `action: myAction` 只会拿到标识符名 "myAction"，不会解析变量初始化值
     expect(action).toBe('myAction')
   })
 })

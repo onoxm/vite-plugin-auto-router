@@ -5,7 +5,7 @@ import {
   scanComponentFiles,
   scanConfigFiles,
   type SharedScanContext
-} from '../../plugin/src/core/scanner'
+} from '../../../plugin/src/core/scanner'
 
 function buildTestCtx(
   projectRoot: string,
@@ -64,10 +64,6 @@ describe('core/scanner', () => {
       expect(result).not.toBeNull()
     })
   })
-
-  // ==========================================================================
-  // addConfigImport —— import 去重和路径规范化
-  // ==========================================================================
 
   describe('addConfigImport - import 去重与路径转换', () => {
     it('应该正确添加命名导入', () => {
@@ -182,10 +178,8 @@ describe('core/scanner', () => {
       )
 
       const imp = Array.from(ctx.cachedConfigImports.values())[0]
-      // 路径应该被转换为相对路径（不包含 @）
       expect(imp.source).not.toContain('@/')
       expect(imp.source).toContain('utils/helpers')
-      // 应该是 POSIX 风格（/ 而非 \）
       expect(imp.source).not.toContain('\\')
     })
 
@@ -202,7 +196,6 @@ describe('core/scanner', () => {
       )
 
       const imp = Array.from(ctx.cachedConfigImports.values())[0]
-      // 不应该包含 Windows 风格反斜杠
       expect(imp.source).not.toContain('\\')
       expect(imp.source).toContain('/')
     })
@@ -270,7 +263,6 @@ describe('core/scanner', () => {
       const configDir2 = path.join(projectRoot, 'src/pages/contact')
       const ctx = buildTestCtx(projectRoot, targetPath)
 
-      // 两个不同目录中的配置都引用 ../shared/utils
       addConfigImport(
         ctx,
         { name: 'sharedUtil', source: '../shared/utils', kind: 'named' },
@@ -282,7 +274,6 @@ describe('core/scanner', () => {
         configDir2
       )
 
-      // 应该被解析到同一个目标路径，实现去重
       expect(ctx.cachedConfigImports.size).toBe(1)
     })
   })
