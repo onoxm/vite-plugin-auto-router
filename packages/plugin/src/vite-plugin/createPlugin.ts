@@ -17,7 +17,8 @@ import {
   DEFAULT_PAGES_DIR,
   HMR_DEBOUNCE_MS,
   HMR_IGNORE_PATTERNS,
-  formatPagesDir
+  formatPagesDir,
+  hasDefaultExport
 } from '../utils'
 import type { OnoVitePluginOptionsBase } from './types'
 
@@ -72,8 +73,12 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         return allowedExts.includes(ext)
       }
 
-      const scheduleRouteRebuild = (filePath: string) => {
+      const scheduleRouteRebuild = (
+        filePath: string,
+        checkDefaultExport = true
+      ) => {
         if (!isRouteFile(filePath)) return
+        if (checkDefaultExport && !hasDefaultExport(filePath)) return
 
         changedFiles.add(filePath)
 
@@ -94,7 +99,9 @@ export function createVitePlugin(framework: 'react' | 'vue') {
 
       server.watcher.on('add', scheduleRouteRebuild)
       server.watcher.on('change', scheduleRouteRebuild)
-      server.watcher.on('unlink', scheduleRouteRebuild)
+      server.watcher.on('unlink', filePath =>
+        scheduleRouteRebuild(filePath, false)
+      )
     }
 
     return {
