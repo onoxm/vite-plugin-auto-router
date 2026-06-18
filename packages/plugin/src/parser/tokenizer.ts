@@ -297,6 +297,7 @@ export function findMatchingBracket(
 export function readAnyExpression(src: string, pos: number): number {
   let i = pos
   let depth = 0 // 括号 / 对象 / 方括号嵌套总深度
+  let hasOpened = false // 是否曾经进入过括号（用于区分"初始 depth=0"和"匹配后 depth=0"）
   while (i < src.length) {
     const ch = src[i]
     // 字符串字面量
@@ -353,6 +354,7 @@ export function readAnyExpression(src: string, pos: number): number {
     // 开放括号
     if (ch === '(' || ch === '{' || ch === '[') {
       depth++
+      hasOpened = true
       i++
       continue
     }
@@ -361,6 +363,8 @@ export function readAnyExpression(src: string, pos: number): number {
       if (depth > 0) {
         depth--
         i++
+        // 关键修复：如果曾经进入过括号，现在 depth 回到 0 → 表达式自然结束
+        if (hasOpened && depth === 0) return i
         continue
       }
       // depth 为 0 时 } 表示到达外层结尾（比如外层对象结束）

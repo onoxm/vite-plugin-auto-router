@@ -5,14 +5,9 @@
  */
 
 import path from 'node:path'
-import {
-  normalizePathWithWindows,
-  normalizeReactIndexPath,
-  normalizeVueIndexPath,
-  writeFileSync
-} from '../utils'
-import type { FrameworkConfig } from './routes'
-import { createBaseRoutes, formatRoutes, replacePaths } from './routes'
+import { normalizePathWithWindows, writeFileSync } from '../utils'
+import type { FrameworkConfig } from './routes-builder'
+import { createBaseRoutes, formatRoutes, replacePaths } from './routes-builder'
 import type { CachedRoute, PageConfigBase, SharedScanContext } from './scanner'
 import { scanComponentFiles, scanConfigFiles } from './scanner'
 import {
@@ -234,6 +229,31 @@ export function generateRoutes({
   )
 
   writeFileSync(routesPath, temp)
+}
+
+// ============================================================================
+// 框架 adapter 辅助常量 & 函数（仅用于 React/Vue 配置对象内部）
+// ============================================================================
+
+const INDEX_TS_SUFFIX = 'index.ts'
+const INDEX_JS_SUFFIX = 'index.js'
+const INDEX_TSX_SUFFIX = 'index.tsx'
+const INDEX_JSX_SUFFIX = 'index.jsx'
+const INDEX_VUE_SUFFIX = 'index.vue'
+
+const normalizeReactIndexPath = (filePath: string, isTs: boolean): string => {
+  const sourceSuffix = isTs ? INDEX_TSX_SUFFIX : INDEX_JSX_SUFFIX
+  const targetSuffix = isTs ? INDEX_TS_SUFFIX : INDEX_JS_SUFFIX
+  return filePath.includes(sourceSuffix)
+    ? filePath.replace(sourceSuffix, targetSuffix)
+    : filePath
+}
+
+const normalizeVueIndexPath = (filePath: string, isTs: boolean): string => {
+  return filePath.replace(
+    INDEX_VUE_SUFFIX,
+    isTs ? INDEX_TS_SUFFIX : INDEX_JS_SUFFIX
+  )
 }
 
 export const reactAdapter: GeneratorConfig = {

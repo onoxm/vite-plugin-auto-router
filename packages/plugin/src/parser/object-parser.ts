@@ -1,26 +1,26 @@
 // ============================================================
 // 源码捕获：把函数 / 复杂表达式序列化
 // ============================================================
-import { code } from '../utils/code-fragment'
 import { minifyFunctionSource } from '../codegen/minify-function'
+import { code } from '../utils/code-fragment'
 import {
-  skipSpaces,
+  findMatchingBracket,
+  readAnyExpression,
+  readIdentifier,
+  readNumberLiteral,
   readStringLiteral,
   readTemplateLiteral,
-  readNumberLiteral,
-  readIdentifier,
-  findMatchingBracket,
-  readAnyExpression
+  skipSpaces
 } from './tokenizer'
 
 /** 函数源码包装为 CodeFragment 对象
  *  压缩逻辑统一在 helpers.ts minifyFunctionSource 中处理
  */
-export function wrapSource(src: string) {
+function wrapSource(src: string) {
   return code(src.trim())
 }
 
-export function wrapFunctionSource(src: string) {
+function wrapFunctionSource(src: string) {
   return code(minifyFunctionSource(src))
 }
 
@@ -264,7 +264,7 @@ export function parseObjectLiteral(
   return null
 }
 
-export function parseArrayLiteral(
+function parseArrayLiteral(
   src: string,
   pos: number
 ): { value: unknown[]; end: number } | null {

@@ -7,7 +7,7 @@ import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
 import {
   generateRoutesTemplate,
   type GenerateRoutesTemplateParams
-} from '../core/generateRoutesTemplate'
+} from '../core/generate-routes-file'
 import {
   DEFAULT_CONFIG_PATTERN,
   DEFAULT_HMR,

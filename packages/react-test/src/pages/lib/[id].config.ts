@@ -6,7 +6,16 @@ export default defineConfig({
     return myAction()
   },
   loader: ({ params }) => {
+    const def = <T>(callback: () => T) => {
+      callback()
+    }
+    def(myLoader)
     myLoader()
-    return { params }
+    myLoader()
+    const abc = {
+      id: params.id,
+      name: 'lib'
+    }
+    return abc
   }
 })

@@ -1,5 +1,5 @@
 /**
- * 路由处理核心模块（纯函数层）
+ * 路由树构建模块（纯函数层）
  * @description 负责将扫描到的 {组件路径, 组件占位符} 和 {配置路径, PageConfig} 映射
  *              转换为最终的 RouteObject[] 数组。
  *              处理流程：createBaseRoutes → formatRoutes → replacePaths
@@ -61,7 +61,6 @@ export const getBasename = (filePath: string, ext?: string): string => {
 
 export const getDirname = (filePath: string): string => {
   const dir = path.dirname(filePath)
-  // 根级文件：'/index.tsx' 或 'index.tsx' 都应返回空字符串
   if (dir === '.' || dir === '/' || dir === '') return ''
   return dir
 }
@@ -185,8 +184,6 @@ export const normalizePath = (
 export interface CreateBaseRoutesInput {
   pagesComponent: Record<string, string>
   pagesConfig: Record<string, PageConfigBase>
-  // 相对 projectRoot 的 pages 目录路径，**不带前后斜杠**（如 'src/pages'）
-  // 传入后在 createBaseRoutes 内部会拼接 '/' 前缀，用于匹配 pagesComponent 的 key
   pagesDir: string
   isTs: boolean
   keepHome: boolean

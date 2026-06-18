@@ -16,7 +16,7 @@ import {
   replacePaths,
   type FrameworkConfig,
   type RouteObject
-} from '../../../plugin/src/core/routes'
+} from '../../../plugin/src/core/routes-builder'
 import type { PageConfigBase } from '../../../plugin/src/core/scanner'
 
 describe('core/routes', () => {

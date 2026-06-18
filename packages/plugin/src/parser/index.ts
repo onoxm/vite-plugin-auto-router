@@ -14,12 +14,7 @@ import {
 import { readIdentifier, skipSpaces } from './tokenizer'
 import { scanTopLevel, type ImportInfo } from './top-level-scanner'
 
-// 重新导出子模块中的函数（保持向后兼容，仅导出被外部使用的函数）
-export {
-  captureFunctionSource,
-  parseAnyValue,
-  parseObjectLiteral
-} from './object-parser'
+// 重新导出子模块中的函数（仅导出被外部使用的函数）
 export {
   findMatchingBracket,
   readIdentifier,
@@ -27,7 +22,6 @@ export {
   readTemplateLiteral,
   skipSpaces
 } from './tokenizer'
-export { scanTopLevel } from './top-level-scanner'
 export type { ImportInfo, TopLevelScan } from './top-level-scanner'
 
 // ============================================================
