@@ -23,7 +23,7 @@ export interface TopLevelScan {
   imports: Map<string, ImportInfo>
 }
 
-export function readFromSource(src: string, pos: number): string | null {
+function readFromSource(src: string, pos: number): string | null {
   // 从 pos 开始，跳过空白，找 from 关键字，再跳过空白，读字符串字面量
   let p = pos
   const fromKw = readIdentifier(src, skipSpaces(src, p))

@@ -33,43 +33,49 @@ interface TemplateFormatParams {
   ) => ComponentInfoTemplates
 }
 
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-function replacePlaceholder(
-  content: string,
-  key: string,
-  value: string
-): string {
-  // 同时匹配三种格式："key" 或 'key' 或裸 key
-  const quoted = new RegExp(`["']${escapeRegExp(key)}["']`, 'g')
-  if (quoted.test(content)) {
-    return content.replace(quoted, value)
-  }
-  return content.replace(new RegExp(escapeRegExp(key), 'g'), value)
-}
-
-const formatTemplateCommon = ({
+function formatTemplateCommon({
   temp,
   cachedRoutes,
   cachedFunctions,
   lazy,
   getComponentInfo
-}: TemplateFormatParams): string => {
-  let result = temp
+}: TemplateFormatParams): string {
+  // 先把两种缓存合并到一个替换 map 里，避免两遍扫描
+  const replacements: Map<string, string> = new Map()
 
   for (const [key, value] of cachedRoutes) {
     const info = getComponentInfo(value.componentName, value.path)
-    result = replacePlaceholder(
-      result,
-      key,
-      lazy ? info.lazyComponent! : info.component
-    )
+    replacements.set(key, lazy ? info.lazyComponent! : info.component)
+  }
+  for (const [key, value] of cachedFunctions) {
+    replacements.set(key, value)
   }
 
-  for (const [key, value] of cachedFunctions) {
-    result = replacePlaceholder(result, key, value)
+  // 单次扫描：每个 key 预转义后用 replaceAll（比重复 new RegExp 轻量）
+  // 按 key 长度从长到短排序，避免短 key 先吃掉长 key 的前缀（如 route_1 先于 route_10 被替换）
+  const keys = Array.from(replacements.keys()).sort(
+    (a, b) => b.length - a.length
+  )
+
+  let result = temp
+  for (const key of keys) {
+    const value = replacements.get(key)!
+    const quotedKey = '"' + key + '"'
+    const singleQuotedKey = "'" + key + "'"
+
+    // 优先替换带引号的形式（模板中更常见）
+    let replaced = false
+    if (result.indexOf(quotedKey) !== -1) {
+      result = result.replaceAll(quotedKey, value)
+      replaced = true
+    }
+    if (result.indexOf(singleQuotedKey) !== -1) {
+      result = result.replaceAll(singleQuotedKey, value)
+      replaced = true
+    }
+    if (!replaced) {
+      result = result.replaceAll(key, value)
+    }
   }
 
   return result

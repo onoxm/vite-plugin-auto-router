@@ -12,35 +12,30 @@ import {
   parseObjectLiteral
 } from './object-parser'
 import { readIdentifier, skipSpaces } from './tokenizer'
-import { scanTopLevel, type ImportInfo } from './top-level-scanner'
+import { scanTopLevel } from './top-level-scanner'
 
 // 重新导出子模块中的函数（仅导出被外部使用的函数）
-export {
-  findMatchingBracket,
-  readIdentifier,
-  readStringLiteral,
-  readTemplateLiteral,
-  skipSpaces
-} from './tokenizer'
+export { findMatchingBracket, readIdentifier, skipSpaces } from './tokenizer'
 export type { ImportInfo, TopLevelScan } from './top-level-scanner'
 
 // ============================================================
 // 核心：解析配置对象
 // ============================================================
 
-function parseConfigContentInternal(
-  src: string
-): Record<string, unknown> | null {
-  if (!src || !src.trim()) return null
+function parseConfigContentInternal(src: string): {
+  value: Record<string, unknown> | null
+  scan: ReturnType<typeof scanTopLevel>
+} {
+  if (!src || !src.trim()) return { value: null, scan: scanTopLevel(src) }
   const scan = scanTopLevel(src)
-  if (scan.exportDefaultPos < 0) return null
+  if (scan.exportDefaultPos < 0) return { value: null, scan }
   let pos = scan.exportDefaultPos
 
   // --- 场景 A：export default { ... } ---
   pos = skipSpaces(src, pos)
   if (src[pos] === '{') {
     const obj = parseObjectLiteral(src, pos)
-    if (obj) return obj.value
+    if (obj) return { value: obj.value, scan }
   }
 
   // --- 场景 B：export default <标识符> ---
@@ -56,7 +51,7 @@ function parseConfigContentInternal(
       const argStart = skipSpaces(src, afterIdent + 1)
       if (src[argStart] === '{') {
         const obj = parseObjectLiteral(src, argStart)
-        if (obj) return obj.value
+        if (obj) return { value: obj.value, scan }
       }
       // 参数是另一个标识符：defineConfig(base)
       const argIdent = readIdentifier(src, argStart)
@@ -74,7 +69,7 @@ function parseConfigContentInternal(
             // 尝试再解析一遍（如 const config = defineConfig({...})）
             if (Array.isArray(objAtVar.value)) {
               // 数组不是配置对象
-              return null
+              return { value: null, scan }
             }
             // 如果 value 是普通对象（不包含 CodeFragment 嵌套），直接用
             const allSimple = Object.entries(objAtVar.value).every(
@@ -82,7 +77,7 @@ function parseConfigContentInternal(
             )
             // 简单的情况：直接就是对象字面量
             if (allSimple || Object.keys(objAtVar.value).length > 0) {
-              return objAtVar.value as Record<string, unknown>
+              return { value: objAtVar.value as Record<string, unknown>, scan }
             }
           }
           // 如果变量 init 是 CodeFragment（如 defineConfig({...}) 被包装为代码片段）
@@ -95,13 +90,13 @@ function parseConfigContentInternal(
               const innerArg = skipSpaces(src, after + 1)
               if (src[innerArg] === '{') {
                 const obj = parseObjectLiteral(src, innerArg)
-                if (obj) return obj.value
+                if (obj) return { value: obj.value, scan }
               }
             }
           }
         }
       }
-      return null
+      return { value: null, scan }
     }
     // 纯标识符引用 → 查顶层变量
     const varPos = scan.topLevelVars.get(ident.name)
@@ -114,7 +109,7 @@ function parseConfigContentInternal(
         !Array.isArray(obj.value) &&
         !isCodeFragment(obj.value)
       ) {
-        return obj.value as Record<string, unknown>
+        return { value: obj.value as Record<string, unknown>, scan }
       }
       // 如果变量 init 也是 call expression（如 const config = defineConfig({...})）
       const initIdent = readIdentifier(src, varPos)
@@ -124,7 +119,7 @@ function parseConfigContentInternal(
           const innerArg = skipSpaces(src, after + 1)
           if (src[innerArg] === '{') {
             const obj2 = parseObjectLiteral(src, innerArg)
-            if (obj2) return obj2.value
+            if (obj2) return { value: obj2.value, scan }
           }
         }
       }
@@ -140,11 +135,11 @@ function parseConfigContentInternal(
           !Array.isArray(obj.value) &&
           !isCodeFragment(obj.value)
         ) {
-          return obj.value as Record<string, unknown>
+          return { value: obj.value as Record<string, unknown>, scan }
         }
       }
     }
-    return null
+    return { value: null, scan }
   }
 
   // --- 场景 C：export default () => ({ ... }) （箭头函数导出）---
@@ -158,13 +153,13 @@ function parseConfigContentInternal(
       const afterReturn = skipSpaces(fnSrc, retIdx + 6)
       if (fnSrc[afterReturn] === '{') {
         const obj = parseObjectLiteral(fnSrc, afterReturn)
-        if (obj) return obj.value
+        if (obj) return { value: obj.value, scan }
       }
       if (fnSrc[afterReturn] === '(') {
         const inner = skipSpaces(fnSrc, afterReturn + 1)
         if (fnSrc[inner] === '{') {
           const obj = parseObjectLiteral(fnSrc, inner)
-          if (obj) return obj.value
+          if (obj) return { value: obj.value, scan }
         }
       }
     }
@@ -176,17 +171,17 @@ function parseConfigContentInternal(
         const inner = skipSpaces(fnSrc, p + 1)
         if (fnSrc[inner] === '{') {
           const obj = parseObjectLiteral(fnSrc, inner)
-          if (obj) return obj.value
+          if (obj) return { value: obj.value, scan }
         }
       }
       if (fnSrc[p] === '{') {
         const obj = parseObjectLiteral(fnSrc, p)
-        if (obj) return obj.value
+        if (obj) return { value: obj.value, scan }
       }
     }
   }
 
-  return null
+  return { value: null, scan }
 }
 
 // ============================================================
@@ -225,9 +220,9 @@ export function parseConfigContent(
   _filePath?: string
 ): Record<string, unknown> | null {
   try {
-    const result = parseConfigContentInternal(content)
+    const { value: result, scan } = parseConfigContentInternal(content)
     if (result) {
-      const imports = scanForImports(content)
+      const imports = scan.imports
       if (imports.size > 0) {
         const importArray: Array<{
           name: string
@@ -250,11 +245,6 @@ export function parseConfigContent(
   } catch {
     return null
   }
-}
-
-function scanForImports(src: string): Map<string, ImportInfo> {
-  const scan = scanTopLevel(src)
-  return scan.imports
 }
 
 /**

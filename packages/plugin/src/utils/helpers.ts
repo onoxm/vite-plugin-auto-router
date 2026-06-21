@@ -1,16 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { hasDefaultExportByAST, parseConfigFile } from '../parser'
-import { isCodeFragment } from './code-fragment'
 import {
-  minifyFunctionSource,
-  convertFunctionToArrow
+  convertFunctionToArrow,
+  minifyFunctionSource
 } from '../codegen/minify-function'
+import { hasDefaultExportInContent, parseConfigContent } from '../parser'
+import { isCodeFragment } from './code-fragment'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
 const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
 const LEADING_DIGIT_REGEX = /^(\d)/
-const DEFAULT_EXPORT_REGEX = /export\s+default\s+[\w(\[\]\{\})]+/
 
 export const extractIdentifier = (pattern: string): string => {
   if (typeof pattern !== 'string' || pattern === '') {
@@ -93,29 +92,25 @@ export const generateUniqueComponentName = (
 
 export function hasDefaultExport(filePath: string): boolean {
   try {
-    if (!fs.existsSync(filePath)) {
-      console.warn(`[ono-auto-router] File not found: ${filePath}`)
-      return false
-    }
-
-    if (hasDefaultExportByAST(filePath)) return true
-
     const content = fs.readFileSync(filePath, 'utf-8')
-    return DEFAULT_EXPORT_REGEX.test(content)
+    return hasDefaultExportInContent(content)
   } catch (error) {
-    console.error(`[ono-auto-router] Read error:`, error)
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      console.warn(`[ono-auto-router] File not found: ${filePath}`)
+    } else {
+      console.error(`[ono-auto-router] Read error:`, error)
+    }
     return false
   }
 }
 
 export function getDefaultExportContent(filePath: string) {
   try {
-    const astResult = parseConfigFile(filePath)
+    const content = fs.readFileSync(filePath, 'utf-8')
+    const astResult = parseConfigContent(content, filePath)
     if (astResult && Object.keys(astResult).length > 0) {
       return astResult
     }
-
-    const content = fs.readFileSync(filePath, 'utf-8')
 
     const match = content.match(/export\s+default\s+([\s\S]*?)(?=\n\w|$)/)
 

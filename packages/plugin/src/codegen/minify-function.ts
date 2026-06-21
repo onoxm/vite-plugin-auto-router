@@ -45,7 +45,7 @@ export function convertFunctionToArrow(str: string): string {
  * - 字符串内部的内容不修改
  */
 function ensureTrailingCommaInSingleGeneric(str: string): string {
-  let result = ''
+  const parts: string[] = []
   let i = 0
   let inString: null | string = null
   let inTemplate = false
@@ -56,47 +56,43 @@ function ensureTrailingCommaInSingleGeneric(str: string): string {
     // 处理字符串状态
     if (inString) {
       if (ch === '\\' && i + 1 < str.length) {
-        result += ch + str[i + 1]
+        parts.push(ch, str[i + 1])
         i += 2
         continue
       }
       if (ch === inString) inString = null
-      result += ch
+      parts.push(ch)
       i++
       continue
     }
 
     if (inTemplate) {
       if (ch === '\\' && i + 1 < str.length) {
-        result += ch + str[i + 1]
+        parts.push(ch, str[i + 1])
         i += 2
         continue
       }
       if (ch === '`') inTemplate = false
-      result += ch
+      parts.push(ch)
       i++
       continue
     }
 
     if (ch === '"' || ch === "'") {
       inString = ch
-      result += ch
+      parts.push(ch)
       i++
       continue
     }
 
     if (ch === '`') {
       inTemplate = true
-      result += ch
+      parts.push(ch)
       i++
       continue
     }
 
     // 检测潜在的泛型定义：<标识符>
-    // 条件：
-    // 1. 前面的字符不是标识符字符或 `>`（避免匹配比较运算符）
-    // 2. `<` 后面紧跟标识符
-    // 3. 标识符后面直接是 `>` 或 `>` 前面有空格
     if (ch === '<') {
       const prevChar = i > 0 ? str[i - 1] : ' '
       const isBeforeOk =
@@ -127,14 +123,13 @@ function ensureTrailingCommaInSingleGeneric(str: string): string {
           while (k < str.length && (str[k] === ' ' || str[k] === '\t')) k++
 
           if (k < str.length && str[k] === '>') {
-            // 检查这是否是真正的泛型定义：标识符通常以大写开头，或前面是 `=`/`(`
+            // 检查这是否是真正的泛型定义
             const identifier = str.substring(identStart, j)
             const looksLikeGeneric =
-              /^[A-Z]/.test(identifier) || // 常见泛型命名：T, U, K, V, TKey 等
-              identifier.length > 1 // 较长的标识符更可能是泛型
+              /^[A-Z]/.test(identifier) || identifier.length > 1
 
             if (looksLikeGeneric) {
-              result += '<' + identifier + ',>'
+              parts.push('<', identifier, ',>')
               i = k + 1
               continue
             }
@@ -142,8 +137,7 @@ function ensureTrailingCommaInSingleGeneric(str: string): string {
 
           // 检查是否是 `<T, U>` 或 `<T,>` 形式（已经有逗号）
           if (k < str.length && str[k] === ',') {
-            // 已经有逗号，保持原样
-            result += ch
+            parts.push(ch)
             i++
             continue
           }
@@ -151,11 +145,11 @@ function ensureTrailingCommaInSingleGeneric(str: string): string {
       }
     }
 
-    result += ch
+    parts.push(ch)
     i++
   }
 
-  return result
+  return parts.join('')
 }
 
 // ============================================================================
