@@ -20,10 +20,10 @@ export default defineConfig({
       lazy: false,
       configPattern: '**/*.meta.ts',
       // hmr: false
-      onGenerated: async filePaths => {
+      onGenerated: filePaths => {
         for (const filePath of filePaths) {
           try {
-            await execAsync(`npx oxfmt "${filePath}"`)
+            execAsync(`npx oxfmt "${filePath}"`)
             console.log(`Formatted: ${filePath}`)
           } catch (error) {
             console.warn(`Failed to format: ${filePath}`)

@@ -26,127 +26,93 @@ function parseConfigContentInternal(src: string): {
   value: Record<string, unknown> | null
   scan: ReturnType<typeof scanTopLevel>
 } {
-  if (!src || !src.trim()) return { value: null, scan: scanTopLevel(src) }
+  if (!src || !src.trim()) {
+    return {
+      value: null,
+      scan: {
+        exportDefaultPos: -1,
+        topLevelVars: new Map(),
+        exportDefaultRefName: null,
+        imports: new Map()
+      }
+    }
+  }
   const scan = scanTopLevel(src)
   if (scan.exportDefaultPos < 0) return { value: null, scan }
   let pos = scan.exportDefaultPos
 
-  // --- 场景 A：export default { ... } ---
+  // Pattern 1: export default { ... }
   pos = skipSpaces(src, pos)
   if (src[pos] === '{') {
     const obj = parseObjectLiteral(src, pos)
     if (obj) return { value: obj.value, scan }
   }
 
-  // --- 场景 B：export default <标识符> ---
-  //   B-1: 直接是一个标识符 → 查顶层变量
-  //   B-2: 标识符 + ( → 是函数调用，如 defineConfig({...})
+  // Pattern 2: export default <identifier>
+  //   - ident points to object literal or defineConfig({...})
+  //   - ident(...) means defineConfig-like call
+  const resolveValueFromVarPos = (
+    varPos: number
+  ): { value: Record<string, unknown>; scan: typeof scan } | null => {
+    const obj = parseAnyValue(src, varPos)
+    if (
+      obj &&
+      typeof obj.value === 'object' &&
+      obj.value !== null &&
+      !Array.isArray(obj.value) &&
+      !isCodeFragment(obj.value)
+    ) {
+      return { value: obj.value as Record<string, unknown>, scan }
+    }
+    // 如果变量 init 是 defineConfig({...}) 调用，手动解析
+    const initIdent = readIdentifier(src, varPos)
+    if (initIdent) {
+      const after = skipSpaces(src, initIdent.end)
+      if (src[after] === '(') {
+        const innerArg = skipSpaces(src, after + 1)
+        if (src[innerArg] === '{') {
+          const innerObj = parseObjectLiteral(src, innerArg)
+          if (innerObj) return { value: innerObj.value, scan }
+        }
+      }
+    }
+    return null
+  }
+
   pos = skipSpaces(src, pos)
   const ident = readIdentifier(src, pos)
   if (ident) {
-    // 先看是不是函数调用
     const afterIdent = skipSpaces(src, ident.end)
     if (src[afterIdent] === '(') {
-      // 扫描 ( ... ) 内部，找第一个 { ... } 对象
+      // Case A: export default defineConfig({ ... }) 或 defineConfig(ident)
       const argStart = skipSpaces(src, afterIdent + 1)
       if (src[argStart] === '{') {
         const obj = parseObjectLiteral(src, argStart)
         if (obj) return { value: obj.value, scan }
       }
-      // 参数是另一个标识符：defineConfig(base)
       const argIdent = readIdentifier(src, argStart)
       if (argIdent) {
         const varPos = scan.topLevelVars.get(argIdent.name)
         if (varPos !== undefined) {
-          const objAtVar = parseAnyValue(src, varPos)
-          if (
-            objAtVar &&
-            typeof objAtVar.value === 'object' &&
-            objAtVar.value !== null &&
-            !isCodeFragment(objAtVar.value)
-          ) {
-            // 如果变量 init 是对象字面量，直接用；如果是 CodeFragment（call expression）
-            // 尝试再解析一遍（如 const config = defineConfig({...})）
-            if (Array.isArray(objAtVar.value)) {
-              // 数组不是配置对象
-              return { value: null, scan }
-            }
-            // 如果 value 是普通对象（不包含 CodeFragment 嵌套），直接用
-            const allSimple = Object.entries(objAtVar.value).every(
-              ([k, v]) => !isCodeFragment(v) || k === ''
-            )
-            // 简单的情况：直接就是对象字面量
-            if (allSimple || Object.keys(objAtVar.value).length > 0) {
-              return { value: objAtVar.value as Record<string, unknown>, scan }
-            }
-          }
-          // 如果变量 init 是 CodeFragment（如 defineConfig({...}) 被包装为代码片段）
-          // 那么去源码里找 { ... } 部分手动解析
-          const initStart = varPos
-          const initIdent = readIdentifier(src, initStart)
-          if (initIdent) {
-            const after = skipSpaces(src, initIdent.end)
-            if (src[after] === '(') {
-              const innerArg = skipSpaces(src, after + 1)
-              if (src[innerArg] === '{') {
-                const obj = parseObjectLiteral(src, innerArg)
-                if (obj) return { value: obj.value, scan }
-              }
-            }
-          }
+          const resolved = resolveValueFromVarPos(varPos)
+          if (resolved) return resolved
         }
       }
       return { value: null, scan }
     }
-    // 纯标识符引用 → 查顶层变量
+    // Case B: export default <varName> - 纯标识符，查顶层变量
     const varPos = scan.topLevelVars.get(ident.name)
     if (varPos !== undefined) {
-      const obj = parseAnyValue(src, varPos)
-      if (
-        obj &&
-        typeof obj.value === 'object' &&
-        obj.value !== null &&
-        !Array.isArray(obj.value) &&
-        !isCodeFragment(obj.value)
-      ) {
-        return { value: obj.value as Record<string, unknown>, scan }
-      }
-      // 如果变量 init 也是 call expression（如 const config = defineConfig({...})）
-      const initIdent = readIdentifier(src, varPos)
-      if (initIdent) {
-        const after = skipSpaces(src, initIdent.end)
-        if (src[after] === '(') {
-          const innerArg = skipSpaces(src, after + 1)
-          if (src[innerArg] === '{') {
-            const obj2 = parseObjectLiteral(src, innerArg)
-            if (obj2) return { value: obj2.value, scan }
-          }
-        }
-      }
-    }
-    if (scan.exportDefaultRefName) {
-      const varPos2 = scan.topLevelVars.get(scan.exportDefaultRefName)
-      if (varPos2 !== undefined) {
-        const obj = parseAnyValue(src, varPos2)
-        if (
-          obj &&
-          typeof obj.value === 'object' &&
-          obj.value !== null &&
-          !Array.isArray(obj.value) &&
-          !isCodeFragment(obj.value)
-        ) {
-          return { value: obj.value as Record<string, unknown>, scan }
-        }
-      }
+      const resolved = resolveValueFromVarPos(varPos)
+      if (resolved) return resolved
     }
     return { value: null, scan }
   }
 
-  // --- 场景 C：export default () => ({ ... }) （箭头函数导出）---
+  // Pattern 3: export default () => ({ ... }) 或箭头函数块体 return { ... }
   pos = skipSpaces(src, scan.exportDefaultPos)
   const fnCap = captureFunctionSource(src, pos)
   if (fnCap) {
-    // 在函数源码里找 return {...} 或直接 ({...})
     const fnSrc = fnCap.source
     const retIdx = fnSrc.indexOf('return')
     if (retIdx >= 0) {
@@ -163,7 +129,7 @@ function parseConfigContentInternal(src: string): {
         }
       }
     }
-    // () => ({...}) 形式
+    // () => ({...}) 或 () => {...} 形式
     let p = fnSrc.indexOf('=>')
     if (p >= 0) {
       p = skipSpaces(fnSrc, p + 2)

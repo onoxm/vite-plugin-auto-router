@@ -7,7 +7,6 @@ import {
   getDefaultExportContent,
   getRelativePath,
   getRelativeProjectPath,
-  globSync,
   globSyncMulti,
   hasDefaultExport,
   normalizePathWithWindows,
@@ -121,7 +120,7 @@ function processConfigFile(
 ) {
   const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
   const content = getDefaultExportContent(filePath)
-  if (content && typeof content === 'object') {
+  if (content) {
     // 提取 import 信息，通过统一的 addConfigImport 函数处理
     const imports = (
       content as unknown as {
@@ -139,29 +138,16 @@ function processConfigFile(
       content,
       ctx.cachedFunctions
     )
+  } else {
+    console.log(
+      `[ono-auto-router] ${filePath} does not conform to configuration file requirements, skipping.`
+    )
   }
-}
-
-function collectFiles(
-  pageRule: string,
-  pageDir: string,
-  filterFiles?: (files: string[]) => string[],
-  shouldCheckDefaultExport?: boolean
-): string[] {
-  const normalizedPattern = pageRule.replace(/^\/+/, '')
-  let files = globSync(normalizedPattern, pageDir)
-
-  if (filterFiles) {
-    files = filterFiles(files)
-  } else if (shouldCheckDefaultExport) {
-    files = files.filter(hasDefaultExport)
-  }
-
-  return files
 }
 
 /**
  * 扫描组件源文件，生成路由 key → 组件占位符的映射
+ * @description 内部委托给 scanAllFiles，统一使用单次目录遍历
  */
 export function scanComponentFiles(
   pageRule: string,
@@ -170,39 +156,39 @@ export function scanComponentFiles(
   shouldCheckDefaultExport: boolean,
   ctx: SharedScanContext
 ): Record<string, string> {
-  const result: Record<string, string> = {}
-  const files = collectFiles(
+  const { pagesComponent } = scanAllFiles(
     pageRule,
+    ctx.configPattern,
     pageDir,
     filterFiles,
-    shouldCheckDefaultExport
+    shouldCheckDefaultExport,
+    ctx
   )
-  const identifier = extractIdentifier(ctx.configPattern)
-
-  for (const filePath of files) {
-    if (filePath.includes(identifier)) continue
-    processComponentFile(filePath, result, ctx)
-  }
-
-  return result
+  return pagesComponent
 }
 
 /**
  * 扫描配置文件，生成路由 key → 配置对象的映射
+ * @description 内部委托给 scanAllFiles，统一使用单次目录遍历
  */
 export function scanConfigFiles(
   pageRule: string,
   pageDir: string,
   ctx: SharedScanContext
 ): Record<string, PageConfigBase> {
-  const result: Record<string, PageConfigBase> = {}
-  const files = collectFiles(pageRule, pageDir, undefined, false)
-
-  for (const filePath of files) {
-    processConfigFile(filePath, result, ctx)
-  }
-
-  return result
+  // 用一个不会匹配到任何文件的组件模式 + pageRule 作为 config 模式
+  // 这样 scanAllFiles 内部 globSyncMulti 会只收集 config 文件
+  const componentExts = parsePattern(pageRule).extensions.map(() => '__never__')
+  const dummyComponentPattern = `**/*.${componentExts.join(',*.')}`
+  const { pagesConfig } = scanAllFiles(
+    dummyComponentPattern,
+    pageRule,
+    pageDir,
+    undefined,
+    false,
+    ctx
+  )
+  return pagesConfig
 }
 
 /**

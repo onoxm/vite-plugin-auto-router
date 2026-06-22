@@ -135,44 +135,8 @@ export function hasDefaultExport(filePath: string): boolean {
 export function getDefaultExportContent(filePath: string) {
   try {
     const content = fs.readFileSync(filePath, 'utf-8')
-    const astResult = parseConfigContent(content, filePath)
-    if (astResult && Object.keys(astResult).length > 0) {
-      return astResult
-    }
-
-    const match = content.match(/export\s+default\s+([\s\S]*?)(?=\n\w|$)/)
-
-    if (!match) {
-      console.warn(`[ono-auto-router] No export default found in: ${filePath}`)
-      return null
-    }
-
-    const defaultExportContent = match[1].trim().replace(/;+$/, '')
-
-    try {
-      if (defaultExportContent.startsWith('{')) {
-        const getObject = new Function(`return ${defaultExportContent}`)
-        return getObject()
-      } else if (defaultExportContent.includes('defineConfig(')) {
-        const configMatch = defaultExportContent.match(
-          /defineConfig\(([\s\S]*)\)$/
-        )
-        if (configMatch) {
-          const getConfig = new Function(`return ${configMatch[1]}`)
-          return getConfig()
-        }
-      }
-
-      return null
-    } catch (parseError) {
-      console.error(
-        `[ono-auto-router] Error parsing export default content:`,
-        parseError
-      )
-      return null
-    }
-  } catch (error) {
-    console.error(`[ono-auto-router] Error reading file:`, error)
+    return parseConfigContent(content, filePath)
+  } catch {
     return null
   }
 }
