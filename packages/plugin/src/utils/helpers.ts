@@ -30,6 +30,34 @@ export const extractIdentifier = (pattern: string): string => {
   return `.${identifier}.`
 }
 
+/**
+ * 从 configPattern 中解析出所有匹配的文件扩展名
+ * - `** /*.config.ts` → `['.config.ts']`
+ * - `** /*.config.{js,ts}` → `['.config.js', '.config.ts']`
+ * - `** /*.meta.ts` → `['.meta.ts']`
+ * - `** /*.meta.{js,ts}` → `['.meta.js', '.meta.ts']`
+ * 用于 HMR：只有当这些扩展名的文件发生变化时才重新生成路由
+ */
+export function extractConfigExtsFromPattern(pattern: string): string[] {
+  if (typeof pattern !== 'string' || pattern === '') {
+    return ['.config.js', '.config.ts']
+  }
+  const afterStar = pattern.match(/\*\*\/\*\.(.*)$/)?.[1]
+  if (!afterStar) return ['.config.js', '.config.ts']
+
+  const braceMatch = afterStar.match(/^(.*?)\.?\{([^}]+)\}$/)
+  if (braceMatch) {
+    const prefix = braceMatch[1]
+    const exts = braceMatch[2]
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+    return exts.map(ext => (prefix ? `.${prefix}.${ext}` : `.${ext}`))
+  }
+
+  return [`.${afterStar}`]
+}
+
 const ROUTER_FILE_MAP: Record<'react' | 'vue', Record<'ts' | 'js', string>> = {
   react: {
     ts: 'src/router/autoRouter.tsx',

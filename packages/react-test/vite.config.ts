@@ -16,10 +16,10 @@ export default defineConfig({
     autoRoutes({
       lazy: false,
       // 格式化示例（可选）
-      onGenerated: async filePaths => {
+      onGenerated: filePaths => {
         for (const filePath of filePaths) {
           try {
-            await execAsync(`npx oxfmt "${filePath}"`)
+            execAsync(`npx oxfmt "${filePath}"`)
             console.log(`Formatted: ${filePath}`)
           } catch (error) {
             console.warn(`Failed to format: ${filePath}`)

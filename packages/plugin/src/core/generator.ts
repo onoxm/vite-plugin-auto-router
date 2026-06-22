@@ -8,8 +8,8 @@ import path from 'node:path'
 import { normalizePathWithWindows, writeFileSync } from '../utils'
 import type { FrameworkConfig } from './routes-builder'
 import { createBaseRoutes, formatRoutes, replacePaths } from './routes-builder'
-import type { CachedRoute, PageConfigBase, SharedScanContext } from './scanner'
-import { scanComponentFiles, scanConfigFiles } from './scanner'
+import type { CachedRoute, SharedScanContext } from './scanner'
+import { scanAllFiles } from './scanner'
 import {
   generateReactComponentList,
   generateReactImportList,
@@ -187,8 +187,10 @@ export function generateRoutes({
     cachedConfigImports
   }
 
-  const pagesComponent = scanComponentFiles(
+  // 单次目录遍历，同时收集组件和配置文件
+  const { pagesComponent, pagesConfig } = scanAllFiles(
     componentPattern,
+    configPattern,
     resolvedPagesDir,
     config.filterComponentFiles
       ? (files: string[]) =>
@@ -197,12 +199,6 @@ export function generateRoutes({
     !config.filterComponentFiles,
     sharedCtx
   )
-
-  const pagesConfig = scanConfigFiles(
-    configPattern,
-    resolvedPagesDir,
-    sharedCtx
-  ) as Record<string, PageConfigBase>
 
   const baseRoutes = createBaseRoutes({
     pagesComponent,
@@ -214,12 +210,14 @@ export function generateRoutes({
     config,
     configPattern
   })
+
   const formattedRoutes = replacePaths(formatRoutes(baseRoutes, config))
 
   const importList = config.generateImportList(lazy, cachedRoutes)
   const componentList = config.generateComponentList
     ? config.generateComponentList(lazy, cachedRoutes)
     : []
+
   const temp = config.formatTemplate(
     config.generateTemplate({
       routes: formattedRoutes,

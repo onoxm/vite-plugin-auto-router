@@ -17,14 +17,14 @@ import {
   DEFAULT_PAGES_DIR,
   HMR_DEBOUNCE_MS,
   HMR_IGNORE_PATTERNS,
-  formatPagesDir,
-  hasDefaultExport
+  extractConfigExtsFromPattern,
+  formatPagesDir
 } from '../utils'
 import type { OnoVitePluginOptionsBase } from './types'
 
-const HMR_ALLOWED_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
-  vue: ['.vue', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'],
-  react: ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']
+const HMR_COMPONENT_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
+  vue: ['.vue'],
+  react: ['.tsx', '.jsx']
 }
 
 export const isUnderDirectory = (
@@ -53,13 +53,15 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     /**
      * 设置 HMR 文件监听
      * @description 在 configureServer 阶段挂载，使用防抖 + 扩展名过滤减少不必要的重建
+     *              只监听页面组件文件（.vue/.tsx/.jsx）和配置文件（由 configPattern 决定）
      */
     const setupHmrWatcher = (server: ViteDevServer) => {
       if (!hmr || !generationParams) return
 
       const resolvedParams = generationParams
       const resolvedPagesDir = path.resolve(server.config.root, pagesDir)
-      const allowedExts = HMR_ALLOWED_EXTS[framework]
+      const componentExts = HMR_COMPONENT_EXTS[framework]
+      const configExts = extractConfigExtsFromPattern(configPattern)
 
       let hmrTimer: ReturnType<typeof setTimeout> | null = null
       const changedFiles = new Set<string>()
@@ -72,15 +74,19 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         }
 
         const ext = path.extname(filePath).toLowerCase()
-        return allowedExts.includes(ext)
+        // 优先匹配组件扩展名（更快）
+        if (componentExts.includes(ext)) return true
+
+        // 配置文件可能是多段扩展名（如 .config.ts），需要用 endsWith 精确匹配
+        const lowerPath = filePath.toLowerCase()
+        for (const configExt of configExts) {
+          if (lowerPath.endsWith(configExt)) return true
+        }
+        return false
       }
 
-      const scheduleRouteRebuild = (
-        filePath: string,
-        checkDefaultExport = true
-      ) => {
+      const scheduleRouteRebuild = (filePath: string) => {
         if (!isRouteFile(filePath)) return
-        if (checkDefaultExport && !hasDefaultExport(filePath)) return
 
         changedFiles.add(filePath)
 
@@ -101,9 +107,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
 
       server.watcher.on('add', scheduleRouteRebuild)
       server.watcher.on('change', scheduleRouteRebuild)
-      server.watcher.on('unlink', filePath =>
-        scheduleRouteRebuild(filePath, false)
-      )
+      server.watcher.on('unlink', scheduleRouteRebuild)
     }
 
     return {
@@ -124,7 +128,12 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           onGenerated
         }
 
-        await generateRoutesTemplate(generationParams)
+        // 改为非阻塞：不 await 路由生成，让 Vite 继续启动流程
+        // onGenerated 中可能存在的外部命令（如 npx oxfmt）会在后台执行
+        // 捕获错误避免 Unhandled Promise Rejection
+        void generateRoutesTemplate(generationParams).catch(error => {
+          console.error('[ono-auto-router] Failed to generate routes:', error)
+        })
       },
       configureServer: setupHmrWatcher
     } satisfies Plugin

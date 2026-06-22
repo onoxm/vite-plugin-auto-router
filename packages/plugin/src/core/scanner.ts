@@ -8,8 +8,10 @@ import {
   getRelativePath,
   getRelativeProjectPath,
   globSync,
+  globSyncMulti,
   hasDefaultExport,
-  normalizePathWithWindows
+  normalizePathWithWindows,
+  parsePattern
 } from '../utils'
 
 export interface PageConfigBase {
@@ -201,4 +203,54 @@ export function scanConfigFiles(
   }
 
   return result
+}
+
+/**
+ * 单次目录遍历，同时收集组件和配置文件。
+ * 相比分别调用 scanComponentFiles + scanConfigFiles，
+ * 节省了一次完整的 readdirSync 目录树遍历。
+ */
+export function scanAllFiles(
+  componentPattern: string,
+  configPattern: string,
+  pageDir: string,
+  filterComponentFiles: ((files: string[]) => string[]) | undefined,
+  shouldCheckDefaultExport: boolean,
+  ctx: SharedScanContext
+): {
+  pagesComponent: Record<string, string>
+  pagesConfig: Record<string, PageConfigBase>
+} {
+  const componentExts = parsePattern(componentPattern).extensions
+  const configExts = parsePattern(configPattern).extensions
+
+  // 单次遍历同时收集
+  const { componentFiles, configFiles } = globSyncMulti(pageDir, {
+    componentFiles: componentExts,
+    configFiles: configExts
+  })
+
+  // 对组件文件应用用户自定义过滤或 hasDefaultExport 预检
+  let filteredComponentFiles = componentFiles
+  if (filterComponentFiles) {
+    filteredComponentFiles = filterComponentFiles(filteredComponentFiles)
+  } else if (shouldCheckDefaultExport) {
+    filteredComponentFiles = filteredComponentFiles.filter(hasDefaultExport)
+  }
+
+  // 处理组件文件
+  const pagesComponent: Record<string, string> = {}
+  const identifier = extractIdentifier(configPattern)
+  for (const filePath of filteredComponentFiles) {
+    if (filePath.includes(identifier)) continue
+    processComponentFile(filePath, pagesComponent, ctx)
+  }
+
+  // 处理配置文件
+  const pagesConfig: Record<string, PageConfigBase> = {}
+  for (const filePath of configFiles) {
+    processConfigFile(filePath, pagesConfig, ctx)
+  }
+
+  return { pagesComponent, pagesConfig }
 }

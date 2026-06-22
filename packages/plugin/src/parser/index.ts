@@ -189,26 +189,79 @@ function parseConfigContentInternal(src: string): {
 // ============================================================
 
 /**
- * 基于字符串内容判断是否包含 export default
- * 精确跳过注释和字符串中的虚假匹配
+ * 轻量级检测：源代码中是否包含 export default
+ * - 跳过注释（//... 和 /* ... *\/）
+ * - 跳过字符串字面量（'...' "..." `...`）
+ * - 不创建 Map/Set/识别 import（比 scanTopLevel 更轻）
+ * 用于组件文件的快速预检
  */
 export function hasDefaultExportInContent(content: string): boolean {
   if (!content || !content.trim()) return false
-  const scan = scanTopLevel(content)
-  return scan.exportDefaultPos >= 0
-}
 
-/**
- * 基于文件路径判断是否包含 export default
- */
-export function hasDefaultExportByAST(filePath: string): boolean {
-  try {
-    if (!fs.existsSync(filePath)) return false
-    const content = fs.readFileSync(filePath, 'utf-8')
-    return hasDefaultExportInContent(content)
-  } catch {
-    return false
+  let pos = 0
+  const len = content.length
+
+  while (pos < len) {
+    pos = skipSpaces(content, pos)
+    if (pos >= len) break
+
+    const ch = content[pos]
+
+    // 字符串 '...' / "..."
+    if (ch === '"' || ch === "'") {
+      const delim = ch
+      pos++
+      while (pos < len && content[pos] !== delim) {
+        if (content[pos] === '\\') pos += 2
+        else pos++
+      }
+      pos++
+      continue
+    }
+
+    // 模板字符串 `...`
+    if (ch === '`') {
+      pos++
+      while (pos < len && content[pos] !== '`') {
+        if (content[pos] === '\\') pos += 2
+        else pos++
+      }
+      pos++
+      continue
+    }
+
+    // 快速检测 "export default"
+    if (ch === 'e' && pos + 14 <= len) {
+      if (content.substring(pos, pos + 14) === 'export default') {
+        return true
+      }
+
+      // 也支持 export { x as default } / export { default } / export { default as x } / export { x, default }
+      if (
+        content[pos + 1] === 'x' &&
+        content[pos + 2] === 'p' &&
+        content[pos + 3] === 'o' &&
+        content[pos + 4] === 'r' &&
+        content[pos + 5] === 't'
+      ) {
+        // 在 { ... } 块中搜索 "default"
+        let bracePos = content.indexOf('{', pos + 6)
+        if (bracePos > 0) {
+          const braceEnd = content.indexOf('}', bracePos)
+          if (braceEnd > bracePos) {
+            // 查找 "default" 在 {...} 内部
+            if (content.substring(bracePos, braceEnd).indexOf('default') >= 0) {
+              return true
+            }
+          }
+        }
+      }
+    }
+
+    pos++
   }
+
+  return false
 }
 
 /**
