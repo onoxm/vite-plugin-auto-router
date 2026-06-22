@@ -2,12 +2,12 @@
  * Vite 插件创建函数
  * @description 提供创建插件的核心逻辑，支持框架配置与 HMR 优化
  */
-import path from "node:path";
-import type { Plugin, ResolvedConfig, ViteDevServer } from "vite";
+import path from 'node:path'
+import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
 import {
   generateRoutesTemplate,
-  type GenerateRoutesTemplateParams,
-} from "../core/generate-routes-file";
+  type GenerateRoutesTemplateParams
+} from '../core/generate-routes-file'
 import {
   DEFAULT_CONFIG_PATTERN,
   DEFAULT_HMR,
@@ -18,26 +18,28 @@ import {
   HMR_DEBOUNCE_MS,
   HMR_IGNORE_PATTERNS,
   extractConfigExtsFromPattern,
-  formatPagesDir,
-} from "../utils";
-import type { OnoVitePluginOptionsBase } from "./types";
+  formatPagesDir
+} from '../utils'
+import type { OnoVitePluginOptionsBase } from './types'
 
-const HMR_COMPONENT_EXTS: Record<"react" | "vue", ReadonlyArray<string>> = {
-  vue: [".vue"],
-  react: [".tsx", ".jsx"],
-};
+const HMR_COMPONENT_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
+  vue: ['.vue'],
+  react: ['.tsx', '.jsx']
+}
 
 export const isUnderDirectory = (
   filePath: string,
-  baseDir: string,
+  baseDir: string
 ): boolean => {
-  const rel = path.relative(baseDir, filePath);
-  return !!rel && !rel.startsWith("..") && !path.isAbsolute(rel);
-};
+  const rel = path.relative(baseDir, filePath)
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
 
-export function createVitePlugin(framework: "react" | "vue") {
+export function createVitePlugin(framework: 'react' | 'vue') {
   return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptionsBase) {
-    let generationParams: GenerateRoutesTemplateParams | null = null;
+    let generationParams: GenerateRoutesTemplateParams | null = null
+    let hmrTimer: ReturnType<typeof setTimeout> | null = null
+    let teardownWatchers: (() => void) | null = null
 
     const {
       pagesDir = DEFAULT_PAGES_DIR,
@@ -47,8 +49,8 @@ export function createVitePlugin(framework: "react" | "vue") {
       lazy = DEFAULT_LAZY,
       hmr = DEFAULT_HMR,
       configPattern = DEFAULT_CONFIG_PATTERN,
-      onGenerated,
-    } = options || {};
+      onGenerated
+    } = options || {}
 
     /**
      * 设置 HMR 文件监听
@@ -56,54 +58,69 @@ export function createVitePlugin(framework: "react" | "vue") {
      *              只监听页面组件文件（.vue/.tsx/.jsx）和配置文件（由 configPattern 决定）
      */
     const setupHmrWatcher = (server: ViteDevServer) => {
-      if (!hmr || !generationParams) return;
+      if (!hmr || !generationParams) return
 
-      const resolvedParams = generationParams;
-      const resolvedPagesDir = path.resolve(server.config.root, pagesDir);
-      const componentExts = HMR_COMPONENT_EXTS[framework];
-      const configExts = extractConfigExtsFromPattern(configPattern);
+      if (teardownWatchers) teardownWatchers()
 
-      let hmrTimer: ReturnType<typeof setTimeout> | null = null;
+      const resolvedParams = generationParams
+      const resolvedPagesDir = path.resolve(server.config.root, pagesDir)
+      const componentExts = HMR_COMPONENT_EXTS[framework]
+      const configExts = extractConfigExtsFromPattern(configPattern)
 
       const isRouteFile = (filePath: string): boolean => {
-        if (!isUnderDirectory(filePath, resolvedPagesDir)) return false;
+        if (!isUnderDirectory(filePath, resolvedPagesDir)) return false
 
-        if (HMR_IGNORE_PATTERNS.some((pattern) => pattern.test(filePath))) {
-          return false;
+        if (HMR_IGNORE_PATTERNS.some(pattern => pattern.test(filePath))) {
+          return false
         }
 
-        const ext = path.extname(filePath).toLowerCase();
-        if (componentExts.includes(ext)) return true;
+        const ext = path.extname(filePath).toLowerCase()
+        if (componentExts.includes(ext)) return true
 
-        const lowerPath = filePath.toLowerCase();
+        const lowerPath = filePath.toLowerCase()
         for (const configExt of configExts) {
-          if (lowerPath.endsWith(configExt)) return true;
+          if (lowerPath.endsWith(configExt)) return true
         }
-        return false;
-      };
+        return false
+      }
 
       const scheduleRouteRebuild = (filePath: string) => {
-        if (!isRouteFile(filePath)) return;
+        if (!isRouteFile(filePath)) return
 
-        if (hmrTimer) clearTimeout(hmrTimer);
+        if (hmrTimer) clearTimeout(hmrTimer)
         hmrTimer = setTimeout(() => {
           console.log(
-            `[ono-auto-router] Route file changes detected, regenerating...`,
-          );
-          void generateRoutesTemplate({ ...resolvedParams });
-        }, HMR_DEBOUNCE_MS);
-      };
+            `[ono-auto-router] Route file changes detected, regenerating...`
+          )
+          generateRoutesTemplate({ ...resolvedParams }).catch(error => {
+            console.error(
+              '[ono-auto-router] Failed to regenerate routes:',
+              error
+            )
+          })
+        }, HMR_DEBOUNCE_MS)
+      }
 
-      server.watcher.on("add", scheduleRouteRebuild);
-      server.watcher.on("change", scheduleRouteRebuild);
-      server.watcher.on("unlink", scheduleRouteRebuild);
-    };
+      server.watcher.on('add', scheduleRouteRebuild)
+      server.watcher.on('change', scheduleRouteRebuild)
+      server.watcher.on('unlink', scheduleRouteRebuild)
+
+      teardownWatchers = () => {
+        server.watcher.off('add', scheduleRouteRebuild)
+        server.watcher.off('change', scheduleRouteRebuild)
+        server.watcher.off('unlink', scheduleRouteRebuild)
+        if (hmrTimer) {
+          clearTimeout(hmrTimer)
+          hmrTimer = null
+        }
+      }
+    }
 
     return {
-      name: "ono-vite-plugin-auto-router",
+      name: 'ono-vite-plugin-auto-router',
       configResolved: async (resolvedConfig: ResolvedConfig) => {
-        const projectRoot = resolvedConfig.root;
-        const formattedPagesDir = formatPagesDir(pagesDir);
+        const projectRoot = resolvedConfig.root
+        const formattedPagesDir = formatPagesDir(pagesDir)
 
         generationParams = {
           framework,
@@ -114,17 +131,23 @@ export function createVitePlugin(framework: "react" | "vue") {
           keepRoot,
           lazy,
           configPattern,
-          onGenerated,
-        };
+          onGenerated
+        }
 
-        // 改为非阻塞：不 await 路由生成，让 Vite 继续启动流程
+        // 非阻塞：不 await 路由生成，让 Vite 继续启动流程
         // onGenerated 中可能存在的外部命令（如 npx oxfmt）会在后台执行
         // 捕获错误避免 Unhandled Promise Rejection
-        void generateRoutesTemplate(generationParams).catch((error) => {
-          console.error("[ono-auto-router] Failed to generate routes:", error);
-        });
+        generateRoutesTemplate(generationParams).catch(error => {
+          console.error('[ono-auto-router] Failed to generate routes:', error)
+        })
       },
       configureServer: setupHmrWatcher,
-    } satisfies Plugin;
-  };
+      closeBundle: () => {
+        if (teardownWatchers) {
+          teardownWatchers()
+          teardownWatchers = null
+        }
+      }
+    } satisfies Plugin
+  }
 }

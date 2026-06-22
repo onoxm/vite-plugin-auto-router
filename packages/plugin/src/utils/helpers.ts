@@ -50,12 +50,12 @@ export function extractConfigExtsFromPattern(pattern: string): string[] {
     const prefix = braceMatch[1]
     const exts = braceMatch[2]
       .split(',')
-      .map(s => s.trim())
+      .map(s => s.trim().toLowerCase())
       .filter(Boolean)
     return exts.map(ext => (prefix ? `.${prefix}.${ext}` : `.${ext}`))
   }
 
-  return [`.${afterStar}`]
+  return [`.${afterStar.toLowerCase()}`]
 }
 
 const ROUTER_FILE_MAP: Record<'react' | 'vue', Record<'ts' | 'js', string>> = {
