@@ -169,25 +169,22 @@ export function scanComponentFiles(
 
 /**
  * 扫描配置文件，生成路由 key → 配置对象的映射
- * @description 内部委托给 scanAllFiles，统一使用单次目录遍历
+ * @description 直接通过 globSyncMulti 收集并处理配置文件
  */
 export function scanConfigFiles(
   pageRule: string,
   pageDir: string,
   ctx: SharedScanContext
 ): Record<string, PageConfigBase> {
-  // 用一个不会匹配到任何文件的组件模式 + pageRule 作为 config 模式
-  // 这样 scanAllFiles 内部 globSyncMulti 会只收集 config 文件
-  const componentExts = parsePattern(pageRule).extensions.map(() => '__never__')
-  const dummyComponentPattern = `**/*.${componentExts.join(',*.')}`
-  const { pagesConfig } = scanAllFiles(
-    dummyComponentPattern,
-    pageRule,
-    pageDir,
-    undefined,
-    false,
-    ctx
-  )
+  const configExts = parsePattern(pageRule).extensions
+  const result = globSyncMulti(pageDir, {
+    configFiles: configExts
+  })
+
+  const pagesConfig: Record<string, PageConfigBase> = {}
+  for (const filePath of result.configFiles) {
+    processConfigFile(filePath, pagesConfig, ctx)
+  }
   return pagesConfig
 }
 

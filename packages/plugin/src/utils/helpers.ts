@@ -123,9 +123,7 @@ export function hasDefaultExport(filePath: string): boolean {
     const content = fs.readFileSync(filePath, 'utf-8')
     return hasDefaultExportInContent(content)
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      console.warn(`[ono-auto-router] File not found: ${filePath}`)
-    } else {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       console.error(`[ono-auto-router] Read error:`, error)
     }
     return false

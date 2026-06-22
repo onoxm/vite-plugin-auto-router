@@ -43,32 +43,6 @@ function isIgnoredDirectory(name: string): boolean {
   return IGNORED_DIRECTORIES.has(name) || name.startsWith('.')
 }
 
-export function globSync(pattern: string, cwd: string): string[] {
-  const results: string[] = []
-  const { extensions } = parsePattern(pattern)
-
-  function scanDir(dir: string) {
-    try {
-      const entries = fs.readdirSync(dir, { withFileTypes: true })
-      for (const entry of entries) {
-        const fullPath = path.join(dir, entry.name)
-        if (entry.isDirectory()) {
-          if (!isIgnoredDirectory(entry.name)) {
-            scanDir(fullPath)
-          }
-        } else if (entry.isFile()) {
-          if (matchesExtension(entry.name, extensions)) {
-            results.push(normalizePathWithWindows(fullPath))
-          }
-        }
-      }
-    } catch {}
-  }
-
-  scanDir(cwd)
-  return results
-}
-
 export function parsePattern(pattern: string): { extensions: string[] } {
   const extMatch = pattern.match(/\{([^}]+)\}/)
   let extensions: string[] = []

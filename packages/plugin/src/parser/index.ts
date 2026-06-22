@@ -4,7 +4,6 @@
  *              支持：纯对象字面量、defineConfig() 包装、函数属性、嵌套对象、数组
  *              不执行用户代码，不依赖 babel
  */
-import fs from 'node:fs'
 import { isCodeFragment } from '../utils/code-fragment'
 import {
   captureFunctionSource,
@@ -110,6 +109,25 @@ function parseConfigContentInternal(src: string): {
   }
 
   // Pattern 3: export default () => ({ ... }) 或箭头函数块体 return { ... }
+  // 辅助函数：在给定位置尝试解析 { ... } 或 ({ ... })
+  const tryParseObjectAfter = (
+    fnSrc: string,
+    pos: number
+  ): Record<string, unknown> | null => {
+    if (fnSrc[pos] === '{') {
+      const obj = parseObjectLiteral(fnSrc, pos)
+      if (obj) return obj.value
+    }
+    if (fnSrc[pos] === '(') {
+      const inner = skipSpaces(fnSrc, pos + 1)
+      if (fnSrc[inner] === '{') {
+        const obj = parseObjectLiteral(fnSrc, inner)
+        if (obj) return obj.value
+      }
+    }
+    return null
+  }
+
   pos = skipSpaces(src, scan.exportDefaultPos)
   const fnCap = captureFunctionSource(src, pos)
   if (fnCap) {
@@ -117,33 +135,15 @@ function parseConfigContentInternal(src: string): {
     const retIdx = fnSrc.indexOf('return')
     if (retIdx >= 0) {
       const afterReturn = skipSpaces(fnSrc, retIdx + 6)
-      if (fnSrc[afterReturn] === '{') {
-        const obj = parseObjectLiteral(fnSrc, afterReturn)
-        if (obj) return { value: obj.value, scan }
-      }
-      if (fnSrc[afterReturn] === '(') {
-        const inner = skipSpaces(fnSrc, afterReturn + 1)
-        if (fnSrc[inner] === '{') {
-          const obj = parseObjectLiteral(fnSrc, inner)
-          if (obj) return { value: obj.value, scan }
-        }
-      }
+      const obj = tryParseObjectAfter(fnSrc, afterReturn)
+      if (obj) return { value: obj, scan }
     }
     // () => ({...}) 或 () => {...} 形式
-    let p = fnSrc.indexOf('=>')
-    if (p >= 0) {
-      p = skipSpaces(fnSrc, p + 2)
-      if (fnSrc[p] === '(') {
-        const inner = skipSpaces(fnSrc, p + 1)
-        if (fnSrc[inner] === '{') {
-          const obj = parseObjectLiteral(fnSrc, inner)
-          if (obj) return { value: obj.value, scan }
-        }
-      }
-      if (fnSrc[p] === '{') {
-        const obj = parseObjectLiteral(fnSrc, p)
-        if (obj) return { value: obj.value, scan }
-      }
+    const arrowIdx = fnSrc.indexOf('=>')
+    if (arrowIdx >= 0) {
+      const afterArrow = skipSpaces(fnSrc, arrowIdx + 2)
+      const obj = tryParseObjectAfter(fnSrc, afterArrow)
+      if (obj) return { value: obj, scan }
     }
   }
 
@@ -261,21 +261,6 @@ export function parseConfigContent(
       }
     }
     return result
-  } catch {
-    return null
-  }
-}
-
-/**
- * 从文件解析配置对象
- */
-export function parseConfigFile(
-  filePath: string
-): Record<string, unknown> | null {
-  try {
-    if (!fs.existsSync(filePath)) return null
-    const content = fs.readFileSync(filePath, 'utf-8')
-    return parseConfigContent(content, filePath)
   } catch {
     return null
   }
