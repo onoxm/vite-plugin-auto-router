@@ -190,6 +190,8 @@ export interface CreateBaseRoutesInput {
   keepRoot: boolean
   config: FrameworkConfig
   configPattern: string
+  /** 预计算的 identifier，避免重复调用 extractIdentifier */
+  identifier?: string
 }
 
 /**
@@ -207,10 +209,11 @@ export const createBaseRoutes = (
     keepHome,
     keepRoot,
     config,
-    configPattern
+    configPattern,
+    identifier: precomputedIdentifier
   } = input
 
-  const identifier = extractIdentifier(configPattern)
+  const identifier = precomputedIdentifier ?? extractIdentifier(configPattern)
   const result: (RouteObject & { isRoot?: boolean })[] = []
 
   for (const [pagePath, page] of formatPageModule(
@@ -315,7 +318,7 @@ export const removeEmptyChildren = (
   const { children } = route
 
   if (!children?.length) {
-    const { children: _, ...rest } = route
+    const { children: _children, ...rest } = route
     return rest as RouteObject
   }
 
@@ -331,11 +334,17 @@ export const removeEmptyChildren = (
   const component = route[componentKey]
 
   if (!component) {
-    const { [componentKey]: _, ...rest } = route
+    const { [componentKey]: _comp, ...rest } = route
     return { ...rest, children: processedChildren } as RouteObject
   }
 
-  const { path, [componentKey]: comp, type, children: _, ...rest } = route
+  const {
+    path,
+    [componentKey]: comp,
+    type: _type,
+    children: _children,
+    ...rest
+  } = route
   const indexKey = config.indexKey as string
   const indexValue = config.indexValue as string | boolean
 

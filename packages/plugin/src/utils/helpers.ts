@@ -6,56 +6,29 @@ import {
 } from '../codegen/minify-function'
 import { hasDefaultExportInContent, parseConfigContent } from '../parser'
 import { isCodeFragment } from './code-fragment'
+import { parseFilePattern } from './files'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
 const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
 const LEADING_DIGIT_REGEX = /^(\d)/
 
 export const extractIdentifier = (pattern: string): string => {
-  if (typeof pattern !== 'string' || pattern === '') {
-    return '.config.'
-  }
-  const afterStar = pattern.match(/\*\*\/\*\.(.*)$/)?.[1]
-  if (!afterStar) return '.config.'
-  let identifier: string
-  const braceIndex = afterStar.indexOf('{')
-  if (braceIndex !== -1) {
-    identifier = afterStar.slice(0, braceIndex).replace(/\.$/, '')
-  } else {
-    const lastDotIndex = afterStar.lastIndexOf('.')
-    identifier =
-      lastDotIndex !== -1 ? afterStar.slice(0, lastDotIndex) : afterStar
-  }
-  if (!identifier) return '.config.'
-  return `.${identifier}.`
+  const { prefix } = parseFilePattern(pattern)
+  return prefix ? `.${prefix}.` : '.config.'
 }
 
 /**
  * 从 configPattern 中解析出所有匹配的文件扩展名
- * - `** /*.config.ts` → `['.config.ts']`
- * - `** /*.config.{js,ts}` → `['.config.js', '.config.ts']`
- * - `** /*.meta.ts` → `['.meta.ts']`
- * - `** /*.meta.{js,ts}` → `['.meta.js', '.meta.ts']`
+ * - `** / *.config.ts` → `['.config.ts']`
+ * - `** / *.config.{js,ts}` → `['.config.js', '.config.ts']`
+ * - `** / *.meta.ts` → `['.meta.ts']`
+ * - `** / *.meta.{js,ts}` → `['.meta.js', '.meta.ts']`
  * 用于 HMR：只有当这些扩展名的文件发生变化时才重新生成路由
  */
 export function extractConfigExtsFromPattern(pattern: string): string[] {
-  if (typeof pattern !== 'string' || pattern === '') {
-    return ['.config.js', '.config.ts']
-  }
-  const afterStar = pattern.match(/\*\*\/\*\.(.*)$/)?.[1]
-  if (!afterStar) return ['.config.js', '.config.ts']
-
-  const braceMatch = afterStar.match(/^(.*?)\.?\{([^}]+)\}$/)
-  if (braceMatch) {
-    const prefix = braceMatch[1]
-    const exts = braceMatch[2]
-      .split(',')
-      .map(s => s.trim().toLowerCase())
-      .filter(Boolean)
-    return exts.map(ext => (prefix ? `.${prefix}.${ext}` : `.${ext}`))
-  }
-
-  return [`.${afterStar.toLowerCase()}`]
+  const { prefix, extensions } = parseFilePattern(pattern)
+  if (extensions.length === 0) return ['.config.js', '.config.ts']
+  return extensions.map(ext => (prefix ? `.${prefix}.${ext}` : `.${ext}`))
 }
 
 const ROUTER_FILE_MAP: Record<'react' | 'vue', Record<'ts' | 'js', string>> = {
@@ -188,13 +161,18 @@ export const useTs = (projectRoot: string) => {
 export const formatRoutesFile = (
   framework: 'react' | 'vue',
   projectRoot: string,
-  routesFile?: string
+  routesFile?: string,
+  isTs?: boolean
 ) => {
   let resultRoutesFile = routesFile
   if (!resultRoutesFile) {
+    const ts =
+      isTs !== undefined
+        ? isTs
+        : fs.existsSync(path.resolve(projectRoot, 'tsconfig.json'))
     resultRoutesFile = path.resolve(
       projectRoot,
-      ROUTER_FILE_MAP[framework][useTs(projectRoot) ? 'ts' : 'js']
+      ROUTER_FILE_MAP[framework][ts ? 'ts' : 'js']
     )
   } else {
     resultRoutesFile = path.resolve(projectRoot, resultRoutesFile)

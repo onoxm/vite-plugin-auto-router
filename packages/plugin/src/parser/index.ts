@@ -164,6 +164,9 @@ function parseConfigContentInternal(src: string): {
 export function hasDefaultExportInContent(content: string): boolean {
   if (!content || !content.trim()) return false
 
+  // 快速预检：不含 export 关键字直接返回 false，避免逐字符扫描
+  if (!content.includes('export')) return false
+
   let pos = 0
   const len = content.length
 

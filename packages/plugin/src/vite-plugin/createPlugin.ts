@@ -89,10 +89,11 @@ export function createVitePlugin(framework: 'react' | 'vue') {
 
         if (hmrTimer) clearTimeout(hmrTimer)
         hmrTimer = setTimeout(() => {
+          hmrTimer = null
           console.log(
             `[ono-auto-router] Route file changes detected, regenerating...`
           )
-          generateRoutesTemplate({ ...resolvedParams }).catch(error => {
+          generateRoutesTemplate(resolvedParams).catch(error => {
             console.error(
               '[ono-auto-router] Failed to regenerate routes:',
               error
@@ -118,7 +119,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
 
     return {
       name: 'ono-vite-plugin-auto-router',
-      configResolved: async (resolvedConfig: ResolvedConfig) => {
+      configResolved: (resolvedConfig: ResolvedConfig) => {
         const projectRoot = resolvedConfig.root
         const formattedPagesDir = formatPagesDir(pagesDir)
 
@@ -141,11 +142,15 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           console.error('[ono-auto-router] Failed to generate routes:', error)
         })
       },
-      configureServer: setupHmrWatcher,
-      closeBundle: () => {
-        if (teardownWatchers) {
-          teardownWatchers()
-          teardownWatchers = null
+      configureServer: (server: ViteDevServer) => {
+        setupHmrWatcher(server)
+        // 返回清理函数：Vite 会在 dev server 关闭时自动调用
+        // 避免 chokidar 'close' 事件时机不稳定导致监听器堆积
+        return () => {
+          if (teardownWatchers) {
+            teardownWatchers()
+            teardownWatchers = null
+          }
         }
       }
     } satisfies Plugin

@@ -36,6 +36,8 @@ export interface SharedScanContext {
   targetPath: string
   isTs: boolean
   configPattern: string
+  /** 预计算的 identifier，避免重复调用 extractIdentifier */
+  identifier?: string
   componentKeyPrefix: string
   normalizeIndexPath: (filePath: string, isTs: boolean) => string
   cachedRoutes: Map<string, CachedRoute>
@@ -122,11 +124,9 @@ function processConfigFile(
   const content = getDefaultExportContent(filePath)
   if (content) {
     // 提取 import 信息，通过统一的 addConfigImport 函数处理
-    const imports = (
-      content as unknown as {
-        _imports?: ConfigImport[]
-      }
-    )._imports
+    // _imports 由 parser 通过 Object.defineProperty 挂载为非枚举属性
+    const imports = Object.getOwnPropertyDescriptor(content, '_imports')
+      ?.value as ConfigImport[] | undefined
     if (Array.isArray(imports) && imports.length > 0) {
       const configDir = path.dirname(filePath)
       for (const imp of imports) {
@@ -146,52 +146,7 @@ function processConfigFile(
 }
 
 /**
- * 扫描组件源文件，生成路由 key → 组件占位符的映射
- * @description 内部委托给 scanAllFiles，统一使用单次目录遍历
- */
-export function scanComponentFiles(
-  pageRule: string,
-  pageDir: string,
-  filterFiles: ((files: string[]) => string[]) | undefined,
-  shouldCheckDefaultExport: boolean,
-  ctx: SharedScanContext
-): Record<string, string> {
-  const { pagesComponent } = scanAllFiles(
-    pageRule,
-    ctx.configPattern,
-    pageDir,
-    filterFiles,
-    shouldCheckDefaultExport,
-    ctx
-  )
-  return pagesComponent
-}
-
-/**
- * 扫描配置文件，生成路由 key → 配置对象的映射
- * @description 直接通过 globSyncMulti 收集并处理配置文件
- */
-export function scanConfigFiles(
-  pageRule: string,
-  pageDir: string,
-  ctx: SharedScanContext
-): Record<string, PageConfigBase> {
-  const configExts = parsePattern(pageRule).extensions
-  const result = globSyncMulti(pageDir, {
-    configFiles: configExts
-  })
-
-  const pagesConfig: Record<string, PageConfigBase> = {}
-  for (const filePath of result.configFiles) {
-    processConfigFile(filePath, pagesConfig, ctx)
-  }
-  return pagesConfig
-}
-
-/**
  * 单次目录遍历，同时收集组件和配置文件。
- * 相比分别调用 scanComponentFiles + scanConfigFiles，
- * 节省了一次完整的 readdirSync 目录树遍历。
  */
 export function scanAllFiles(
   componentPattern: string,
@@ -223,7 +178,7 @@ export function scanAllFiles(
 
   // 处理组件文件
   const pagesComponent: Record<string, string> = {}
-  const identifier = extractIdentifier(configPattern)
+  const identifier = ctx.identifier ?? extractIdentifier(configPattern)
   for (const filePath of filteredComponentFiles) {
     if (filePath.includes(identifier)) continue
     processComponentFile(filePath, pagesComponent, ctx)

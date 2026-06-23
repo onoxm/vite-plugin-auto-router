@@ -43,23 +43,72 @@ function isIgnoredDirectory(name: string): boolean {
   return IGNORED_DIRECTORIES.has(name) || name.startsWith('.')
 }
 
-export function parsePattern(pattern: string): { extensions: string[] } {
-  const extMatch = pattern.match(/\{([^}]+)\}/)
-  let extensions: string[] = []
-  if (extMatch) {
-    extensions = extMatch[1].split(',')
-  } else {
-    const ext = path.extname(pattern)
-    if (ext) {
-      extensions = [ext.slice(1)]
-    }
-  }
-  return { extensions }
+export interface ParsedFilePattern {
+  /** 前缀，如 'config'（来自 '*.config.{ts,js}'），无前缀时为 '' */
+  prefix: string
+  /** 扩展名列表（不含前导点），如 ['ts', 'js'] */
+  extensions: string[]
 }
 
-function matchesExtension(filename: string, extensions: string[]): boolean {
-  const ext = path.extname(filename).slice(1)
-  return extensions.includes(ext)
+/**
+ * 解析文件匹配模式的核心实现。
+ * 统一支持 '*.config.{ts,js}' / '*config.{ts,js}' / '*.{tsx,jsx}' / '*.config.ts' 等形式。
+ * 供 parsePattern / extractIdentifier / extractConfigExtsFromPattern 共用。
+ */
+export function parseFilePattern(pattern: string): ParsedFilePattern {
+  if (typeof pattern !== 'string' || pattern === '') {
+    return { prefix: '', extensions: [] }
+  }
+
+  // 取最后一个路径段
+  const lastSlashIdx = pattern.lastIndexOf('/')
+  const basename = lastSlashIdx >= 0 ? pattern.slice(lastSlashIdx + 1) : pattern
+
+  // 找最后一个 '*'
+  const starIdx = basename.lastIndexOf('*')
+  if (starIdx < 0) return { prefix: '', extensions: [] }
+
+  let afterStar = basename.slice(starIdx + 1)
+  // 去掉前导 '.'
+  if (afterStar.startsWith('.')) afterStar = afterStar.slice(1)
+
+  // brace 形式：prefix{ext1,ext2}
+  const braceMatch = afterStar.match(/^([^{}]*)\{([^}]+)\}$/)
+  if (braceMatch) {
+    let prefix = braceMatch[1]
+    if (prefix.endsWith('.')) prefix = prefix.slice(0, -1)
+    const exts = braceMatch[2]
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+    return { prefix, extensions: exts }
+  }
+
+  // 无 brace：按最后一个 '.' 分割前缀和扩展名
+  const lastDotIdx = afterStar.lastIndexOf('.')
+  if (lastDotIdx >= 0) {
+    let prefix = afterStar.slice(0, lastDotIdx)
+    if (prefix.endsWith('.')) prefix = prefix.slice(0, -1)
+    const ext = afterStar.slice(lastDotIdx + 1)
+    return { prefix, extensions: ext ? [ext] : [] }
+  }
+
+  // 无 '.'：整个 afterStar 作为前缀，无扩展名
+  return { prefix: afterStar, extensions: [] }
+}
+
+export function parsePattern(pattern: string): { extensions: string[] } {
+  const { prefix, extensions } = parseFilePattern(pattern)
+  return {
+    extensions: extensions.map(ext => (prefix ? `${prefix}.${ext}` : ext))
+  }
+}
+
+function matchesExtension(
+  lowerFilename: string,
+  lowerExtensions: string[]
+): boolean {
+  return lowerExtensions.some(ext => lowerFilename.endsWith('.' + ext))
 }
 
 /**
@@ -74,6 +123,12 @@ export function globSyncMulti<G extends string>(
   cwd: string,
   groups: Record<G, string[]>
 ): Record<G, string[]> {
+  // 预处理：扩展名转小写一次，避免每个文件重复转换
+  const lowerGroups = {} as Record<G, string[]>
+  for (const key of Object.keys(groups) as G[]) {
+    lowerGroups[key] = groups[key].map(e => e.toLowerCase())
+  }
+
   const result: Record<string, string[]> = {}
   for (const key of Object.keys(groups)) {
     result[key] = []
@@ -90,8 +145,9 @@ export function globSyncMulti<G extends string>(
           }
         } else if (entry.isFile()) {
           const normalized = normalizePathWithWindows(fullPath)
+          const lowerName = entry.name.toLowerCase()
           for (const key of Object.keys(groups) as G[]) {
-            if (matchesExtension(entry.name, groups[key])) {
+            if (matchesExtension(lowerName, lowerGroups[key])) {
               result[key].push(normalized)
               break
             }

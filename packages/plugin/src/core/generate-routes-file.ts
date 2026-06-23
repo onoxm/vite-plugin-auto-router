@@ -51,15 +51,17 @@ export const generateRoutesTemplate = async ({
     throw new Error(`Pages directory not found: ${resolvedPagesDir}`)
   }
 
+  const isTs = useTs(projectRoot)
+
   const formattedRoutesFile = formatRoutesFile(
     framework,
     projectRoot,
-    routesFile
+    routesFile,
+    isTs
   )
 
   const parsedRoutesPath = path.parse(formattedRoutesFile)
   const routesDir = path.join(parsedRoutesPath.dir, parsedRoutesPath.name)
-  const isTs = useTs(projectRoot)
 
   deleteRoutesFile(routesDir)
 

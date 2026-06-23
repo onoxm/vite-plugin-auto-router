@@ -5,7 +5,11 @@
  */
 
 import path from 'node:path'
-import { normalizePathWithWindows, writeFileSync } from '../utils'
+import {
+  extractIdentifier,
+  normalizePathWithWindows,
+  writeFileSync
+} from '../utils'
 import type { FrameworkConfig } from './routes-builder'
 import { createBaseRoutes, formatRoutes, replacePaths } from './routes-builder'
 import type { CachedRoute, SharedScanContext } from './scanner'
@@ -174,11 +178,15 @@ export function generateRoutes({
 
   const componentPattern = `/**/*.{${config.componentExts.map(ext => ext.slice(1)).join(',')}}`
 
+  // 计算 identifier 一次，供 scanAllFiles 和 createBaseRoutes 共用
+  const identifier = extractIdentifier(configPattern)
+
   const sharedCtx: SharedScanContext = {
     projectRoot,
     targetPath: routesPath,
     isTs,
     configPattern,
+    identifier,
     componentKeyPrefix: config.componentKey,
     normalizeIndexPath: config.normalizeIndexPath,
     cachedRoutes,
@@ -208,7 +216,8 @@ export function generateRoutes({
     keepHome,
     keepRoot,
     config,
-    configPattern
+    configPattern,
+    identifier
   })
 
   const formattedRoutes = replacePaths(formatRoutes(baseRoutes, config))

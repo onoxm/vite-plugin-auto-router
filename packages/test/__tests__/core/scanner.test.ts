@@ -2,8 +2,6 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   addConfigImport,
-  scanComponentFiles,
-  scanConfigFiles,
   type SharedScanContext
 } from '../../../plugin/src/core/scanner'
 
@@ -29,42 +27,6 @@ function buildTestCtx(
 }
 
 describe('core/scanner', () => {
-  describe('public API', () => {
-    it('should export scanComponentFiles as a function', () => {
-      expect(typeof scanComponentFiles).toBe('function')
-    })
-
-    it('should export scanConfigFiles as a function', () => {
-      expect(typeof scanConfigFiles).toBe('function')
-    })
-
-    it('scanComponentFiles should return a Record<string, string>', () => {
-      const projectRoot = '/fake/project'
-      const ctx = buildTestCtx(projectRoot, '/fake/project/src/routes.ts')
-      const result = scanComponentFiles(
-        '**/*.tsx',
-        projectRoot + '/src/pages',
-        undefined,
-        true,
-        ctx
-      )
-      expect(typeof result).toBe('object')
-      expect(result).not.toBeNull()
-    })
-
-    it('scanConfigFiles should return a Record<string, PageConfigBase>', () => {
-      const projectRoot = '/fake/project'
-      const ctx = buildTestCtx(projectRoot, '/fake/project/src/routes.ts')
-      const result = scanConfigFiles(
-        '**/*.config.ts',
-        projectRoot + '/src/pages',
-        ctx
-      )
-      expect(typeof result).toBe('object')
-      expect(result).not.toBeNull()
-    })
-  })
-
   describe('addConfigImport - import 去重与路径转换', () => {
     it('应该正确添加命名导入', () => {
       const projectRoot = '/fake/project'
