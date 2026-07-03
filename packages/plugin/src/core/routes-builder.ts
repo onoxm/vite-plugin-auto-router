@@ -7,13 +7,38 @@
  *              框架差异（React/Vue）通过 FrameworkConfig 配置对象统一驱动。
  */
 
-import path from 'node:path'
 import {
   extractIdentifier,
   hasDuplicateProperty,
   replaceBracketsWithColon
 } from '../utils'
+import {
+  formatPageModule,
+  getCompPathFromConfig,
+  getRawPathFromConfig,
+  normalizePath
+} from './route-paths'
+import { cleanIsRoot, removeEmptyChildren } from './route-transforms'
 import type { PageConfigBase } from './scanner'
+
+// ============================================================
+// re-export：路径工具与转换函数已拆分到独立文件
+// ============================================================
+
+export {
+  getBasename,
+  getComponentExt,
+  getCompPathFromConfig,
+  getConfigFileName,
+  getDirname,
+  getRawPathFromConfig,
+  normalizePath
+} from './route-paths'
+export {
+  cleanIsRoot,
+  removeEmptyChildren,
+  replacePaths
+} from './route-transforms'
 
 // ============================================================================
 // 类型定义
@@ -40,141 +65,6 @@ export interface FrameworkConfig {
   normalizedIndexExts: string[]
   autoRouterExts: { ts: string; js: string }
   checkComponentExists?: boolean
-}
-
-// ============================================================================
-// 常量 & 基础工具
-// ============================================================================
-
-const PATH_REPLACEMENTS: Record<string, string> = {
-  '/home': '/',
-  '/__root__': '/'
-}
-
-// ============================================================================
-// 路径工具
-// ============================================================================
-
-export const getBasename = (filePath: string, ext?: string): string => {
-  return path.basename(filePath, ext)
-}
-
-export const getDirname = (filePath: string): string => {
-  const dir = path.dirname(filePath)
-  if (dir === '.' || dir === '/' || dir === '') return ''
-  return dir
-}
-
-export const getComponentExt = (
-  componentExts: string[],
-  isTs: boolean
-): string => {
-  return isTs ? componentExts[0] : (componentExts[1] ?? componentExts[0])
-}
-
-export const getConfigFileName = (
-  pagePath: string,
-  isTs: boolean,
-  config: FrameworkConfig,
-  identifier: string
-): string => {
-  const configExt = `${isTs ? 'ts' : 'js'}`
-  const componentExt = getComponentExt(config.componentExts, isTs)
-  if (pagePath.endsWith(componentExt)) {
-    return pagePath.slice(0, -componentExt.length) + `${identifier}${configExt}`
-  }
-  const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
-  return pagePath.replace(indexExt, `index${identifier}${configExt}`)
-}
-
-export const getCompPathFromConfig = (
-  configPath: string,
-  isTs: boolean,
-  config: FrameworkConfig,
-  identifier: string
-): string => {
-  const configExt = `${identifier}${isTs ? 'ts' : 'js'}`
-  if (configPath.endsWith(configExt)) {
-    const fileName = getBasename(configPath, configExt)
-    const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
-    if (fileName === 'index') {
-      return configPath.replace(`index${configExt}`, indexExt)
-    }
-    const componentExt = getComponentExt(config.componentExts, isTs)
-    return configPath.slice(0, -configExt.length) + componentExt
-  }
-  const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
-  return configPath.replace(`index${configExt}`, indexExt)
-}
-
-/**
- * 从配置文件路径中提取原始路由路径
- * @param pagesDir pages 目录的相对路径，**必须带前导斜杠**（如 '/src/pages'），
- *                 用于从 configPath 中截取去掉前缀后的部分
- */
-export const getRawPathFromConfig = (
-  configPath: string,
-  pagesDir: string,
-  isTs: boolean,
-  identifier: string
-): string => {
-  const configExt = `${identifier}${isTs ? 'ts' : 'js'}`
-  if (configPath.endsWith(configExt)) {
-    const fileName = getBasename(configPath, configExt)
-    const dirPath = getDirname(configPath).replace(pagesDir, '')
-    if (fileName === 'index') {
-      return dirPath || '/'
-    }
-    return dirPath ? `${dirPath}/${fileName}` : `/${fileName}`
-  }
-  return (
-    configPath.replace(pagesDir, '').replace(`/index${configExt}`, '') || '/'
-  )
-}
-
-/**
- * 将 { pagesComponent, pagesConfig } 格式化为 [configPath, pageConfig][] 数组
- */
-const formatPageModule = (
-  pagesString: Record<string, string>,
-  pagesModule: Record<string, PageConfigBase>,
-  isTs: boolean,
-  config: FrameworkConfig,
-  identifier: string
-): [string, PageConfigBase][] => {
-  return Object.keys(pagesString).map(page => {
-    const configKey = getConfigFileName(page, isTs, config, identifier)
-    return [configKey, pagesModule[configKey] || {}]
-  })
-}
-
-// ============================================================================
-// 路径标准化
-// ============================================================================
-
-const checkKeepSpecialPath = (
-  pathStr: string,
-  keepHome: boolean,
-  keepRoot: boolean
-): string | undefined => {
-  if (keepHome && pathStr === '/home') return '/home'
-  if (keepRoot && pathStr === '/__root__') return '/__root__'
-  return PATH_REPLACEMENTS[pathStr]
-}
-
-export const normalizePath = (
-  pathStr: string,
-  keepHome: boolean,
-  keepRoot: boolean,
-  notFoundPath: string
-): string => {
-  const normalized = checkKeepSpecialPath(pathStr, keepHome, keepRoot)
-  if (normalized) return normalized
-
-  const lowerPath = pathStr.toLowerCase()
-  if (lowerPath === '/notfound' || pathStr === '/404') return notFoundPath
-
-  return pathStr
 }
 
 // ============================================================================
@@ -253,108 +143,6 @@ export const createBaseRoutes = (
   }
 
   return result
-}
-
-// ============================================================================
-// 路径替换（支持 [currentPath] 占位符）
-// ============================================================================
-
-export const replacePaths = (routes: RouteObject[]): RouteObject[] => {
-  return routes.map(route => {
-    if (!('replacePath' in route) && !route.children?.length) {
-      return route
-    }
-
-    const { replacePath, children, ...rest } = route
-    const newRoute = { ...rest }
-
-    if (replacePath) {
-      if (replacePath.includes('[currentPath]')) {
-        const currentPath = newRoute.path
-        let newPath = replacePath.replace('[currentPath]', currentPath)
-        newPath = newPath.replace(/\/+/g, '/')
-        newRoute.path = newPath
-      } else {
-        newRoute.path = replacePath
-      }
-    }
-
-    if (children?.length) {
-      newRoute.children = replacePaths(children)
-    }
-
-    return newRoute
-  })
-}
-
-// ============================================================================
-// 清除 isRoot 属性
-// ============================================================================
-
-export const cleanIsRoot = (route: RouteObject): RouteObject => {
-  const { isRoot, type, children, ...rest } = route as RouteObject & {
-    isRoot?: boolean
-    type?: unknown
-  }
-
-  if (!children?.length) {
-    return rest
-  }
-
-  return {
-    ...rest,
-    children: children.map(cleanIsRoot)
-  }
-}
-
-// ============================================================================
-// 移除空 children 并处理 index 路由
-// ============================================================================
-
-export const removeEmptyChildren = (
-  route: RouteObject,
-  config: FrameworkConfig
-): RouteObject => {
-  const { children } = route
-
-  if (!children?.length) {
-    const { children: _children, ...rest } = route
-    return rest as RouteObject
-  }
-
-  const processedChildren = children.map((child: RouteObject) =>
-    removeEmptyChildren(child, config)
-  )
-
-  if (route.type === 'wrap') {
-    return { ...route, children: processedChildren }
-  }
-
-  const componentKey = config.componentKey
-  const component = route[componentKey]
-
-  if (!component) {
-    const { [componentKey]: _comp, ...rest } = route
-    return { ...rest, children: processedChildren } as RouteObject
-  }
-
-  const {
-    path,
-    [componentKey]: comp,
-    type: _type,
-    children: _children,
-    ...rest
-  } = route
-  const indexKey = config.indexKey as string
-  const indexValue = config.indexValue as string | boolean
-
-  return {
-    path,
-    children: [
-      { [indexKey]: indexValue, [componentKey]: comp, ...rest } as RouteObject,
-      ...processedChildren
-    ]
-  }
 }
 
 // ============================================================================

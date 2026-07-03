@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseConfigContent } from '../../../plugin/src/parser'
-import { minifyFunctionSource } from '../../../plugin/src/codegen/minify-function'
+import { minifyFunctionSource } from '../../../plugin/src/utils/minify-function'
 
 function unwrap(s: unknown): string {
   if (typeof s === 'string') return s

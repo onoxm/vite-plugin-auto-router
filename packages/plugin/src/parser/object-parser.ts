@@ -1,7 +1,7 @@
 // ============================================================
 // 源码捕获：把函数 / 复杂表达式序列化
 // ============================================================
-import { minifyFunctionSource } from '../codegen/minify-function'
+import { minifyFunctionSource } from '../utils/minify-function'
 import { code } from '../utils/code-fragment'
 import {
   findMatchingBracket,

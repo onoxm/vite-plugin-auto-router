@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minifyFunctionSource } from '../../../plugin/src/codegen/minify-function'
+import { minifyFunctionSource } from '../../../plugin/src/utils/minify-function'
 import {
   formatFunction,
   generateComponentName,

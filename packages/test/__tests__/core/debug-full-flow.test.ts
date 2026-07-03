@@ -1,5 +1,5 @@
 import { expect, it, describe } from 'vitest'
-import { minifyFunctionSource } from '../../../plugin/src/codegen/minify-function'
+import { minifyFunctionSource } from '../../../plugin/src/utils/minify-function'
 
 function localAction() {
   return true

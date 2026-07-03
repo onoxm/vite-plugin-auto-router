@@ -104,6 +104,25 @@ export function parsePattern(pattern: string): { extensions: string[] } {
   }
 }
 
+export const extractIdentifier = (pattern: string): string => {
+  const { prefix } = parseFilePattern(pattern)
+  return prefix ? `.${prefix}.` : '.config.'
+}
+
+/**
+ * 从 configPattern 中解析出所有匹配的文件扩展名
+ * - `** / *.config.ts` → `['.config.ts']`
+ * - `** / *.config.{js,ts}` → `['.config.js', '.config.ts']`
+ * - `** / *.meta.ts` → `['.meta.ts']`
+ * - `** / *.meta.{js,ts}` → `['.meta.js', '.meta.ts']`
+ * 用于 HMR：只有当这些扩展名的文件发生变化时才重新生成路由
+ */
+export function extractConfigExtsFromPattern(pattern: string): string[] {
+  const { prefix, extensions } = parseFilePattern(pattern)
+  if (extensions.length === 0) return ['.config.js', '.config.ts']
+  return extensions.map(ext => (prefix ? `.${prefix}.${ext}` : `.${ext}`))
+}
+
 function matchesExtension(
   lowerFilename: string,
   lowerExtensions: string[]

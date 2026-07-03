@@ -119,7 +119,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
 
     return {
       name: 'ono-vite-plugin-auto-router',
-      configResolved: (resolvedConfig: ResolvedConfig) => {
+      configResolved(resolvedConfig: ResolvedConfig) {
         const projectRoot = resolvedConfig.root
         const formattedPagesDir = formatPagesDir(pagesDir)
 
@@ -142,7 +142,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           console.error('[ono-auto-router] Failed to generate routes:', error)
         })
       },
-      configureServer: (server: ViteDevServer) => {
+      configureServer(server: ViteDevServer) {
         setupHmrWatcher(server)
         // 返回清理函数：Vite 会在 dev server 关闭时自动调用
         // 避免 chokidar 'close' 事件时机不稳定导致监听器堆积
