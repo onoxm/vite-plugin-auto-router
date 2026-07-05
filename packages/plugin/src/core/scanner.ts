@@ -330,11 +330,10 @@ export function scanAllFiles(
   }
 
   if (ctx.incremental && ctx.changedFiles) {
+    const componentFileSet = new Set(filteredComponentFiles)
+    const configFileSet = new Set(configFiles)
     for (const filePath of ctx.changedFiles) {
-      if (
-        !filteredComponentFiles.includes(filePath) &&
-        !configFiles.includes(filePath)
-      ) {
+      if (!componentFileSet.has(filePath) && !configFileSet.has(filePath)) {
         ctx.fileModTimes.delete(filePath)
         const relativeProjectPath = getRelativeProjectPath(
           filePath,
