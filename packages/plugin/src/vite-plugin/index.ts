@@ -4,3 +4,4 @@
  */
 export type { OnoVitePluginOptions, OnoVitePluginOptionsBase } from './types'
 export { createVitePlugin } from './createPlugin'
+export { clearRoutesCache } from '../core/generator'

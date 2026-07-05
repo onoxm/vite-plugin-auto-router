@@ -11,8 +11,11 @@ import {
   getRelativeProjectPath,
   globSyncMulti,
   hasDefaultExport,
+  log,
   normalizePathWithWindows,
-  parsePattern
+  parsePattern,
+  scanStringAware,
+  warn
 } from '../utils'
 import { code, isCodeFragment } from '../utils/code-fragment'
 import {
@@ -29,6 +32,7 @@ export interface PageConfigBase {
 export interface CachedRoute {
   path: string
   componentName: string
+  config?: PageConfigBase
 }
 
 export interface ConfigImport {
@@ -56,6 +60,8 @@ export interface SharedScanContext {
   cachedTopLevelDefs: Set<string>
   // 文件修改时间缓存：用于增量更新判断
   fileModTimes: Map<string, number>
+  // 配置文件缓存：key = 配置文件相对项目路径，用于增量恢复
+  cachedConfigs: Map<string, PageConfigBase>
   // 增量模式：true 表示只处理变更文件
   incremental?: boolean
   // 变更文件列表：增量模式下需要处理的文件
@@ -103,40 +109,6 @@ export function addConfigImport(
       exported: imp.exported
     })
   }
-}
-
-function processComponentFile(
-  filePath: string,
-  routesMap: Record<string, string>,
-  ctx: SharedScanContext
-) {
-  const mtime = fs.statSync(filePath).mtime.getTime()
-  const cachedMtime = ctx.fileModTimes.get(filePath)
-
-  if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
-    return
-  }
-
-  ctx.fileModTimes.set(filePath, mtime)
-
-  const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
-  const normalizedPath = ctx.normalizeIndexPath(relativeProjectPath, ctx.isTs)
-  const relativeTargetPath = normalizePathWithWindows(
-    getRelativePath(ctx.targetPath, filePath)
-  )
-
-  const baseComponentName = generateComponentName(relativeTargetPath)
-  const componentName = generateUniqueComponentName(
-    baseComponentName,
-    ctx.componentNames
-  )
-  const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
-
-  routesMap[`/${normalizedPath}`] = key
-  ctx.cachedRoutes.set(key, {
-    path: relativeTargetPath,
-    componentName
-  })
 }
 
 function generateTopLevelDefName(
@@ -198,8 +170,6 @@ export function replaceVariableReferences(
   newName: string
 ): string {
   let result = ''
-  let i = 0
-  let inString: '"' | "'" | '`' | null = null
   let braceDepth = 0
   let parenDepth = 0
   let bracketDepth = 0
@@ -211,28 +181,14 @@ export function replaceVariableReferences(
   let seenArrow = false
   let inDestructuring = false
 
-  while (i < source.length) {
-    const ch = source[i]
-
+  scanStringAware(source, (ch, pos, inString) => {
     if (inString) {
-      if (ch === '\\' && i + 1 < source.length) {
-        result += ch + source[i + 1]
-        i += 2
-        continue
+      if (ch === '\\' && pos + 1 < source.length) {
+        result += ch + source[pos + 1]
+      } else {
+        result += ch
       }
-      if (ch === inString) {
-        inString = null
-      }
-      result += ch
-      i++
-      continue
-    }
-
-    if (ch === '"' || ch === "'" || ch === '`') {
-      inString = ch
-      result += ch
-      i++
-      continue
+      return
     }
 
     if (ch === '(') {
@@ -240,7 +196,7 @@ export function replaceVariableReferences(
       if (seenArrow) {
         seenArrow = false
       } else if (!inParamList) {
-        let k = i - 1
+        let k = pos - 1
         while (k >= 0 && /\s/.test(source[k])) k--
 
         if (k >= 0 && source[k] === '>') {
@@ -282,25 +238,25 @@ export function replaceVariableReferences(
         }
       }
       result += ch
-      i++
-      continue
+      return
     }
+
     if (ch === ')') {
       parenDepth--
       if (inParamList && parenDepth === 0) {
         inParamList = false
       }
       result += ch
-      i++
-      continue
+      return
     }
+
     if (ch === '[') {
       bracketDepth++
       isComputedKey = objectDepths.has(braceDepth) && inObjectKey && !afterColon
       result += ch
-      i++
-      continue
+      return
     }
+
     if (ch === ']') {
       bracketDepth--
       if (isComputedKey) {
@@ -309,13 +265,12 @@ export function replaceVariableReferences(
         afterColon = false
       }
       result += ch
-      i++
-      continue
+      return
     }
 
     if (ch === '{') {
       braceDepth++
-      let k = i - 1
+      let k = pos - 1
       while (k >= 0 && /\s/.test(source[k])) k--
       const beforeBrace = k >= 0 ? source[k] : ''
 
@@ -357,8 +312,7 @@ export function replaceVariableReferences(
         isComputedKey = false
       }
       result += ch
-      i++
-      continue
+      return
     }
 
     if (ch === '}') {
@@ -368,8 +322,7 @@ export function replaceVariableReferences(
         inDestructuring = false
       }
       result += ch
-      i++
-      continue
+      return
     }
 
     if (ch === ':') {
@@ -383,8 +336,7 @@ export function replaceVariableReferences(
         afterColon = true
       }
       result += ch
-      i++
-      continue
+      return
     }
 
     if (ch === ',') {
@@ -394,29 +346,26 @@ export function replaceVariableReferences(
         isComputedKey = false
       }
       result += ch
-      i++
-      continue
+      return
     }
 
     if (ch === '>') {
       seenArrow = true
       result += ch
-      i++
-      continue
+      return
     }
 
     if (/[a-zA-Z0-9_$]/.test(ch)) {
-      let j = i
+      let j = pos
       while (j < source.length && /[a-zA-Z0-9_$]/.test(source[j])) j++
-      const word = source.slice(i, j)
+      const word = source.slice(pos, j)
 
       if (word === 'get' || word === 'set') {
         result += word
         inObjectKey = true
         afterColon = false
         isComputedKey = false
-        i = j
-        continue
+        return { continue: true, pos: j - 1 }
       }
 
       if (word === oldName) {
@@ -448,92 +397,13 @@ export function replaceVariableReferences(
       } else {
         result += word
       }
-      i = j
-      continue
+      return { continue: true, pos: j - 1 }
     }
 
     result += ch
-    i++
-  }
+  })
 
   return result
-}
-
-function processConfigFile(
-  filePath: string,
-  configsMap: Record<string, PageConfigBase>,
-  ctx: SharedScanContext
-) {
-  const mtime = fs.statSync(filePath).mtime.getTime()
-  const cachedMtime = ctx.fileModTimes.get(filePath)
-
-  if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
-    return
-  }
-
-  ctx.fileModTimes.set(filePath, mtime)
-
-  const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
-  const parsed = getDefaultExportContent(filePath)
-  if (parsed) {
-    const { value: content, imports, topLevelDefs, hasNamedExport } = parsed
-
-    if (hasNamedExport) {
-      console.warn(
-        `[ono-auto-router] ${filePath} contains named exports, which is not allowed in config files. Skipping this config file.`
-      )
-      return
-    }
-
-    const nameMap = new Map<string, string>()
-    const regexCache = new Map<string, RegExp>()
-    if (topLevelDefs.length > 0) {
-      for (let i = 0; i < topLevelDefs.length; i++) {
-        const def = topLevelDefs[i]
-        const newName = generateTopLevelDefName(relativeProjectPath, def.name)
-        nameMap.set(def.name, newName)
-
-        let renamedSource = def.source
-        if (def.name) {
-          let regex = regexCache.get(def.name)
-          if (!regex) {
-            regex = new RegExp(`\\b${def.name}\\b`, 'g')
-            regexCache.set(def.name, regex)
-          }
-          renamedSource = renamedSource.replace(regex, newName)
-        }
-
-        const defKey = `${relativeProjectPath}-topLevel-${i}`
-        ctx.cachedTopLevelDefs.add(defKey)
-        ctx.cachedFunctions.set(
-          defKey,
-          ensureTrailingCommaInSingleGeneric(renamedSource)
-        )
-      }
-    }
-
-    if (imports.length > 0) {
-      const configDir = path.dirname(filePath)
-      for (const imp of imports) {
-        addConfigImport(ctx, imp, configDir)
-      }
-    }
-
-    const processedContent =
-      nameMap.size > 0
-        ? replaceTopLevelRefsInContent(content, nameMap)
-        : content
-
-    configsMap[`/${relativeProjectPath}`] = formatFunction(
-      relativeProjectPath,
-      processedContent,
-      ctx.cachedFunctions
-    )
-  } else {
-    console.log(
-      `[ono-auto-router] ${filePath} does not conform to configuration file requirements, skipping.`
-    )
-  }
 }
 
 /**
@@ -571,13 +441,56 @@ export function scanAllFiles(
   const pagesComponent: Record<string, string> = {}
   const identifier = ctx.identifier ?? extractIdentifier(configPattern)
 
-  if (ctx.incremental && ctx.changedFiles) {
-    for (const filePath of filteredComponentFiles) {
-      if (filePath.includes(identifier)) continue
-      if (ctx.changedFiles.has(filePath)) {
-        processComponentFile(filePath, pagesComponent, ctx)
+  for (const filePath of filteredComponentFiles) {
+    if (filePath.includes(identifier)) continue
+    const mtime = fs.statSync(filePath).mtime.getTime()
+    const cachedMtime = ctx.fileModTimes.get(filePath)
+
+    if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
+      const relativeTargetPath = normalizePathWithWindows(
+        getRelativePath(ctx.targetPath, filePath)
+      )
+      const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
+      if (ctx.cachedRoutes.has(key)) {
+        const relativeProjectPath = getRelativeProjectPath(
+          filePath,
+          ctx.projectRoot
+        )
+        const normalizedPath = ctx.normalizeIndexPath(
+          relativeProjectPath,
+          ctx.isTs
+        )
+        pagesComponent[`/${normalizedPath}`] = key
       }
+      continue
     }
+
+    ctx.fileModTimes.set(filePath, mtime)
+
+    const relativeProjectPath = getRelativeProjectPath(
+      filePath,
+      ctx.projectRoot
+    )
+    const normalizedPath = ctx.normalizeIndexPath(relativeProjectPath, ctx.isTs)
+    const relativeTargetPath = normalizePathWithWindows(
+      getRelativePath(ctx.targetPath, filePath)
+    )
+
+    const baseComponentName = generateComponentName(relativeTargetPath)
+    const componentName = generateUniqueComponentName(
+      baseComponentName,
+      ctx.componentNames
+    )
+    const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
+
+    pagesComponent[`/${normalizedPath}`] = key
+    ctx.cachedRoutes.set(key, {
+      path: relativeTargetPath,
+      componentName
+    })
+  }
+
+  if (ctx.incremental && ctx.changedFiles) {
     for (const filePath of ctx.changedFiles) {
       if (
         !filteredComponentFiles.includes(filePath) &&
@@ -586,25 +499,112 @@ export function scanAllFiles(
         ctx.fileModTimes.delete(filePath)
       }
     }
-  } else {
-    for (const filePath of filteredComponentFiles) {
-      if (filePath.includes(identifier)) continue
-      processComponentFile(filePath, pagesComponent, ctx)
-    }
   }
 
   // 处理配置文件
   const pagesConfig: Record<string, PageConfigBase> = {}
 
-  if (ctx.incremental && ctx.changedFiles) {
-    for (const filePath of configFiles) {
-      if (ctx.changedFiles.has(filePath)) {
-        processConfigFile(filePath, pagesConfig, ctx)
+  for (const filePath of configFiles) {
+    const mtime = fs.statSync(filePath).mtime.getTime()
+    const cachedMtime = ctx.fileModTimes.get(filePath)
+
+    if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
+      const relativeProjectPath = getRelativeProjectPath(
+        filePath,
+        ctx.projectRoot
+      )
+      const configKey = `/${relativeProjectPath}`
+
+      const cachedConfig = ctx.cachedConfigs.get(relativeProjectPath)
+
+      if (cachedConfig) {
+        pagesConfig[configKey] = cachedConfig
       }
+      continue
     }
-  } else {
-    for (const filePath of configFiles) {
-      processConfigFile(filePath, pagesConfig, ctx)
+
+    ctx.fileModTimes.set(filePath, mtime)
+
+    const relativeProjectPath = getRelativeProjectPath(
+      filePath,
+      ctx.projectRoot
+    )
+    const parsed = getDefaultExportContent(filePath)
+    if (parsed) {
+      const { value: content, imports, topLevelDefs, hasNamedExport } = parsed
+
+      if (hasNamedExport) {
+        warn(
+          `${filePath} contains named exports, which is not allowed in config files. Skipping this config file.`
+        )
+        continue
+      }
+
+      const nameMap = new Map<string, string>()
+      const regexCache = new Map<string, RegExp>()
+      if (topLevelDefs.length > 0) {
+        for (let i = 0; i < topLevelDefs.length; i++) {
+          const def = topLevelDefs[i]
+          const newName = generateTopLevelDefName(relativeProjectPath, def.name)
+          nameMap.set(def.name, newName)
+
+          let renamedSource = def.source
+          if (def.name) {
+            let regex = regexCache.get(def.name)
+            if (!regex) {
+              regex = new RegExp(`\\b${def.name}\\b`, 'g')
+              regexCache.set(def.name, regex)
+            }
+            renamedSource = renamedSource.replace(regex, newName)
+          }
+
+          const defKey = `${relativeProjectPath}-topLevel-${i}`
+          ctx.cachedTopLevelDefs.add(defKey)
+          ctx.cachedFunctions.set(
+            defKey,
+            ensureTrailingCommaInSingleGeneric(renamedSource)
+          )
+        }
+      }
+
+      if (imports.length > 0) {
+        const configDir = path.dirname(filePath)
+        for (const imp of imports) {
+          addConfigImport(ctx, imp, configDir)
+        }
+      }
+
+      const processedContent =
+        nameMap.size > 0
+          ? replaceTopLevelRefsInContent(content, nameMap)
+          : content
+
+      const configKey = `/${relativeProjectPath}`
+      const configData = formatFunction(
+        relativeProjectPath,
+        processedContent,
+        ctx.cachedFunctions
+      )
+
+      pagesConfig[configKey] = configData
+      ctx.cachedConfigs.set(relativeProjectPath, configData)
+
+      for (const [, route] of ctx.cachedRoutes) {
+        if (route.path) {
+          const routeConfigPath = route.path.replace(
+            /\.(tsx|jsx)$/,
+            `.config.${ctx.isTs ? 'ts' : 'js'}`
+          )
+          if (relativeProjectPath.endsWith(routeConfigPath)) {
+            route.config = configData
+            break
+          }
+        }
+      }
+    } else {
+      log(
+        `${filePath} does not conform to configuration file requirements, skipping.`
+      )
     }
   }
 

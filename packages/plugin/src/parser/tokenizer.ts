@@ -2,38 +2,16 @@
 // 底层：字符级扫描工具
 // ============================================================
 
-/**
- * 跳过空白字符和注释（// line comments 、/* block comments *\/）
- * 返回跳过之后的位置
- */
-export function skipSpaces(src: string, pos: number): number {
-  while (pos < src.length) {
-    const ch = src[pos]
-    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
-      pos++
-      continue
-    }
-    // 行注释
-    if (ch === '/' && src[pos + 1] === '/') {
-      pos += 2
-      while (pos < src.length && src[pos] !== '\n') pos++
-      continue
-    }
-    // 块注释
-    if (ch === '/' && src[pos + 1] === '*') {
-      pos += 2
-      while (
-        pos < src.length - 1 &&
-        !(src[pos] === '*' && src[pos + 1] === '/')
-      )
-        pos++
-      if (pos < src.length) pos += 2
-      continue
-    }
-    break
-  }
-  return pos
-}
+import {
+  skipBlockComment,
+  skipLineComment,
+  skipStringLiteral as skipStrLiteral
+} from '../utils/string-scanner'
+
+export {
+  findMatchingBracket,
+  skipSpacesAndComments as skipSpaces
+} from '../utils/string-scanner'
 
 /**
  * 读取字符串字面量（支持单引号 / 双引号）
@@ -83,43 +61,6 @@ export function readStringLiteral(
 }
 
 /**
- * 跳过模板字符串字面量（从 ` 开始到匹配的 ` 结束）
- * 返回匹配的 ` 之后的位置
- */
-export function skipTemplateLiteral(src: string, pos: number): number {
-  if (src[pos] !== '`') return pos
-  pos++
-  let depth = 0
-  while (pos < src.length) {
-    const ch = src[pos]
-    if (ch === '`' && depth === 0) {
-      return pos + 1
-    }
-    if (ch === '\\' && pos + 1 < src.length) {
-      pos += 2
-      continue
-    }
-    if (ch === '$' && src[pos + 1] === '{') {
-      depth++
-      pos += 2
-      continue
-    }
-    if (ch === '{' && depth > 0) {
-      depth++
-      pos++
-      continue
-    }
-    if (ch === '}' && depth > 0) {
-      depth--
-      pos++
-      continue
-    }
-    pos++
-  }
-  return pos
-}
-
-/**
  * 读取模板字符串字面量（从 ` 开始到匹配的 ` 结束）
  * 返回原始源码片段 + 结束位置（因为含有 ${...} 插值，不静态求值）
  */
@@ -129,7 +70,7 @@ export function readTemplateLiteral(
 ): { source: string; end: number } | null {
   if (src[pos] !== '`') return null
   const start = pos
-  const end = skipTemplateLiteral(src, pos)
+  const end = skipStrLiteral(src, pos)
   if (end <= start) return null
   return { source: src.slice(start, end), end }
 }
@@ -216,116 +157,44 @@ export function readIdentifier(
 }
 
 /**
- * 查找匹配的括号位置（不进入字符串/模板/注释）
- * 返回匹配的结束括号的索引（如 { 的匹配 } 的索引）
- * 如果失败返回 -1
- */
-export function findMatchingBracket(
-  src: string,
-  openIdx: number,
-  open: string,
-  close: string
-): number {
-  let depth = 1
-  let pos = openIdx + 1
-  while (pos < src.length && depth > 0) {
-    const ch = src[pos]
-    if (ch === '"' || ch === "'") {
-      const result = readStringLiteral(src, pos)
-      if (!result) return -1
-      pos = result.end
-      continue
-    }
-    if (ch === '`') {
-      pos = skipTemplateLiteral(src, pos)
-      continue
-    }
-    if (ch === '/' && src[pos + 1] === '/') {
-      while (pos < src.length && src[pos] !== '\n') pos++
-      continue
-    }
-    if (ch === '/' && src[pos + 1] === '*') {
-      pos += 2
-      while (
-        pos < src.length - 1 &&
-        !(src[pos] === '*' && src[pos + 1] === '/')
-      )
-        pos++
-      pos += 2
-      continue
-    }
-    if (ch === open) {
-      depth++
-      pos++
-      continue
-    }
-    if (ch === close) {
-      depth--
-      if (depth === 0) return pos
-      pos++
-      continue
-    }
-    pos++
-  }
-  return -1
-}
-
-/**
  * 从 pos 位置读取一个"顶层表达式"到其自然结尾
  * 用于 () => await { ... } 或类似场景，正确处理嵌套对象、数组、括号
  * 终止条件：遇到顶级的逗号 / 分号 / 右花括号（}） 或字符串末尾
  */
 export function readAnyExpression(src: string, pos: number): number {
   let i = pos
-  let depth = 0 // 括号 / 对象 / 方括号嵌套总深度
-  let hasOpened = false // 是否曾经进入过括号（用于区分"初始 depth=0"和"匹配后 depth=0"）
+  let depth = 0
+  let hasOpened = false
   while (i < src.length) {
     const ch = src[i]
-    // 字符串字面量
-    if (ch === '"' || ch === "'") {
-      const result = readStringLiteral(src, i)
-      if (!result) break
-      i = result.end
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = skipStrLiteral(src, i)
       continue
     }
-    // 模板字符串
-    if (ch === '`') {
-      i = skipTemplateLiteral(src, i)
-      continue
-    }
-    // 注释
     if (ch === '/' && src[i + 1] === '/') {
-      while (i < src.length && src[i] !== '\n') i++
+      i = skipLineComment(src, i)
       continue
     }
     if (ch === '/' && src[i + 1] === '*') {
-      i += 2
-      while (i < src.length - 1 && !(src[i] === '*' && src[i + 1] === '/')) i++
-      i += 2
+      i = skipBlockComment(src, i)
       continue
     }
-    // 开放括号
     if (ch === '(' || ch === '{' || ch === '[') {
       depth++
       hasOpened = true
       i++
       continue
     }
-    // 关闭括号
     if (ch === ')' || ch === '}' || ch === ']') {
       if (depth > 0) {
         depth--
         i++
-        // 关键修复：如果曾经进入过括号，现在 depth 回到 0 → 表达式自然结束
         if (hasOpened && depth === 0) return i
         continue
       }
-      // depth 为 0 时 } 表示到达外层结尾（比如外层对象结束）
       if (ch === '}') return i
-      // 其他右括号在顶层出现直接终止
       return i
     }
-    // 顶层逗号 / 分号 / 换行后 } -> 终止
     if (depth === 0) {
       if (ch === ',' || ch === ';') return i
     }

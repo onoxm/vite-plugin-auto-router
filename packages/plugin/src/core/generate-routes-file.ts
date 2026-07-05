@@ -36,6 +36,8 @@ export interface GenerateRoutesTemplateParams {
   incremental?: boolean
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
+  /** 是否输出路由生成日志 */
+  log?: boolean
 }
 
 export const generateRoutesTemplate = async ({
@@ -49,7 +51,8 @@ export const generateRoutesTemplate = async ({
   configPattern = DEFAULT_CONFIG_PATTERN,
   onGenerated,
   incremental = false,
-  changedFiles = []
+  changedFiles = [],
+  log = false
 }: GenerateRoutesTemplateParams) => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
@@ -84,7 +87,8 @@ export const generateRoutesTemplate = async ({
     resolvedPagesDir,
     projectRoot,
     incremental,
-    changedFiles
+    changedFiles,
+    log
   })
 
   await onGenerated?.([formattedRoutesFile])

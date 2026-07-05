@@ -6,13 +6,20 @@
 
 import path from 'node:path'
 import {
+  debug,
   extractIdentifier,
+  logWithTime,
   normalizePathWithWindows,
   writeFileSync
 } from '../utils'
 import type { FrameworkConfig } from './routes-builder'
 import { createBaseRoutes, formatRoutes, replacePaths } from './routes-builder'
-import type { CachedRoute, ConfigImport, SharedScanContext } from './scanner'
+import type {
+  CachedRoute,
+  ConfigImport,
+  PageConfigBase,
+  SharedScanContext
+} from './scanner'
 import { scanAllFiles } from './scanner'
 import {
   generateReactComponentList,
@@ -39,6 +46,56 @@ interface TemplateFormatParams {
 
 function generateUniquePlaceholder(index: number): string {
   return `__ONO_PLACEHOLDER_${index}__`
+}
+
+const PLACEHOLDER_REGEX = /__ONO_PLACEHOLDER_(\d+)__/g
+
+interface RegexCacheEntry {
+  regex: RegExp
+  keys: string[]
+  timestamp: number
+}
+
+const regexCache = new Map<string, RegexCacheEntry>()
+const MAX_REGEX_CACHE_SIZE = 50
+
+function buildRegexKey(keys: string[]): string {
+  return keys.join('|')
+}
+
+function getOrCreateRegex(keys: string[]): RegExp {
+  const cacheKey = buildRegexKey(keys)
+  const cached = regexCache.get(cacheKey)
+
+  if (cached) {
+    cached.timestamp = Date.now()
+    return cached.regex
+  }
+
+  if (regexCache.size >= MAX_REGEX_CACHE_SIZE) {
+    let oldestKey: string | undefined
+    let oldestTime = Infinity
+    for (const [key, val] of regexCache) {
+      if (val.timestamp < oldestTime) {
+        oldestTime = val.timestamp
+        oldestKey = key
+      }
+    }
+    if (oldestKey) {
+      regexCache.delete(oldestKey)
+    }
+  }
+
+  const keyPattern = keys
+    .map(r => {
+      const escaped = r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return `(?:"${escaped}"|'${escaped}'|${escaped})`
+    })
+    .join('|')
+
+  const regex = new RegExp(keyPattern, 'g')
+  regexCache.set(cacheKey, { regex, keys, timestamp: Date.now() })
+  return regex
 }
 
 function formatTemplateCommon({
@@ -77,14 +134,7 @@ function formatTemplateCommon({
     originalToPlaceholder.set(original, placeholder)
   }
 
-  const keyPattern = sorted
-    .map(r => {
-      const escaped = r.original.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      return `(?:"${escaped}"|'${escaped}'|${escaped})`
-    })
-    .join('|')
-
-  const regex = new RegExp(keyPattern, 'g')
+  const regex = getOrCreateRegex(sorted.map(r => r.original))
 
   const firstPass = temp.replace(regex, match => {
     if (match.startsWith('"') && match.endsWith('"')) {
@@ -99,7 +149,7 @@ function formatTemplateCommon({
   })
 
   const secondPass = firstPass.replace(
-    /__ONO_PLACEHOLDER_(\d+)__/g,
+    PLACEHOLDER_REGEX,
     (_, index) =>
       placeholderMap.get(generateUniquePlaceholder(parseInt(index))) || _
   )
@@ -173,6 +223,8 @@ export interface GenerateRoutesParams {
   incremental?: boolean
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
+  /** 是否输出路由生成日志 */
+  log?: boolean
 }
 
 interface RoutesCache {
@@ -182,24 +234,52 @@ interface RoutesCache {
   cachedConfigImports: Map<string, ConfigImport>
   cachedTopLevelDefs: Set<string>
   fileModTimes: Map<string, number>
+  cachedConfigs: Map<string, PageConfigBase>
+  lastAccessTime: number
 }
 
+const MAX_CACHE_ENTRIES = 10
 const routesCacheStore = new Map<string, RoutesCache>()
 
 function getRoutesCache(projectRoot: string): RoutesCache {
   let cache = routesCacheStore.get(projectRoot)
   if (!cache) {
+    if (routesCacheStore.size >= MAX_CACHE_ENTRIES) {
+      let oldestKey: string | undefined
+      let oldestTime = Infinity
+      for (const [key, val] of routesCacheStore) {
+        if (val.lastAccessTime < oldestTime) {
+          oldestTime = val.lastAccessTime
+          oldestKey = key
+        }
+      }
+      if (oldestKey) {
+        routesCacheStore.delete(oldestKey)
+      }
+    }
     cache = {
       cachedRoutes: new Map(),
       componentNames: new Set(),
       cachedFunctions: new Map(),
       cachedConfigImports: new Map(),
       cachedTopLevelDefs: new Set(),
-      fileModTimes: new Map()
+      fileModTimes: new Map(),
+      cachedConfigs: new Map(),
+      lastAccessTime: Date.now()
     }
     routesCacheStore.set(projectRoot, cache)
+  } else {
+    cache.lastAccessTime = Date.now()
   }
   return cache
+}
+
+export function clearRoutesCache(projectRoot?: string): void {
+  if (projectRoot) {
+    routesCacheStore.delete(projectRoot)
+  } else {
+    routesCacheStore.clear()
+  }
 }
 
 /**
@@ -219,8 +299,12 @@ export function generateRoutes({
   config,
   configPattern,
   incremental = false,
-  changedFiles = []
+  changedFiles = [],
+  log = false
 }: GenerateRoutesParams) {
+  const totalStart = Date.now()
+  debug(`Starting route generation${incremental ? ' (incremental)' : ''}`)
+
   const cache = getRoutesCache(projectRoot)
 
   const cachedRoutes = cache.cachedRoutes
@@ -237,6 +321,7 @@ export function generateRoutes({
     cachedConfigImports.clear()
     cachedTopLevelDefs.clear()
     fileModTimes.clear()
+    cache.cachedConfigs.clear()
   }
 
   const pagesDir = normalizePathWithWindows(
@@ -261,8 +346,11 @@ export function generateRoutes({
     cachedConfigImports,
     cachedTopLevelDefs,
     fileModTimes,
+    cachedConfigs: cache.cachedConfigs,
     incremental,
-    changedFiles: incremental ? new Set(changedFiles) : undefined
+    changedFiles: incremental
+      ? new Set(changedFiles.map(normalizePathWithWindows))
+      : undefined
   }
 
   const { pagesComponent, pagesConfig } = scanAllFiles(
@@ -312,6 +400,13 @@ export function generateRoutes({
   )
 
   writeFileSync(routesPath, temp)
+
+  if (!incremental || log) {
+    logWithTime(
+      `Route generation completed (${cachedRoutes.size} routes)`,
+      totalStart
+    )
+  }
 }
 
 // ============================================================================

@@ -133,23 +133,78 @@ export function captureFunctionSource(
 // 对象 / 数组解析（递归下降）
 // ============================================================================
 
+type AddElementFn<T> = (
+  result: T,
+  key: string | undefined,
+  value: unknown
+) => void
+
+type ProcessElementResult = {
+  key?: string
+  value: unknown
+  end: number
+  isEmpty?: boolean
+}
+
+type ProcessElementFn = (
+  src: string,
+  pos: number
+) => ProcessElementResult | null
+
+function parseCollection<T>(
+  src: string,
+  pos: number,
+  open: string,
+  close: string,
+  createResult: () => T,
+  processElement: ProcessElementFn,
+  addElement: AddElementFn<T>
+): { value: T; end: number } | null {
+  if (src[pos] !== open) return null
+  const result = createResult()
+  pos = skipSpaces(src, pos + 1)
+
+  while (pos < src.length) {
+    if (src[pos] === close) {
+      pos++
+      return { value: result, end: pos }
+    }
+
+    pos = skipSpaces(src, pos)
+    if (src[pos] === close) {
+      pos++
+      return { value: result, end: pos }
+    }
+
+    const elem = processElement(src, pos)
+    if (!elem) return null
+
+    addElement(result, elem.key, elem.value)
+
+    pos = elem.end
+    pos = skipSpaces(src, pos)
+
+    if (src[pos] === ',') {
+      pos++
+      continue
+    }
+
+    if (src[pos] === close) {
+      pos++
+      return { value: result, end: pos }
+    }
+
+    return null
+  }
+
+  return null
+}
+
 export function parseObjectLiteral(
   src: string,
   pos: number
 ): { value: Record<string, unknown>; end: number } | null {
-  if (src[pos] !== '{') return null
-  const result: Record<string, unknown> = {}
-  pos = skipSpaces(src, pos + 1)
-  while (pos < src.length) {
-    if (src[pos] === '}') {
-      pos++
-      return { value: result, end: pos }
-    }
-    pos = skipSpaces(src, pos)
-    if (src[pos] === '}') {
-      pos++
-      return { value: result, end: pos }
-    }
+  const processElement: ProcessElementFn = (src, pos) => {
     let key: string | null = null
     if (src[pos] === '"' || src[pos] === "'") {
       const s = readStringLiteral(src, pos)
@@ -177,60 +232,48 @@ export function parseObjectLiteral(
     pos = skipSpaces(src, pos)
     const val = parseAnyValue(src, pos)
     if (!val) return null
-    result[key] = val.value
-    pos = val.end
-    pos = skipSpaces(src, pos)
-    if (src[pos] === ',') {
-      pos++
-      continue
-    }
-    if (src[pos] === '}') {
-      pos++
-      return { value: result, end: pos }
-    }
-    return null
+    return { key, value: val.value, end: val.end }
   }
-  return null
+
+  return parseCollection(
+    src,
+    pos,
+    '{',
+    '}',
+    () => ({}) as Record<string, unknown>,
+    processElement,
+    (result, key, value) => {
+      if (key !== undefined) {
+        result[key] = value
+      }
+    }
+  )
 }
 
 export function parseArrayLiteral(
   src: string,
   pos: number
 ): { value: unknown[]; end: number } | null {
-  if (src[pos] !== '[') return null
-  const result: unknown[] = []
-  pos = skipSpaces(src, pos + 1)
-  while (pos < src.length) {
-    if (src[pos] === ']') {
-      pos++
-      return { value: result, end: pos }
-    }
-    pos = skipSpaces(src, pos)
-    if (src[pos] === ']') {
-      pos++
-      return { value: result, end: pos }
-    }
+  const processElement: ProcessElementFn = (src, pos) => {
     if (src[pos] === ',') {
-      result.push(undefined)
-      pos++
-      continue
+      return { key: undefined, value: undefined, end: pos + 1, isEmpty: true }
     }
     const val = parseAnyValue(src, pos)
     if (!val) return null
-    result.push(val.value)
-    pos = val.end
-    pos = skipSpaces(src, pos)
-    if (src[pos] === ',') {
-      pos++
-      continue
-    }
-    if (src[pos] === ']') {
-      pos++
-      return { value: result, end: pos }
-    }
-    return null
+    return { key: undefined, value: val.value, end: val.end }
   }
-  return null
+
+  return parseCollection(
+    src,
+    pos,
+    '[',
+    ']',
+    () => [] as unknown[],
+    processElement,
+    (result, _key, value) => {
+      result.push(value)
+    }
+  )
 }
 
 // ============================================================================

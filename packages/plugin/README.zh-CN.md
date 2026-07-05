@@ -452,17 +452,19 @@ export const routes: RouteRecordRaw[] = [
 
 ### 插件配置
 
-| 选项            | 类型                                             | 默认值                 | 说明                     |
-| --------------- | ------------------------------------------------ | ---------------------- | ------------------------ |
-| `framework`     | `'react' \| 'vue'`                               | `'react'`              | 框架类型                 |
-| `pagesDir`      | `string`                                         | `'./src/pages'`        | 页面目录                 |
-| `routesFile`    | `string`                                         | `undefined`            | 生成的路由文件路径       |
-| `keepHome`      | `boolean`                                        | `false`                | 是否保留 `home` 页面     |
-| `keepRoot`      | `boolean`                                        | `false`                | 是否保留 `__root__` 页面 |
-| `lazy`          | `boolean`                                        | `true`                 | 是否启用懒加载           |
-| `hmr`           | `boolean`                                        | `true`                 | 是否启用热更新           |
-| `configPattern` | `string`                                         | `/**/*.config.{js,ts}` | 配置文件模式             |
-| `onGenerated`   | `(filePaths: string[]) => Promise<void> \| void` | `undefined`            | 生成路由后调用的回调函数 |
+| 选项            | 类型                                             | 默认值                 | 说明                            |
+| --------------- | ------------------------------------------------ | ---------------------- | ------------------------------- |
+| `framework`     | `'react' \| 'vue'`                               | `'react'`              | 框架类型                        |
+| `pagesDir`      | `string`                                         | `'./src/pages'`        | 页面目录                        |
+| `routesFile`    | `string`                                         | `undefined`            | 生成的路由文件路径              |
+| `keepHome`      | `boolean`                                        | `false`                | 是否保留 `home` 页面            |
+| `keepRoot`      | `boolean`                                        | `false`                | 是否保留 `__root__` 页面        |
+| `lazy`          | `boolean`                                        | `true`                 | 是否启用懒加载                  |
+| `hmr`           | `boolean`                                        | `true`                 | 是否启用热更新                  |
+| `hmrDebounceMs` | `number`                                         | `200`                  | HMR 防抖延迟（毫秒）            |
+| `configPattern` | `string`                                         | `/**/*.config.{js,ts}` | 配置文件模式                    |
+| `log`           | `boolean`                                        | `false`                | 是否在 HMR 期间输出路由生成日志 |
+| `onGenerated`   | `(filePaths: string[]) => Promise<void> \| void` | `undefined`            | 生成路由后调用的回调函数        |
 
 ### 页面配置
 

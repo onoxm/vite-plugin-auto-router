@@ -1,4 +1,8 @@
 import {
+  skipToEndOfLineOrSemicolon,
+  skipToEndOfStatement
+} from '../utils/string-scanner'
+import {
   findMatchingBracket,
   readIdentifier,
   readStringLiteral,
@@ -175,11 +179,7 @@ function handleImportStatement(
     }
   }
 
-  pos = specifiersEnd
-  while (pos < src.length && src[pos] !== '\n' && src[pos] !== ';') pos++
-  if (src[pos] === ';') pos++
-
-  return pos
+  return skipToEndOfStatement(src, specifiersEnd)
 }
 
 // ============================================================================
@@ -217,11 +217,7 @@ function handleExportDefault(
     }
   }
 
-  pos = valStart
-  while (pos < src.length && src[pos] !== '\n' && src[pos] !== ';') pos++
-  if (src[pos] === ';') pos++
-
-  return pos
+  return skipToEndOfStatement(src, valStart)
 }
 
 function handleExportNamedBlock(
@@ -305,9 +301,7 @@ function handleExportStatement(
       }
       return fnPos
     } else {
-      while (pos < src.length && src[pos] !== ';' && src[pos] !== '\n') pos++
-      if (src[pos] === ';') pos++
-      return pos
+      return skipToEndOfStatement(src, pos)
     }
   }
 
@@ -405,10 +399,10 @@ function handleVariableDeclaration(
         pos = parenEnd + 1
       }
     } else {
-      while (pos < src.length && src[pos] !== ';' && src[pos] !== '\n') pos++
+      pos = skipToEndOfLineOrSemicolon(src, pos)
     }
   } else {
-    while (pos < src.length && src[pos] !== ';' && src[pos] !== '\n') pos++
+    pos = skipToEndOfLineOrSemicolon(src, pos)
   }
 
   if (lastDefStart >= 0) {

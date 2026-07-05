@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { logError } from './logger'
 import { normalizePathWithWindows } from './path'
 
 const MAX_CACHE_SIZE = 100
@@ -49,8 +50,8 @@ export const deleteFile = (filePath: string) => {
   try {
     if (!fs.existsSync(filePath)) return
     fs.unlinkSync(filePath)
-  } catch (error) {
-    console.error(`[ono-auto-router] Failed to delete file:`, error)
+  } catch (err) {
+    logError(`Failed to delete file:`, err)
   }
 }
 

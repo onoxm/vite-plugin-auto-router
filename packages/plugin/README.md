@@ -452,17 +452,19 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option          | Type                                             | Default                | Description                          |
-| --------------- | ------------------------------------------------ | ---------------------- | ------------------------------------ |
-| `framework`     | `'react' \| 'vue'`                               | `'react'`              | Framework type                       |
-| `pagesDir`      | `string`                                         | `'./src/pages'`        | Pages directory                      |
-| `routesFile`    | `string`                                         | `undefined`            | Generated route file path            |
-| `keepHome`      | `boolean`                                        | `false`                | Whether to keep `home` page path     |
-| `keepRoot`      | `boolean`                                        | `false`                | Whether to keep `__root__` page path |
-| `lazy`          | `boolean`                                        | `true`                 | Whether to enable lazy loading       |
-| `hmr`           | `boolean`                                        | `true`                 | Whether to enable/disable HMR        |
-| `configPattern` | `string`                                         | `/**/*.config.{js,ts}` | Config file format                   |
-| `onGenerated`   | `(filePaths: string[]) => Promise<void> \| void` | `undefined`            | Callback after routes generated      |
+| Option          | Type                                             | Default                | Description                                        |
+| --------------- | ------------------------------------------------ | ---------------------- | -------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`                               | `'react'`              | Framework type                                     |
+| `pagesDir`      | `string`                                         | `'./src/pages'`        | Pages directory                                    |
+| `routesFile`    | `string`                                         | `undefined`            | Generated route file path                          |
+| `keepHome`      | `boolean`                                        | `false`                | Whether to keep `home` page path                   |
+| `keepRoot`      | `boolean`                                        | `false`                | Whether to keep `__root__` page path               |
+| `lazy`          | `boolean`                                        | `true`                 | Whether to enable lazy loading                     |
+| `hmr`           | `boolean`                                        | `true`                 | Whether to enable/disable HMR                      |
+| `hmrDebounceMs` | `number`                                         | `200`                  | HMR debounce delay in milliseconds                 |
+| `configPattern` | `string`                                         | `/**/*.config.{js,ts}` | Config file format                                 |
+| `log`           | `boolean`                                        | `false`                | Whether to output route generation logs during HMR |
+| `onGenerated`   | `(filePaths: string[]) => Promise<void> \| void` | `undefined`            | Callback after routes generated                    |
 
 ### Page Configuration
 

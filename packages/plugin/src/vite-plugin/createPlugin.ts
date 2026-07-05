@@ -8,6 +8,7 @@ import {
   generateRoutesTemplate,
   type GenerateRoutesTemplateParams
 } from '../core/generate-routes-file'
+import { clearRoutesCache } from '../core/generator'
 import {
   DEFAULT_CONFIG_PATTERN,
   DEFAULT_HMR,
@@ -19,7 +20,9 @@ import {
   formatPagesDir,
   HMR_DEBOUNCE_MS,
   HMR_IGNORE_PATTERNS,
-  invalidateFileCache
+  invalidateFileCache,
+  log,
+  logError
 } from '../utils'
 import type { OnoVitePluginOptionsBase } from './types'
 
@@ -41,6 +44,10 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     let generationParams: GenerateRoutesTemplateParams | null = null
     let hmrTimer: ReturnType<typeof setTimeout> | null = null
     let teardownWatchers: (() => void) | null = null
+    let resolvedPagesDir: string | null = null
+    let componentExts: ReadonlyArray<string> | null = null
+    let configExts: string[] | null = null
+    let resolvedParams: GenerateRoutesTemplateParams | null = null
 
     const {
       pagesDir = DEFAULT_PAGES_DIR,
@@ -49,75 +56,76 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       keepRoot = DEFAULT_KEEP_ROOT,
       lazy = DEFAULT_LAZY,
       hmr = DEFAULT_HMR,
+      hmrDebounceMs = HMR_DEBOUNCE_MS,
       configPattern = DEFAULT_CONFIG_PATTERN,
-      onGenerated
+      onGenerated,
+      log: logHmr = false
     } = options || {}
 
-    /**
-     * 设置 HMR 文件监听
-     * @description 在 configureServer 阶段挂载，使用防抖 + 扩展名过滤减少不必要的重建
-     *              只监听页面组件文件（.vue/.tsx/.jsx）和配置文件（由 configPattern 决定）
-     */
+    const changedFilesSet = new Set<string>()
+
+    const isRouteFile = (filePath: string): boolean => {
+      if (!resolvedPagesDir) return false
+
+      const underPages = isUnderDirectory(filePath, resolvedPagesDir)
+      if (!underPages) return false
+
+      if (HMR_IGNORE_PATTERNS.some(pattern => pattern.test(filePath)))
+        return false
+
+      const ext = path.extname(filePath).toLowerCase()
+      if (componentExts && componentExts.includes(ext)) return true
+
+      const lowerPath = filePath.toLowerCase()
+      if (configExts) {
+        for (const configExt of configExts) {
+          if (lowerPath.endsWith(configExt)) return true
+        }
+      }
+      return false
+    }
+
+    const scheduleRouteRebuild = (filePath: string) => {
+      if (!hmr || !generationParams) return
+      if (!isRouteFile(filePath)) return
+
+      changedFilesSet.add(filePath)
+
+      if (hmrTimer) clearTimeout(hmrTimer)
+      hmrTimer = setTimeout(() => {
+        hmrTimer = null
+        const changedFiles = Array.from(changedFilesSet)
+        changedFilesSet.clear()
+
+        for (const file of changedFiles) {
+          invalidateFileCache(file)
+        }
+
+        if (logHmr) {
+          log('Route file changes detected, regenerating...')
+        }
+
+        if (resolvedParams) {
+          generateRoutesTemplate({
+            ...resolvedParams,
+            incremental: true,
+            changedFiles
+          }).catch(err => {
+            logError('Failed to regenerate routes:', err)
+          })
+        }
+      }, hmrDebounceMs)
+    }
+
     const setupHmrWatcher = (server: ViteDevServer) => {
       if (!hmr || !generationParams) return
 
       if (teardownWatchers) teardownWatchers()
 
-      const resolvedParams = generationParams
-      const resolvedPagesDir = path.resolve(server.config.root, pagesDir)
-      const componentExts = HMR_COMPONENT_EXTS[framework]
-      const configExts = extractConfigExtsFromPattern(configPattern)
-
-      const isRouteFile = (filePath: string): boolean => {
-        if (!isUnderDirectory(filePath, resolvedPagesDir)) return false
-
-        if (HMR_IGNORE_PATTERNS.some(pattern => pattern.test(filePath))) {
-          return false
-        }
-
-        const ext = path.extname(filePath).toLowerCase()
-        if (componentExts.includes(ext)) return true
-
-        const lowerPath = filePath.toLowerCase()
-        for (const configExt of configExts) {
-          if (lowerPath.endsWith(configExt)) return true
-        }
-        return false
-      }
-
-      const changedFilesSet = new Set<string>()
-
-      const scheduleRouteRebuild = (filePath: string) => {
-        if (!isRouteFile(filePath)) return
-
-        changedFilesSet.add(filePath)
-
-        if (hmrTimer) clearTimeout(hmrTimer)
-        hmrTimer = setTimeout(() => {
-          hmrTimer = null
-          const changedFiles = Array.from(changedFilesSet)
-          changedFilesSet.clear()
-
-          for (const file of changedFiles) {
-            invalidateFileCache(file)
-          }
-
-          console.log(
-            `[ono-auto-router] Route file changes detected, regenerating...`
-          )
-
-          generateRoutesTemplate({
-            ...resolvedParams,
-            incremental: true,
-            changedFiles
-          }).catch(error => {
-            console.error(
-              '[ono-auto-router] Failed to regenerate routes:',
-              error
-            )
-          })
-        }, HMR_DEBOUNCE_MS)
-      }
+      resolvedParams = generationParams
+      resolvedPagesDir = path.resolve(server.config.root, pagesDir)
+      componentExts = HMR_COMPONENT_EXTS[framework]
+      configExts = extractConfigExtsFromPattern(configPattern)
 
       server.watcher.on('add', scheduleRouteRebuild)
       server.watcher.on('change', scheduleRouteRebuild)
@@ -149,26 +157,28 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           keepRoot,
           lazy,
           configPattern,
-          onGenerated
+          onGenerated,
+          log: logHmr
         }
 
-        // 非阻塞：不 await 路由生成，让 Vite 继续启动流程
-        // onGenerated 中可能存在的外部命令（如 npx oxfmt）会在后台执行
-        // 捕获错误避免 Unhandled Promise Rejection
-        generateRoutesTemplate(generationParams).catch(error => {
-          console.error('[ono-auto-router] Failed to generate routes:', error)
+        generateRoutesTemplate(generationParams).catch(err => {
+          logError('Failed to generate routes:', err)
         })
       },
       configureServer(server: ViteDevServer) {
         setupHmrWatcher(server)
-        // 返回清理函数：Vite 会在 dev server 关闭时自动调用
-        // 避免 chokidar 'close' 事件时机不稳定导致监听器堆积
         return () => {
           if (teardownWatchers) {
             teardownWatchers()
             teardownWatchers = null
           }
+          if (generationParams) {
+            clearRoutesCache(generationParams.projectRoot)
+          }
         }
+      },
+      handleHotUpdate(ctx) {
+        scheduleRouteRebuild(ctx.file)
       }
     } satisfies Plugin
   }

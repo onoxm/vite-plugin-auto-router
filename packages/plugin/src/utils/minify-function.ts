@@ -1,4 +1,5 @@
 import { findMatchingBracket, readIdentifier, skipSpaces } from '../parser'
+import { scanStringAware, scanStringAwareReverse } from './string-scanner'
 
 // ============================================================================
 // 字符串工具函数
@@ -8,33 +9,14 @@ function getLastNonWhitespace(line: string): string {
   const trimmed = line.trim()
   if (trimmed.length === 0) return ''
 
-  let pos = 0
-  let inString: null | string = null
   let lastNonSpaceOutsideString = ''
 
-  while (pos < trimmed.length) {
-    const ch = trimmed[pos]
-    if (inString) {
-      if (ch === '\\' && pos + 1 < trimmed.length) {
-        pos += 2
-        continue
-      }
-      if (ch === inString) {
-        inString = null
-      }
-      pos++
-      continue
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      inString = ch
-      pos++
-      continue
-    }
-    if (ch !== ' ' && ch !== '\t') {
+  scanStringAware(trimmed, (ch, _pos, inString) => {
+    if (!inString && ch !== ' ' && ch !== '\t') {
       lastNonSpaceOutsideString = ch
     }
-    pos++
-  }
+  })
+
   return lastNonSpaceOutsideString
 }
 
@@ -42,33 +24,15 @@ function endsWithAssignment(line: string): boolean {
   const trimmed = line.trim()
   if (trimmed.length === 0) return false
 
-  let pos = 0
-  let inStringLocal: null | string = null
   let lastCodeCharPos = -1
   let secondLastCodeCharPos = -1
 
-  while (pos < trimmed.length) {
-    const ch = trimmed[pos]
-    if (inStringLocal) {
-      if (ch === '\\' && pos + 1 < trimmed.length) {
-        pos += 2
-        continue
-      }
-      if (ch === inStringLocal) inStringLocal = null
-      pos++
-      continue
-    }
-    if (ch === '"' || ch === "'" || ch === '`') {
-      inStringLocal = ch
-      pos++
-      continue
-    }
-    if (ch !== ' ' && ch !== '\t') {
+  scanStringAware(trimmed, (ch, pos, inString) => {
+    if (!inString && ch !== ' ' && ch !== '\t') {
       secondLastCodeCharPos = lastCodeCharPos
       lastCodeCharPos = pos
     }
-    pos++
-  }
+  })
 
   if (lastCodeCharPos < 0) return false
   const lastCodeChar = trimmed[lastCodeCharPos]
@@ -105,53 +69,18 @@ function isInsideObjectLiteral(
 
 export function ensureTrailingCommaInSingleGeneric(str: string): string {
   const parts: string[] = []
-  let i = 0
-  let inString: null | string = null
-  let inTemplate = false
 
-  while (i < str.length) {
-    const ch = str[i]
-
+  scanStringAware(str, (ch, pos, inString) => {
     if (inString) {
-      if (ch === '\\' && i + 1 < str.length) {
-        parts.push(ch, str[i + 1])
-        i += 2
-        continue
+      parts.push(ch)
+      if (ch === '\\' && pos + 1 < str.length) {
+        parts.push(str[pos + 1])
       }
-      if (ch === inString) inString = null
-      parts.push(ch)
-      i++
-      continue
-    }
-
-    if (inTemplate) {
-      if (ch === '\\' && i + 1 < str.length) {
-        parts.push(ch, str[i + 1])
-        i += 2
-        continue
-      }
-      if (ch === '`') inTemplate = false
-      parts.push(ch)
-      i++
-      continue
-    }
-
-    if (ch === '"' || ch === "'") {
-      inString = ch
-      parts.push(ch)
-      i++
-      continue
-    }
-
-    if (ch === '`') {
-      inTemplate = true
-      parts.push(ch)
-      i++
-      continue
+      return
     }
 
     if (ch === '<') {
-      const prevChar = i > 0 ? str[i - 1] : ' '
+      const prevChar = pos > 0 ? str[pos - 1] : ' '
       const isBeforeOk =
         prevChar === ' ' ||
         prevChar === '\t' ||
@@ -169,7 +98,7 @@ export function ensureTrailingCommaInSingleGeneric(str: string): string {
         prevChar === '?'
 
       if (isBeforeOk) {
-        const identStart = i + 1
+        const identStart = pos + 1
         let j = identStart
         while (j < str.length && /[A-Za-z0-9_$]/.test(str[j])) j++
 
@@ -184,23 +113,20 @@ export function ensureTrailingCommaInSingleGeneric(str: string): string {
 
             if (looksLikeGeneric) {
               parts.push('<', identifier, ',>')
-              i = k + 1
-              continue
+              return { continue: true, pos: k }
             }
           }
 
           if (k < str.length && str[k] === ',') {
             parts.push(ch)
-            i++
-            continue
+            return
           }
         }
       }
     }
 
     parts.push(ch)
-    i++
-  }
+  })
 
   return parts.join('')
 }
@@ -270,44 +196,29 @@ function findFunctionBlock(
   if (!trimmed.endsWith('}')) return null
 
   let depth = 0
-  let inString: '"' | "'" | '`' | null = null
-  for (let i = trimmed.length - 1; i >= 0; i--) {
-    const ch = trimmed[i]
+  let result: { braceStart: number; braceEnd: number } | null = null
 
-    if (inString) {
-      if (ch === inString) {
-        let escapeCount = 0
-        let j = i - 1
-        while (j >= 0 && trimmed[j] === '\\') {
-          escapeCount++
-          j--
-        }
-        if (escapeCount % 2 === 0) {
-          inString = null
-        }
-      }
-      continue
-    }
+  scanStringAwareReverse(trimmed, (ch, pos, inString) => {
+    if (inString) return
 
-    if (ch === '"' || ch === "'" || ch === '`') {
-      inString = ch
-      continue
-    }
-
-    if (ch === '}') depth++
-    else if (ch === '{') {
+    if (ch === '}') {
+      depth++
+    } else if (ch === '{') {
       depth--
       if (depth === 0) {
-        const before = trimmed.substring(0, i).trim()
+        const before = trimmed.substring(0, pos).trim()
         if (before.endsWith('=>') || before.endsWith(')')) {
-          const braceEnd = findMatchingBracket(trimmed, i, '{', '}')
-          if (braceEnd >= 0) return { braceStart: i, braceEnd }
+          const braceEnd = findMatchingBracket(trimmed, pos, '{', '}')
+          if (braceEnd >= 0) {
+            result = { braceStart: pos, braceEnd }
+          }
         }
-        return null
+        return { continue: false }
       }
     }
-  }
-  return null
+  })
+
+  return result
 }
 
 // ============================================================================
@@ -324,27 +235,13 @@ function scanLineForState(
   },
   objectDepths: Set<number>
 ): void {
-  let pos = 0
-  while (pos < line.length) {
-    const ch = line[pos]
-
-    if (state.inString) {
-      if (ch === '\\' && pos + 1 < line.length) {
-        pos += 2
-        continue
-      }
-      if (ch === state.inString) {
-        state.inString = null
-      }
-      pos++
-      continue
+  scanStringAware(line, (ch, pos, inString) => {
+    if (inString) {
+      state.inString = inString
+      return
     }
 
-    if (ch === '"' || ch === "'" || ch === '`') {
-      state.inString = ch
-      pos++
-      continue
-    }
+    state.inString = null
 
     if (ch === '{') {
       const newDepth = state.braceDepth + 1
@@ -353,40 +250,19 @@ function scanLineForState(
         objectDepths.add(newDepth)
       }
       state.braceDepth = newDepth
-      pos++
-      continue
-    }
-
-    if (ch === '}') {
+    } else if (ch === '}') {
       objectDepths.delete(state.braceDepth)
       state.braceDepth--
-      pos++
-      continue
-    }
-
-    if (ch === '(') {
+    } else if (ch === '(') {
       state.parenDepth++
-      pos++
-      continue
-    }
-    if (ch === ')') {
+    } else if (ch === ')') {
       state.parenDepth--
-      pos++
-      continue
-    }
-    if (ch === '[') {
+    } else if (ch === '[') {
       state.bracketDepth++
-      pos++
-      continue
-    }
-    if (ch === ']') {
+    } else if (ch === ']') {
       state.bracketDepth--
-      pos++
-      continue
     }
-
-    pos++
-  }
+  })
 }
 
 function processBody(content: string): string {

@@ -7,6 +7,7 @@ import {
 } from '../parser'
 import { isCodeFragment } from './code-fragment'
 import { readFileWithCache } from './files'
+import { logError } from './logger'
 import { convertFunctionToArrow, minifyFunctionSource } from './minify-function'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
@@ -77,9 +78,9 @@ export function hasDefaultExport(filePath: string): boolean {
   try {
     const content = readFileWithCache(filePath)
     return hasDefaultExportInContent(content)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-      console.error(`[ono-auto-router] Read error:`, error)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      logError(`Read error:`, err)
     }
     return false
   }

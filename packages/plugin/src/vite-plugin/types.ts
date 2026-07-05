@@ -13,8 +13,10 @@ export interface OnoVitePluginOptionsBase {
   keepRoot?: boolean
   lazy?: boolean
   hmr?: boolean
+  hmrDebounceMs?: number
   configPattern?: string
   onGenerated?: (filePaths: string[]) => Promise<void> | void
+  log?: boolean
 }
 
 /**
