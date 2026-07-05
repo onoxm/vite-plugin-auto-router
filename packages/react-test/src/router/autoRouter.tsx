@@ -24,6 +24,7 @@ type PageConfig = Partial<
 
 export const defineConfig = (config: PageConfig) => config
 
+const libidconfigname = 'lib'
 const libidconfigdef = <T,>(callback: () => T) => {
   callback()
 }
@@ -89,7 +90,7 @@ export const routes: RouteObject[] = [
                   ghi(myLoader)
                   myLoader()
                   myLoader()
-                  const abc = { id: params.id, name: 'lib' }
+                  const abc = { id: params.id, name: libidconfigname }
                   return abc
                 }
               }

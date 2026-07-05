@@ -30,7 +30,14 @@ export interface TopLevelScan {
 // Import 解析辅助函数
 // ============================================================================
 
-function readFromSource(src: string, pos: number): string | null {
+function readFromSource(
+  src: string,
+  pos: number,
+  cache: Map<number, string | null>
+): string | null {
+  if (cache.has(pos)) {
+    return cache.get(pos)!
+  }
   let p = pos
   const fromKw = readIdentifier(src, skipSpaces(src, p))
   if (fromKw && fromKw.name === 'from') {
@@ -44,13 +51,18 @@ function readFromSource(src: string, pos: number): string | null {
         : strStartD
     if (s >= 0) {
       const str = readStringLiteral(src, s)
-      return str ? str.value : null
+      const result = str ? str.value : null
+      cache.set(pos, result)
+      return result
     }
+    cache.set(pos, null)
     return null
   }
   const strPos = skipSpaces(src, p)
   const str = readStringLiteral(src, strPos)
-  return str ? str.value : null
+  const result = str ? str.value : null
+  cache.set(pos, result)
+  return result
 }
 
 function parseNamedImports(
@@ -77,7 +89,8 @@ function parseNamedImports(
 function handleImportStatement(
   src: string,
   pos: number,
-  result: TopLevelScan
+  result: TopLevelScan,
+  cache: Map<number, string | null>
 ): number {
   const ident = readIdentifier(src, pos)!
   const afterImport = skipSpaces(src, ident.end)
@@ -98,11 +111,11 @@ function handleImportStatement(
       const inside = src.slice(braceIdx + 1, braceEnd).trim()
       const namedImports = parseNamedImports(
         inside,
-        readFromSource(src, braceEnd)
+        readFromSource(src, braceEnd, cache)
       )
       for (const imp of namedImports) {
         result.imports.set(imp.name, {
-          source: readFromSource(src, braceEnd)!,
+          source: readFromSource(src, braceEnd, cache)!,
           kind: 'named',
           exported: imp.exported
         })
@@ -115,7 +128,7 @@ function handleImportStatement(
     if (asWord && asWord.name === 'as') {
       const nsIdent = readIdentifier(src, skipSpaces(src, asWord.end))
       if (nsIdent) {
-        const fromStr = readFromSource(src, nsIdent.end)
+        const fromStr = readFromSource(src, nsIdent.end, cache)
         if (fromStr) {
           result.imports.set(nsIdent.name, {
             source: fromStr,
@@ -128,7 +141,7 @@ function handleImportStatement(
   } else {
     const defIdent = readIdentifier(src, afterImport)
     if (defIdent && defIdent.name !== 'from' && defIdent.name !== 'type') {
-      const fromStr = readFromSource(src, defIdent.end)
+      const fromStr = readFromSource(src, defIdent.end, cache)
       if (fromStr) {
         result.imports.set(defIdent.name, {
           source: fromStr,
@@ -146,11 +159,11 @@ function handleImportStatement(
             const inside = src.slice(afterComma + 1, braceEnd).trim()
             const namedImports = parseNamedImports(
               inside,
-              readFromSource(src, braceEnd)
+              readFromSource(src, braceEnd, cache)
             )
             for (const imp of namedImports) {
               result.imports.set(imp.name, {
-                source: readFromSource(src, braceEnd)!,
+                source: readFromSource(src, braceEnd, cache)!,
                 kind: 'named',
                 exported: imp.exported
               })
@@ -458,6 +471,8 @@ export function scanTopLevel(src: string): TopLevelScan {
     topLevelDefs: []
   }
 
+  const readFromSourceCache = new Map<number, string | null>()
+
   let pos = 0
   let lastDefStart = -1
 
@@ -491,7 +506,7 @@ export function scanTopLevel(src: string): TopLevelScan {
     }
 
     if (ident.name === 'import') {
-      pos = handleImportStatement(src, pos, result)
+      pos = handleImportStatement(src, pos, result, readFromSourceCache)
       lastDefStart = -1
       continue
     }

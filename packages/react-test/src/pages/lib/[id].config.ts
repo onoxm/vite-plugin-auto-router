@@ -1,6 +1,8 @@
 import { defineConfig } from '@/router/autoRouter'
 import { myAction, myLoader } from '../../utils'
 
+const name = 'lib'
+
 const def = <T>(callback: () => T) => {
   callback()
 }
@@ -18,7 +20,7 @@ export default defineConfig({
     myLoader()
     const abc = {
       id: params.id,
-      name: 'lib'
+      name
     }
     return abc
   }

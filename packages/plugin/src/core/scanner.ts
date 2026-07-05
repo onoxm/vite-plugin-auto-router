@@ -152,22 +152,162 @@ function replaceTopLevelRefsInContent(
   for (const [key, value] of Object.entries(content)) {
     if (typeof value === 'function') {
       let fnStr = minifyFunctionSource(convertFunctionToArrow(value.toString()))
-      for (const [oldName, newName] of nameMap) {
-        const regex = new RegExp(`\\b${oldName}\\b`, 'g')
-        fnStr = fnStr.replace(regex, newName)
-      }
+      fnStr = replaceTopLevelRefs(fnStr, nameMap)
       result[key] = code(fnStr)
     } else if (isCodeFragment(value)) {
       let source = minifyFunctionSource(value.source)
-      for (const [oldName, newName] of nameMap) {
-        const regex = new RegExp(`\\b${oldName}\\b`, 'g')
-        source = source.replace(regex, newName)
-      }
+      source = replaceTopLevelRefs(source, nameMap)
       result[key] = code(source)
     } else {
       result[key] = value
     }
   }
+  return result
+}
+
+function replaceTopLevelRefs(
+  source: string,
+  nameMap: Map<string, string>
+): string {
+  let result = source
+  for (const [oldName, newName] of nameMap) {
+    result = replaceVariableReferences(result, oldName, newName)
+  }
+  return result
+}
+
+function replaceVariableReferences(
+  source: string,
+  oldName: string,
+  newName: string
+): string {
+  let result = ''
+  let i = 0
+  let inString: '"' | "'" | '`' | null = null
+  let braceDepth = 0
+  let parenDepth = 0
+  let bracketDepth = 0
+  let inObjectKey = false
+  let afterColon = false
+  let objectDepths = new Set<number>()
+
+  while (i < source.length) {
+    const ch = source[i]
+
+    if (inString) {
+      if (ch === '\\' && i + 1 < source.length) {
+        result += ch + source[i + 1]
+        i += 2
+        continue
+      }
+      if (ch === inString) {
+        inString = null
+      }
+      result += ch
+      i++
+      continue
+    }
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      inString = ch
+      result += ch
+      i++
+      continue
+    }
+
+    if (ch === '(') {
+      parenDepth++
+      result += ch
+      i++
+      continue
+    }
+    if (ch === ')') {
+      parenDepth--
+      result += ch
+      i++
+      continue
+    }
+    if (ch === '[') {
+      bracketDepth++
+      result += ch
+      i++
+      continue
+    }
+    if (ch === ']') {
+      bracketDepth--
+      result += ch
+      i++
+      continue
+    }
+
+    if (ch === '{') {
+      braceDepth++
+      let k = i - 1
+      while (k >= 0 && /\s/.test(source[k])) k--
+      const beforeBrace = k >= 0 ? source[k] : ''
+      if (beforeBrace !== '>') {
+        objectDepths.add(braceDepth)
+        inObjectKey = true
+        afterColon = false
+      } else {
+        inObjectKey = false
+        afterColon = false
+      }
+      result += ch
+      i++
+      continue
+    }
+
+    if (ch === '}') {
+      objectDepths.delete(braceDepth)
+      braceDepth--
+      result += ch
+      i++
+      continue
+    }
+
+    if (ch === ':') {
+      if (objectDepths.has(braceDepth) && inObjectKey && !afterColon) {
+        inObjectKey = false
+        afterColon = true
+      }
+      result += ch
+      i++
+      continue
+    }
+
+    if (ch === ',' && objectDepths.has(braceDepth)) {
+      inObjectKey = true
+      afterColon = false
+      result += ch
+      i++
+      continue
+    }
+
+    if (/[a-zA-Z0-9_$]/.test(ch)) {
+      let j = i
+      while (j < source.length && /[a-zA-Z0-9_$]/.test(source[j])) j++
+      const word = source.slice(i, j)
+
+      if (word === oldName) {
+        if (objectDepths.has(braceDepth) && inObjectKey && !afterColon) {
+          result += word + ': ' + newName
+          inObjectKey = false
+          afterColon = true
+        } else {
+          result += newName
+        }
+      } else {
+        result += word
+      }
+      i = j
+      continue
+    }
+
+    result += ch
+    i++
+  }
+
   return result
 }
 
@@ -189,6 +329,7 @@ function processConfigFile(
     }
 
     const nameMap = new Map<string, string>()
+    const regexCache = new Map<string, RegExp>()
     if (topLevelDefs.length > 0) {
       for (let i = 0; i < topLevelDefs.length; i++) {
         const def = topLevelDefs[i]
@@ -197,7 +338,11 @@ function processConfigFile(
 
         let renamedSource = def.source
         if (def.name) {
-          const regex = new RegExp(`\\b${def.name}\\b`, 'g')
+          let regex = regexCache.get(def.name)
+          if (!regex) {
+            regex = new RegExp(`\\b${def.name}\\b`, 'g')
+            regexCache.set(def.name, regex)
+          }
           renamedSource = renamedSource.replace(regex, newName)
         }
 
