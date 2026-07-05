@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import {
   ensureTrailingCommaInSingleGeneric,
@@ -53,6 +54,12 @@ export interface SharedScanContext {
   cachedConfigImports: Map<string, ConfigImport>
   // 收集所有配置文件中的顶层函数/变量定义，用于注入到生成的路由文件中
   cachedTopLevelDefs: Set<string>
+  // 文件修改时间缓存：用于增量更新判断
+  fileModTimes: Map<string, number>
+  // 增量模式：true 表示只处理变更文件
+  incremental?: boolean
+  // 变更文件列表：增量模式下需要处理的文件
+  changedFiles?: Set<string>
 }
 
 /**
@@ -103,6 +110,15 @@ function processComponentFile(
   routesMap: Record<string, string>,
   ctx: SharedScanContext
 ) {
+  const mtime = fs.statSync(filePath).mtime.getTime()
+  const cachedMtime = ctx.fileModTimes.get(filePath)
+
+  if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
+    return
+  }
+
+  ctx.fileModTimes.set(filePath, mtime)
+
   const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
   const normalizedPath = ctx.normalizeIndexPath(relativeProjectPath, ctx.isTs)
   const relativeTargetPath = normalizePathWithWindows(
@@ -176,7 +192,7 @@ function replaceTopLevelRefs(
   return result
 }
 
-function replaceVariableReferences(
+export function replaceVariableReferences(
   source: string,
   oldName: string,
   newName: string
@@ -190,6 +206,10 @@ function replaceVariableReferences(
   let inObjectKey = false
   let afterColon = false
   let objectDepths = new Set<number>()
+  let isComputedKey = false
+  let inParamList = false
+  let seenArrow = false
+  let inDestructuring = false
 
   while (i < source.length) {
     const ch = source[i]
@@ -217,24 +237,77 @@ function replaceVariableReferences(
 
     if (ch === '(') {
       parenDepth++
+      if (seenArrow) {
+        seenArrow = false
+      } else if (!inParamList) {
+        let k = i - 1
+        while (k >= 0 && /\s/.test(source[k])) k--
+
+        if (k >= 0 && source[k] === '>') {
+          inParamList = true
+        } else if (k >= 0 && source[k] === '{') {
+          let m = k - 1
+          while (m >= 0 && /\s/.test(source[m])) m--
+          if (m >= 0 && source[m] === '>') {
+            inParamList = true
+          }
+        } else if (k < 0) {
+          inParamList = true
+        } else {
+          let wordStart = k
+          while (wordStart >= 0 && /[a-zA-Z0-9_$]/.test(source[wordStart]))
+            wordStart--
+          const prevWord = source.slice(wordStart + 1, k + 1)
+
+          if (prevWord === 'function' || prevWord === 'new') {
+            inParamList = true
+          } else if (/[a-zA-Z0-9_$]/.test(source[k])) {
+            let funcStart = wordStart
+            while (funcStart >= 0 && /\s/.test(source[funcStart])) funcStart--
+
+            if (funcStart >= 0) {
+              let funcWordStart = funcStart
+              while (
+                funcWordStart >= 0 &&
+                /[a-zA-Z0-9_$]/.test(source[funcWordStart])
+              )
+                funcWordStart--
+              const funcWord = source.slice(funcWordStart + 1, funcStart + 1)
+
+              if (funcWord === 'function') {
+                inParamList = true
+              }
+            }
+          }
+        }
+      }
       result += ch
       i++
       continue
     }
     if (ch === ')') {
       parenDepth--
+      if (inParamList && parenDepth === 0) {
+        inParamList = false
+      }
       result += ch
       i++
       continue
     }
     if (ch === '[') {
       bracketDepth++
+      isComputedKey = objectDepths.has(braceDepth) && inObjectKey && !afterColon
       result += ch
       i++
       continue
     }
     if (ch === ']') {
       bracketDepth--
+      if (isComputedKey) {
+        isComputedKey = false
+        inObjectKey = false
+        afterColon = false
+      }
       result += ch
       i++
       continue
@@ -245,13 +318,43 @@ function replaceVariableReferences(
       let k = i - 1
       while (k >= 0 && /\s/.test(source[k])) k--
       const beforeBrace = k >= 0 ? source[k] : ''
-      if (beforeBrace !== '>') {
+
+      let isArrowFunctionBody = false
+      if (beforeBrace === '>') {
+        isArrowFunctionBody = true
+      }
+
+      let isArrowReturnObject = false
+      if (beforeBrace === '(') {
+        let m = k - 1
+        while (m >= 0 && /\s/.test(source[m])) m--
+        if (m >= 0 && source[m] === '>') {
+          isArrowReturnObject = true
+        }
+      }
+
+      let isParamDestructure = false
+      if (!isArrowFunctionBody && !isArrowReturnObject && inParamList) {
+        isParamDestructure = true
+        inDestructuring = true
+      }
+
+      let isFunctionBody = false
+      if (!isArrowFunctionBody && !isArrowReturnObject && !isParamDestructure) {
+        if (beforeBrace === ')') {
+          isFunctionBody = true
+        }
+      }
+
+      if (!isArrowFunctionBody && !isParamDestructure && !isFunctionBody) {
         objectDepths.add(braceDepth)
         inObjectKey = true
         afterColon = false
+        isComputedKey = false
       } else {
         inObjectKey = false
         afterColon = false
+        isComputedKey = false
       }
       result += ch
       i++
@@ -261,13 +364,21 @@ function replaceVariableReferences(
     if (ch === '}') {
       objectDepths.delete(braceDepth)
       braceDepth--
+      if (inDestructuring && braceDepth === 0) {
+        inDestructuring = false
+      }
       result += ch
       i++
       continue
     }
 
     if (ch === ':') {
-      if (objectDepths.has(braceDepth) && inObjectKey && !afterColon) {
+      if (
+        objectDepths.has(braceDepth) &&
+        inObjectKey &&
+        !afterColon &&
+        !isComputedKey
+      ) {
         inObjectKey = false
         afterColon = true
       }
@@ -276,9 +387,19 @@ function replaceVariableReferences(
       continue
     }
 
-    if (ch === ',' && objectDepths.has(braceDepth)) {
-      inObjectKey = true
-      afterColon = false
+    if (ch === ',') {
+      if (objectDepths.has(braceDepth)) {
+        inObjectKey = true
+        afterColon = false
+        isComputedKey = false
+      }
+      result += ch
+      i++
+      continue
+    }
+
+    if (ch === '>') {
+      seenArrow = true
       result += ch
       i++
       continue
@@ -289,11 +410,38 @@ function replaceVariableReferences(
       while (j < source.length && /[a-zA-Z0-9_$]/.test(source[j])) j++
       const word = source.slice(i, j)
 
+      if (word === 'get' || word === 'set') {
+        result += word
+        inObjectKey = true
+        afterColon = false
+        isComputedKey = false
+        i = j
+        continue
+      }
+
       if (word === oldName) {
-        if (objectDepths.has(braceDepth) && inObjectKey && !afterColon) {
-          result += word + ': ' + newName
-          inObjectKey = false
-          afterColon = true
+        if (
+          objectDepths.has(braceDepth) &&
+          inObjectKey &&
+          !afterColon &&
+          !isComputedKey &&
+          !inDestructuring
+        ) {
+          let k = j
+          while (k < source.length && /\s/.test(source[k])) k++
+          if (source[k] !== ':') {
+            if (source[k] !== '(') {
+              result += word + ': ' + newName
+              inObjectKey = false
+              afterColon = true
+            } else {
+              result += word
+            }
+          } else {
+            result += word
+          }
+        } else if (inDestructuring) {
+          result += word
         } else {
           result += newName
         }
@@ -316,6 +464,15 @@ function processConfigFile(
   configsMap: Record<string, PageConfigBase>,
   ctx: SharedScanContext
 ) {
+  const mtime = fs.statSync(filePath).mtime.getTime()
+  const cachedMtime = ctx.fileModTimes.get(filePath)
+
+  if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
+    return
+  }
+
+  ctx.fileModTimes.set(filePath, mtime)
+
   const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
   const parsed = getDefaultExportContent(filePath)
   if (parsed) {
@@ -413,15 +570,42 @@ export function scanAllFiles(
   // 处理组件文件
   const pagesComponent: Record<string, string> = {}
   const identifier = ctx.identifier ?? extractIdentifier(configPattern)
-  for (const filePath of filteredComponentFiles) {
-    if (filePath.includes(identifier)) continue
-    processComponentFile(filePath, pagesComponent, ctx)
+
+  if (ctx.incremental && ctx.changedFiles) {
+    for (const filePath of filteredComponentFiles) {
+      if (filePath.includes(identifier)) continue
+      if (ctx.changedFiles.has(filePath)) {
+        processComponentFile(filePath, pagesComponent, ctx)
+      }
+    }
+    for (const filePath of ctx.changedFiles) {
+      if (
+        !filteredComponentFiles.includes(filePath) &&
+        !configFiles.includes(filePath)
+      ) {
+        ctx.fileModTimes.delete(filePath)
+      }
+    }
+  } else {
+    for (const filePath of filteredComponentFiles) {
+      if (filePath.includes(identifier)) continue
+      processComponentFile(filePath, pagesComponent, ctx)
+    }
   }
 
   // 处理配置文件
   const pagesConfig: Record<string, PageConfigBase> = {}
-  for (const filePath of configFiles) {
-    processConfigFile(filePath, pagesConfig, ctx)
+
+  if (ctx.incremental && ctx.changedFiles) {
+    for (const filePath of configFiles) {
+      if (ctx.changedFiles.has(filePath)) {
+        processConfigFile(filePath, pagesConfig, ctx)
+      }
+    }
+  } else {
+    for (const filePath of configFiles) {
+      processConfigFile(filePath, pagesConfig, ctx)
+    }
   }
 
   return { pagesComponent, pagesConfig }

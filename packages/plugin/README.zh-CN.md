@@ -98,6 +98,10 @@ src/
 - **移除**: `Component`, `element`, `children`
 - **新增**: `type?: 'single' | 'wrap'`
 
+> **⚠️ 重要提示**
+>
+> 配置文件**不能**使用具名导出（`export const`、`export function` 等）。仅允许使用 `export default`。如果配置文件包含具名导出，插件将跳过该文件并在控制台显示警告信息。
+
 ##### type: 'single'
 
 当 `type` 配置为 `single` 时，该页面组件会作为独立路由生成：
@@ -298,6 +302,10 @@ src/
 
 - **移除**: `component`, `children`
 - **新增**: `type?: 'single' | 'wrap'`
+
+> **⚠️ 重要提示**
+>
+> 配置文件**不能**使用具名导出（`export const`、`export function` 等）。仅允许使用 `export default`。如果配置文件包含具名导出，插件将跳过该文件并在控制台显示警告信息。
 
 ##### type: 'single'
 

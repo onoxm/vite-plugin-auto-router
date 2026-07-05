@@ -2,15 +2,37 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { normalizePathWithWindows } from './path'
 
-const fileContentCache = new Map<string, string>()
+const MAX_CACHE_SIZE = 100
+
+interface CacheEntry {
+  content: string
+  timestamp: number
+}
+
+const fileContentCache = new Map<string, CacheEntry>()
 
 export function readFileWithCache(filePath: string): string {
   const normalized = normalizePathWithWindows(path.resolve(filePath))
-  if (fileContentCache.has(normalized)) {
-    return fileContentCache.get(normalized)!
+  const entry = fileContentCache.get(normalized)
+  if (entry) {
+    entry.timestamp = Date.now()
+    return entry.content
   }
   const content = fs.readFileSync(normalized, 'utf-8')
-  fileContentCache.set(normalized, content)
+  if (fileContentCache.size >= MAX_CACHE_SIZE) {
+    let oldestKey: string | undefined
+    let oldestTime = Infinity
+    for (const [key, val] of fileContentCache) {
+      if (val.timestamp < oldestTime) {
+        oldestTime = val.timestamp
+        oldestKey = key
+      }
+    }
+    if (oldestKey) {
+      fileContentCache.delete(oldestKey)
+    }
+  }
+  fileContentCache.set(normalized, { content, timestamp: Date.now() })
   return content
 }
 

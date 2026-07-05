@@ -12,7 +12,7 @@ import {
 } from '../utils'
 import type { FrameworkConfig } from './routes-builder'
 import { createBaseRoutes, formatRoutes, replacePaths } from './routes-builder'
-import type { CachedRoute, SharedScanContext } from './scanner'
+import type { CachedRoute, ConfigImport, SharedScanContext } from './scanner'
 import { scanAllFiles } from './scanner'
 import {
   generateReactComponentList,
@@ -169,6 +169,37 @@ export interface GenerateRoutesParams {
   keepRoot: boolean
   config: GeneratorConfig
   configPattern: string
+  /** 增量模式：true 表示只处理变更文件 */
+  incremental?: boolean
+  /** 变更文件列表：增量模式下需要处理的文件 */
+  changedFiles?: string[]
+}
+
+interface RoutesCache {
+  cachedRoutes: Map<string, CachedRoute>
+  componentNames: Set<string>
+  cachedFunctions: Map<string, string>
+  cachedConfigImports: Map<string, ConfigImport>
+  cachedTopLevelDefs: Set<string>
+  fileModTimes: Map<string, number>
+}
+
+const routesCacheStore = new Map<string, RoutesCache>()
+
+function getRoutesCache(projectRoot: string): RoutesCache {
+  let cache = routesCacheStore.get(projectRoot)
+  if (!cache) {
+    cache = {
+      cachedRoutes: new Map(),
+      componentNames: new Set(),
+      cachedFunctions: new Map(),
+      cachedConfigImports: new Map(),
+      cachedTopLevelDefs: new Set(),
+      fileModTimes: new Map()
+    }
+    routesCacheStore.set(projectRoot, cache)
+  }
+  return cache
 }
 
 /**
@@ -186,14 +217,27 @@ export function generateRoutes({
   keepHome,
   keepRoot,
   config,
-  configPattern
+  configPattern,
+  incremental = false,
+  changedFiles = []
 }: GenerateRoutesParams) {
-  const cachedRoutes: Map<string, CachedRoute> = new Map()
-  const componentNames: Set<string> = new Set()
-  const cachedFunctions: Map<string, string> = new Map()
-  const cachedConfigImports: SharedScanContext['cachedConfigImports'] =
-    new Map()
-  const cachedTopLevelDefs: SharedScanContext['cachedTopLevelDefs'] = new Set()
+  const cache = getRoutesCache(projectRoot)
+
+  const cachedRoutes = cache.cachedRoutes
+  const componentNames = cache.componentNames
+  const cachedFunctions = cache.cachedFunctions
+  const cachedConfigImports = cache.cachedConfigImports
+  const cachedTopLevelDefs = cache.cachedTopLevelDefs
+  const fileModTimes = cache.fileModTimes
+
+  if (!incremental) {
+    cachedRoutes.clear()
+    componentNames.clear()
+    cachedFunctions.clear()
+    cachedConfigImports.clear()
+    cachedTopLevelDefs.clear()
+    fileModTimes.clear()
+  }
 
   const pagesDir = normalizePathWithWindows(
     path.relative(projectRoot, resolvedPagesDir)
@@ -201,7 +245,6 @@ export function generateRoutes({
 
   const componentPattern = `/**/*.{${config.componentExts.map(ext => ext.slice(1)).join(',')}}`
 
-  // 计算 identifier 一次，供 scanAllFiles 和 createBaseRoutes 共用
   const identifier = extractIdentifier(configPattern)
 
   const sharedCtx: SharedScanContext = {
@@ -216,10 +259,12 @@ export function generateRoutes({
     componentNames,
     cachedFunctions,
     cachedConfigImports,
-    cachedTopLevelDefs
+    cachedTopLevelDefs,
+    fileModTimes,
+    incremental,
+    changedFiles: incremental ? new Set(changedFiles) : undefined
   }
 
-  // 单次目录遍历，同时收集组件和配置文件
   const { pagesComponent, pagesConfig } = scanAllFiles(
     componentPattern,
     configPattern,

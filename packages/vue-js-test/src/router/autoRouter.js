@@ -10,28 +10,28 @@ import ViewsUserUserid from './../views/user/[userId]/index.vue'
 
 export const routes = [
   {
-    path: "/",
+    path: '/',
     children: [
       {
-        path: "",
+        path: '',
         component: ViewsHome,
-        name: "home"
+        name: 'home'
       }
     ]
   },
   {
-    path: "/a",
+    path: '/a',
     component: ViewsA,
     children: [
       {
-        path: "ba",
+        path: 'ba',
         component: ViewsAB,
         children: [
           {
-            path: "c",
+            path: 'c',
             children: [
               {
-                path: "",
+                path: '',
                 component: ViewsABC
               }
             ]
@@ -41,14 +41,14 @@ export const routes = [
     ]
   },
   {
-    path: "/user",
+    path: '/user',
     component: ViewsUser,
     children: [
       {
-        path: ":userId",
+        path: ':userId',
         children: [
           {
-            path: "",
+            path: '',
             component: ViewsUserUserid
           }
         ]
@@ -56,19 +56,19 @@ export const routes = [
     ]
   },
   {
-    path: "/about1",
+    path: '/about1',
     children: [
       {
-        path: "",
+        path: '',
         component: ViewsAbout
       }
     ]
   },
   {
-    path: "/:pathMatch(.*)*",
+    path: '/:pathMatch(.*)*',
     children: [
       {
-        path: "",
+        path: '',
         component: Views404
       }
     ]

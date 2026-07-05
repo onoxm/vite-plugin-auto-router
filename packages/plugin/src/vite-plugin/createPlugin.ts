@@ -85,17 +85,32 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         return false
       }
 
+      const changedFilesSet = new Set<string>()
+
       const scheduleRouteRebuild = (filePath: string) => {
         if (!isRouteFile(filePath)) return
+
+        changedFilesSet.add(filePath)
 
         if (hmrTimer) clearTimeout(hmrTimer)
         hmrTimer = setTimeout(() => {
           hmrTimer = null
-          invalidateFileCache(filePath)
+          const changedFiles = Array.from(changedFilesSet)
+          changedFilesSet.clear()
+
+          for (const file of changedFiles) {
+            invalidateFileCache(file)
+          }
+
           console.log(
             `[ono-auto-router] Route file changes detected, regenerating...`
           )
-          generateRoutesTemplate(resolvedParams).catch(error => {
+
+          generateRoutesTemplate({
+            ...resolvedParams,
+            incremental: true,
+            changedFiles
+          }).catch(error => {
             console.error(
               '[ono-auto-router] Failed to regenerate routes:',
               error

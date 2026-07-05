@@ -98,6 +98,10 @@ Inherits from [React Router RouteObject](https://reactrouter.com/start/data/rout
 - **Removed**: `Component`, `element`, `children`
 - **Added**: `type?: 'single' | 'wrap'`
 
+> **⚠️ Important Note**
+>
+> Configuration files **must not** use named exports (`export const`, `export function`, etc.). Only `export default` is allowed. If a configuration file contains named exports, it will be skipped by the plugin and a warning will be displayed in the console.
+
 ##### type: 'single'
 
 When `type` is set to `single`, the page component will be generated as an independent route:
@@ -298,6 +302,10 @@ Inherits from [Vue Router RouteRecordRaw](https://router.vuejs.org/api/#routerec
 
 - **Removed**: `component`, `children`
 - **Added**: `type?: 'single' | 'wrap'`
+
+> **⚠️ Important Note**
+>
+> Configuration files **must not** use named exports (`export const`, `export function`, etc.). Only `export default` is allowed. If a configuration file contains named exports, it will be skipped by the plugin and a warning will be displayed in the console.
 
 ##### type: 'single'
 

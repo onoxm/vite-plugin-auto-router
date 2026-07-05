@@ -32,6 +32,10 @@ export interface GenerateRoutesTemplateParams {
   lazy?: boolean
   configPattern?: string
   onGenerated?: (filePaths: string[]) => Promise<void> | void
+  /** 增量模式：true 表示只处理变更文件 */
+  incremental?: boolean
+  /** 变更文件列表：增量模式下需要处理的文件 */
+  changedFiles?: string[]
 }
 
 export const generateRoutesTemplate = async ({
@@ -43,7 +47,9 @@ export const generateRoutesTemplate = async ({
   keepRoot = false,
   lazy = true,
   configPattern = DEFAULT_CONFIG_PATTERN,
-  onGenerated
+  onGenerated,
+  incremental = false,
+  changedFiles = []
 }: GenerateRoutesTemplateParams) => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
@@ -63,7 +69,9 @@ export const generateRoutesTemplate = async ({
   const parsedRoutesPath = path.parse(formattedRoutesFile)
   const routesDir = path.join(parsedRoutesPath.dir, parsedRoutesPath.name)
 
-  deleteRoutesFile(routesDir)
+  if (!incremental) {
+    deleteRoutesFile(routesDir)
+  }
 
   generateRoutes({
     routesPath: formattedRoutesFile,
@@ -74,7 +82,9 @@ export const generateRoutesTemplate = async ({
     config: FRAMEWORK_ADAPTERS[framework],
     configPattern,
     resolvedPagesDir,
-    projectRoot
+    projectRoot,
+    incremental,
+    changedFiles
   })
 
   await onGenerated?.([formattedRoutesFile])
