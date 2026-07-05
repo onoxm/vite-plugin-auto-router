@@ -235,7 +235,8 @@ function handleExportNamedBlock(
       const m = inside.match(/(\w+)\s+as\s+default/)
       if (m) {
         result.exportDefaultRefName = m[1]
-        result.exportDefaultPos = braceEnd + 1
+        const varPos = result.topLevelVars.get(m[1])
+        result.exportDefaultPos = varPos !== undefined ? varPos : braceEnd + 1
       }
     }
 

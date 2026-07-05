@@ -1,10 +1,77 @@
 import { findMatchingBracket, readIdentifier, skipSpaces } from '../parser'
 import { scanBracketDepthBackward } from './scan-state'
-import { scanStringAware } from './string-scanner'
+import {
+  scanStringAware,
+  skipBlockComment,
+  skipStringLiteral
+} from './string-scanner'
 
 // ============================================================================
 // 字符串工具函数
 // ============================================================================
+
+/** 压缩空白：仅压缩字符串字面量外的连续空白为单个空格，保留字符串内部空白 */
+function minifyWhitespace(src: string): string {
+  const result: string[] = []
+  let prevWasSpace = false
+
+  scanStringAware(src, (ch, pos, inString) => {
+    if (inString) {
+      result.push(ch)
+      if (ch === '\\' && pos + 1 < src.length) {
+        result.push(src[pos + 1])
+      }
+      prevWasSpace = false
+      return
+    }
+
+    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+      if (!prevWasSpace) {
+        result.push(' ')
+        prevWasSpace = true
+      }
+      return
+    }
+
+    result.push(ch)
+    prevWasSpace = false
+  })
+
+  return result.join('').trim()
+}
+
+/** 移除单行代码中的行注释，保留字符串字面量和块注释 */
+function stripLineComment(line: string): string {
+  const result: string[] = []
+  let pos = 0
+
+  while (pos < line.length) {
+    const ch = line[pos]
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const end = skipStringLiteral(line, pos)
+      result.push(line.substring(pos, end))
+      pos = end
+      continue
+    }
+
+    if (ch === '/' && line[pos + 1] === '*') {
+      const end = skipBlockComment(line, pos)
+      result.push(line.substring(pos, end))
+      pos = end
+      continue
+    }
+
+    if (ch === '/' && line[pos + 1] === '/') {
+      break
+    }
+
+    result.push(ch)
+    pos++
+  }
+
+  return result.join('')
+}
 
 function getLastNonWhitespace(line: string): string {
   const trimmed = line.trim()
@@ -230,7 +297,8 @@ function scanLineForState(
 ): void {
   scanStringAware(line, (ch, pos, inString) => {
     if (inString) {
-      state.inString = inString
+      // scanStringAware 保证 ch === inString 时是未转义的结束引号
+      state.inString = ch === inString ? null : inString
       return
     }
 
@@ -272,7 +340,7 @@ function processBody(content: string): string {
   const processedLines: string[] = []
 
   for (const rawLine of lines) {
-    const line = rawLine.trim()
+    const line = stripLineComment(rawLine.trim()).trim()
     if (!line) continue
 
     const prevState = {
@@ -333,7 +401,7 @@ function processBody(content: string): string {
     scanLineForState(line, state, objectDepths)
   }
 
-  return processedLines.join(' ').replace(/\s+/g, ' ').trim()
+  return minifyWhitespace(processedLines.join(' '))
 }
 
 // ============================================================================
@@ -377,7 +445,7 @@ export const minifyFunctionSource = (src: string): string => {
 
   const blockInfo = findFunctionBlock(trimmed)
   if (!blockInfo) {
-    return trimmed.replace(/\s+/g, ' ').trim()
+    return minifyWhitespace(trimmed)
   }
 
   const { braceStart, braceEnd } = blockInfo
@@ -385,13 +453,14 @@ export const minifyFunctionSource = (src: string): string => {
   const body = trimmed.substring(braceStart + 1, braceEnd)
   const footer = trimmed.substring(braceEnd)
 
-  const headerMinified = header.replace(/\s+/g, ' ').trim()
-  const footerMinified = footer.replace(/\s+/g, ' ').trim()
+  const headerMinified = minifyWhitespace(header)
+  const footerMinified = minifyWhitespace(footer)
 
   const bodyMinified = processBody(body)
 
-  const minified =
-    `${headerMinified} ${bodyMinified} ${footerMinified}`.replace(/\s+/g, ' ')
+  const minified = minifyWhitespace(
+    `${headerMinified} ${bodyMinified} ${footerMinified}`
+  )
 
   return ensureTrailingCommaInSingleGeneric(minified)
 }

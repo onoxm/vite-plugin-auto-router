@@ -32,7 +32,6 @@ export interface PageConfigBase {
 export interface CachedRoute {
   path: string
   componentName: string
-  config?: PageConfigBase
 }
 
 export interface ConfigImport {
@@ -108,6 +107,35 @@ export function addConfigImport(
       kind: imp.kind,
       exported: imp.exported
     })
+  }
+}
+
+/** 清理指定配置文件在缓存中的所有旧条目，防止增量更新后陈旧的顶层定义残留 */
+function clearConfigFileCache(
+  ctx: SharedScanContext,
+  relativeProjectPath: string
+): void {
+  ctx.cachedConfigs.delete(relativeProjectPath)
+
+  const prefix = `${relativeProjectPath}-topLevel-`
+  const defsToRemove: string[] = []
+  for (const defKey of ctx.cachedTopLevelDefs) {
+    if (defKey.startsWith(prefix)) {
+      defsToRemove.push(defKey)
+    }
+  }
+  for (const defKey of defsToRemove) {
+    ctx.cachedTopLevelDefs.delete(defKey)
+  }
+
+  const funcsToRemove: string[] = []
+  for (const defKey of ctx.cachedFunctions.keys()) {
+    if (defKey.startsWith(prefix)) {
+      funcsToRemove.push(defKey)
+    }
+  }
+  for (const defKey of funcsToRemove) {
+    ctx.cachedFunctions.delete(defKey)
   }
 }
 
@@ -308,6 +336,11 @@ export function scanAllFiles(
         !configFiles.includes(filePath)
       ) {
         ctx.fileModTimes.delete(filePath)
+        const relativeProjectPath = getRelativeProjectPath(
+          filePath,
+          ctx.projectRoot
+        )
+        clearConfigFileCache(ctx, relativeProjectPath)
       }
     }
   }
@@ -340,6 +373,7 @@ export function scanAllFiles(
       filePath,
       ctx.projectRoot
     )
+    clearConfigFileCache(ctx, relativeProjectPath)
     const parsed = getDefaultExportContent(filePath)
     if (parsed) {
       const { value: content, imports, topLevelDefs, hasNamedExport } = parsed
@@ -363,7 +397,11 @@ export function scanAllFiles(
           if (def.name) {
             let regex = regexCache.get(def.name)
             if (!regex) {
-              regex = new RegExp(`\\b${def.name}\\b`, 'g')
+              const escapedName = def.name.replace(
+                /[.*+?^${}()|[\]\\]/g,
+                '\\$&'
+              )
+              regex = new RegExp(`\\b${escapedName}\\b`, 'g')
               regexCache.set(def.name, regex)
             }
             renamedSource = renamedSource.replace(regex, newName)
@@ -399,19 +437,6 @@ export function scanAllFiles(
 
       pagesConfig[configKey] = configData
       ctx.cachedConfigs.set(relativeProjectPath, configData)
-
-      for (const [, route] of ctx.cachedRoutes) {
-        if (route.path) {
-          const routeConfigPath = route.path.replace(
-            /\.(tsx|jsx)$/,
-            `.config.${ctx.isTs ? 'ts' : 'js'}`
-          )
-          if (relativeProjectPath.endsWith(routeConfigPath)) {
-            route.config = configData
-            break
-          }
-        }
-      }
     } else {
       log(
         `${filePath} does not conform to configuration file requirements, skipping.`

@@ -22,6 +22,10 @@ export default defineConfig({
       id: params.id,
       name
     }
+    const xyz = () => {
+      console.log('xyz')
+    }
+    xyz()
     return abc
   }
 })

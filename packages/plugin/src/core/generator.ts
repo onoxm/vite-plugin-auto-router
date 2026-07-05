@@ -89,7 +89,11 @@ function getOrCreateRegex(keys: string[]): RegExp {
   const keyPattern = keys
     .map(r => {
       const escaped = r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      return `(?:"${escaped}"|'${escaped}'|${escaped})`
+      // 仅在 key 以单词字符开头/结尾时添加 \b，避免破坏以非单词字符
+      // (如组件 key 末尾的 `)`) 结尾的 key 匹配
+      const leading = /^[a-zA-Z0-9_$]/.test(r) ? '\\b' : ''
+      const trailing = /[a-zA-Z0-9_$]$/.test(r) ? '\\b' : ''
+      return `(?:"${escaped}"|'${escaped}'|${leading}${escaped}${trailing})`
     })
     .join('|')
 

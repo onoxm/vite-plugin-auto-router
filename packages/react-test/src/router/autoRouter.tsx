@@ -91,6 +91,10 @@ export const routes: RouteObject[] = [
                   myLoader()
                   myLoader()
                   const abc = { id: params.id, name: libidconfigname }
+                  const xyz = () => {
+                    console.log('xyz')
+                  }
+                  xyz()
                   return abc
                 }
               }

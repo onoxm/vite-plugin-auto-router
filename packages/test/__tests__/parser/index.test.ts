@@ -288,6 +288,30 @@ export default config`
   })
 })
 
+describe('parser/index - 场景 6b：export { name as default } 语法', () => {
+  it('追踪 const 变量并解析对象字面量', () => {
+    const src = `const config = { name: 'home', type: 'page' }
+export { config as default }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home', type: 'page' })
+  })
+
+  it('追踪 defineConfig 包装的变量', () => {
+    const src = `const config = defineConfig({ name: 'home' })
+export { config as default }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ name: 'home' })
+  })
+
+  it('变量声明与 export 之间有其他语句时仍能解析', () => {
+    const src = `const config = { path: '/a' }
+const other = 1
+export { config as default }`
+    const result = expectResult(parseConfigContent(src))
+    expect(result).toEqual({ path: '/a' })
+  })
+})
+
 describe('parser/index - 场景 7：箭头函数导出', () => {
   it('箭头函数返回对象字面量', () => {
     const src = `export default () => ({ name: 'home' })`

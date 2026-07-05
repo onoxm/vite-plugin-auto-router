@@ -1,3 +1,19 @@
+import { isEscaped } from './string-scanner'
+
+function isWhitespaceCode(code: number): boolean {
+  return code === 32 || (code >= 9 && code <= 13)
+}
+
+function isWordCharCode(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95 ||
+    code === 36
+  )
+}
+
 export interface ScannerState {
   braceDepth: number
   parenDepth: number
@@ -84,13 +100,13 @@ export function scanWithState(
         state.seenArrow = false
       } else if (!state.inParamList) {
         let k = pos - 1
-        while (k >= 0 && /\s/.test(src[k])) k--
+        while (k >= 0 && isWhitespaceCode(src.charCodeAt(k))) k--
 
         if (k >= 0 && src[k] === '>') {
           state.inParamList = true
         } else if (k >= 0 && src[k] === '{') {
           let m = k - 1
-          while (m >= 0 && /\s/.test(src[m])) m--
+          while (m >= 0 && isWhitespaceCode(src.charCodeAt(m))) m--
           if (m >= 0 && src[m] === '>') {
             state.inParamList = true
           }
@@ -98,21 +114,25 @@ export function scanWithState(
           state.inParamList = true
         } else {
           let wordStart = k
-          while (wordStart >= 0 && /[a-zA-Z0-9_$]/.test(src[wordStart]))
+          while (wordStart >= 0 && isWordCharCode(src.charCodeAt(wordStart)))
             wordStart--
           const prevWord = src.slice(wordStart + 1, k + 1)
 
           if (prevWord === 'function' || prevWord === 'new') {
             state.inParamList = true
-          } else if (/[a-zA-Z0-9_$]/.test(src[k])) {
+          } else if (isWordCharCode(src.charCodeAt(k))) {
             let funcStart = wordStart
-            while (funcStart >= 0 && /\s/.test(src[funcStart])) funcStart--
+            while (
+              funcStart >= 0 &&
+              isWhitespaceCode(src.charCodeAt(funcStart))
+            )
+              funcStart--
 
             if (funcStart >= 0) {
               let funcWordStart = funcStart
               while (
                 funcWordStart >= 0 &&
-                /[a-zA-Z0-9_$]/.test(src[funcWordStart])
+                isWordCharCode(src.charCodeAt(funcWordStart))
               )
                 funcWordStart--
               const funcWord = src.slice(funcWordStart + 1, funcStart + 1)
@@ -165,7 +185,7 @@ export function scanWithState(
     if (ch === '{') {
       state.braceDepth++
       let k = pos - 1
-      while (k >= 0 && /\s/.test(src[k])) k--
+      while (k >= 0 && isWhitespaceCode(src.charCodeAt(k))) k--
       const beforeBrace = k >= 0 ? src[k] : ''
 
       let isArrowFunctionBody = false
@@ -176,7 +196,7 @@ export function scanWithState(
       let isArrowReturnObject = false
       if (beforeBrace === '(') {
         let m = k - 1
-        while (m >= 0 && /\s/.test(src[m])) m--
+        while (m >= 0 && isWhitespaceCode(src.charCodeAt(m))) m--
         if (m >= 0 && src[m] === '>') {
           isArrowReturnObject = true
         }
@@ -254,9 +274,9 @@ export function scanWithState(
       continue
     }
 
-    if (/[a-zA-Z0-9_$]/.test(ch)) {
+    if (isWordCharCode(ch.charCodeAt(0))) {
       let j = pos
-      while (j < src.length && /[a-zA-Z0-9_$]/.test(src[j])) j++
+      while (j < src.length && isWordCharCode(src.charCodeAt(j))) j++
       const word = src.slice(pos, j)
 
       if (word === 'get' || word === 'set') {
@@ -364,11 +384,7 @@ export function scanBracketDepthBackward(
     const ch = src[pos]
 
     if (state.inString) {
-      if (ch === '\\' && pos - 1 >= 0) {
-        pos -= 2
-        continue
-      }
-      if (ch === state.inString) {
+      if (ch === state.inString && !isEscaped(src, pos)) {
         state.inString = null
         pos--
         continue

@@ -61,6 +61,61 @@ describe('minify function source - 单行压缩', () => {
     expect(output).toContain("return 'ok';")
     expect(output).not.toContain('\n')
   })
+
+  it('字符串字面量内的多空格应保留', () => {
+    const input = `function () {
+  const a = 'hello   world'
+  return a
+}`
+    const output = minifyFunctionSource(input)
+    expect(output).toBe("function () { const a = 'hello   world'; return a; }")
+  })
+
+  it('模板字符串内的多空格应保留', () => {
+    const input = 'function () {\n  const a = `hello   world`\n  return a\n}'
+    const output = minifyFunctionSource(input)
+    expect(output).toBe('function () { const a = `hello   world`; return a; }')
+  })
+
+  it('行注释不会吞没下一行代码', () => {
+    const input = `function () {
+  const a = 1 // comment
+  return a
+}`
+    const output = minifyFunctionSource(input)
+    expect(output).toBe('function () { const a = 1; return a; }')
+  })
+
+  it('字符串内的 // 不被当作行注释', () => {
+    const input = `function () {
+  const url = 'http://example.com'
+  return url
+}`
+    const output = minifyFunctionSource(input)
+    expect(output).toBe(
+      "function () { const url = 'http://example.com'; return url; }"
+    )
+  })
+
+  it('字符串内的转义引号不终止字符串', () => {
+    const input = `function () {
+  return 'it\\'s ok'
+}`
+    const output = minifyFunctionSource(input)
+    expect(output).toBe("function () { return 'it\\'s ok'; }")
+  })
+
+  it('字符串内的转义反斜杠加引号正确终止字符串', () => {
+    const input = `function () {
+  const a = 'path\\\\'
+  const b = 'end'
+  return a + b
+}`
+    const output = minifyFunctionSource(input)
+    expect(output).toBe(
+      "function () { const a = 'path\\\\'; const b = 'end'; return a + b; }"
+    )
+  })
 })
 
 describe('helpers minifyFunctionSource 独立测试', () => {

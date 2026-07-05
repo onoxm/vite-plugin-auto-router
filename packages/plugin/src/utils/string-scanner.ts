@@ -1,6 +1,5 @@
 export interface ScanState {
   inString: '"' | "'" | '`' | null
-  escapeCount: number
 }
 
 export function isEscaped(src: string, pos: number): boolean {
@@ -141,7 +140,7 @@ export function scanStringAware(
         pos += 2
         continue
       }
-      if (ch === inString && !isEscaped(src, pos)) {
+      if (ch === inString) {
         const result = callback(ch, pos, inString)
         if (result !== undefined) {
           if (!result.continue) return result.pos ?? pos
