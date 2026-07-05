@@ -1,5 +1,6 @@
 import { findMatchingBracket, readIdentifier, skipSpaces } from '../parser'
-import { scanStringAware, scanStringAwareReverse } from './string-scanner'
+import { scanBracketDepthBackward } from './scan-state'
+import { scanStringAware } from './string-scanner'
 
 // ============================================================================
 // 字符串工具函数
@@ -195,26 +196,18 @@ function findFunctionBlock(
   const trimmed = src.trim()
   if (!trimmed.endsWith('}')) return null
 
-  let depth = 0
   let result: { braceStart: number; braceEnd: number } | null = null
 
-  scanStringAwareReverse(trimmed, (ch, pos, inString) => {
-    if (inString) return
-
-    if (ch === '}') {
-      depth++
-    } else if (ch === '{') {
-      depth--
-      if (depth === 0) {
-        const before = trimmed.substring(0, pos).trim()
-        if (before.endsWith('=>') || before.endsWith(')')) {
-          const braceEnd = findMatchingBracket(trimmed, pos, '{', '}')
-          if (braceEnd >= 0) {
-            result = { braceStart: pos, braceEnd }
-          }
+  scanBracketDepthBackward(trimmed, (ch, pos, state) => {
+    if (ch === '{' && state.braceDepth === 0) {
+      const before = trimmed.substring(0, pos).trim()
+      if (before.endsWith('=>') || before.endsWith(')')) {
+        const braceEnd = findMatchingBracket(trimmed, pos, '{', '}')
+        if (braceEnd >= 0) {
+          result = { braceStart: pos, braceEnd }
         }
-        return { continue: false }
       }
+      return { continue: false }
     }
   })
 
@@ -328,15 +321,10 @@ function processBody(content: string): string {
     }
 
     if (lastChar === '}') {
-      const curDepth = prevState.braceDepth
-      if (curDepth > 0 && objectDepths.has(curDepth)) {
-        if (curDepth > 1) {
-          needsSemicolon = false
-        }
-      } else {
-        if (curDepth > 1 && objectDepths.has(curDepth - 1)) {
-          needsSemicolon = false
-        }
+      const beforeContext = getContextBefore(line, line.length - 1)
+      const trimmedBefore = beforeContext.trim()
+      if (trimmedBefore.endsWith('=>') || trimmedBefore.endsWith(')')) {
+        needsSemicolon = false
       }
     }
 

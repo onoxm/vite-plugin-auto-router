@@ -6,8 +6,8 @@ import {
   findMatchingBracket,
   readIdentifier,
   readStringLiteral,
-  readTemplateLiteral,
-  skipSpaces
+  skipSpaces,
+  skipString
 } from './tokenizer'
 
 export interface ImportInfo {
@@ -319,16 +319,10 @@ function skipGenericParameters(src: string, pos: number): number {
   let genPos = pos
   while (genPos < src.length) {
     const ch = src[genPos]
-    if (ch === '"' || ch === "'") {
-      const str = readStringLiteral(src, genPos)
-      if (str) genPos = str.end
-      else break
-      continue
-    }
-    if (ch === '`') {
-      const tpl = readTemplateLiteral(src, genPos)
-      if (tpl) genPos = tpl.end
-      else break
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const newPos = skipString(src, genPos)
+      if (newPos === genPos) break
+      genPos = newPos
       continue
     }
     if (ch === '<') {
@@ -480,16 +474,10 @@ export function scanTopLevel(src: string): TopLevelScan {
       lastDefStart = pos
     }
 
-    if (ch === '"' || ch === "'") {
-      const s = readStringLiteral(src, pos)
-      if (!s) break
-      pos = s.end
-      continue
-    }
-    if (ch === '`') {
-      const t = readTemplateLiteral(src, pos)
-      if (!t) break
-      pos = t.end
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const newPos = skipString(src, pos)
+      if (newPos === pos) break
+      pos = newPos
       continue
     }
 

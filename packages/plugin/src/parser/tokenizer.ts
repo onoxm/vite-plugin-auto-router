@@ -76,6 +76,23 @@ export function readTemplateLiteral(
 }
 
 /**
+ * 统一的字符串跳过函数，跳过字符串字面量（单引号、双引号、反引号）
+ * 返回跳过之后的位置，如果不是字符串则返回原位置
+ */
+export function skipString(src: string, pos: number): number {
+  const ch = src[pos]
+  if (ch === '"' || ch === "'") {
+    const str = readStringLiteral(src, pos)
+    return str ? str.end : pos
+  }
+  if (ch === '`') {
+    const tpl = readTemplateLiteral(src, pos)
+    return tpl ? tpl.end : pos
+  }
+  return pos
+}
+
+/**
  * 读取数字字面量
  */
 export function readNumberLiteral(

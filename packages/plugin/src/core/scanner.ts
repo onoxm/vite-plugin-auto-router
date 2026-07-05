@@ -14,7 +14,7 @@ import {
   log,
   normalizePathWithWindows,
   parsePattern,
-  scanStringAware,
+  scanWithState,
   warn
 } from '../utils'
 import { code, isCodeFragment } from '../utils/code-fragment'
@@ -170,226 +170,38 @@ export function replaceVariableReferences(
   newName: string
 ): string {
   let result = ''
-  let braceDepth = 0
-  let parenDepth = 0
-  let bracketDepth = 0
-  let inObjectKey = false
-  let afterColon = false
-  let objectDepths = new Set<number>()
-  let isComputedKey = false
-  let inParamList = false
-  let seenArrow = false
-  let inDestructuring = false
 
-  scanStringAware(source, (ch, pos, inString) => {
-    if (inString) {
-      if (ch === '\\' && pos + 1 < source.length) {
-        result += ch + source[pos + 1]
-      } else {
-        result += ch
-      }
-      return
-    }
-
-    if (ch === '(') {
-      parenDepth++
-      if (seenArrow) {
-        seenArrow = false
-      } else if (!inParamList) {
-        let k = pos - 1
-        while (k >= 0 && /\s/.test(source[k])) k--
-
-        if (k >= 0 && source[k] === '>') {
-          inParamList = true
-        } else if (k >= 0 && source[k] === '{') {
-          let m = k - 1
-          while (m >= 0 && /\s/.test(source[m])) m--
-          if (m >= 0 && source[m] === '>') {
-            inParamList = true
-          }
-        } else if (k < 0) {
-          inParamList = true
-        } else {
-          let wordStart = k
-          while (wordStart >= 0 && /[a-zA-Z0-9_$]/.test(source[wordStart]))
-            wordStart--
-          const prevWord = source.slice(wordStart + 1, k + 1)
-
-          if (prevWord === 'function' || prevWord === 'new') {
-            inParamList = true
-          } else if (/[a-zA-Z0-9_$]/.test(source[k])) {
-            let funcStart = wordStart
-            while (funcStart >= 0 && /\s/.test(source[funcStart])) funcStart--
-
-            if (funcStart >= 0) {
-              let funcWordStart = funcStart
-              while (
-                funcWordStart >= 0 &&
-                /[a-zA-Z0-9_$]/.test(source[funcWordStart])
-              )
-                funcWordStart--
-              const funcWord = source.slice(funcWordStart + 1, funcStart + 1)
-
-              if (funcWord === 'function') {
-                inParamList = true
-              }
-            }
-          }
-        }
-      }
-      result += ch
-      return
-    }
-
-    if (ch === ')') {
-      parenDepth--
-      if (inParamList && parenDepth === 0) {
-        inParamList = false
-      }
-      result += ch
-      return
-    }
-
-    if (ch === '[') {
-      bracketDepth++
-      isComputedKey = objectDepths.has(braceDepth) && inObjectKey && !afterColon
-      result += ch
-      return
-    }
-
-    if (ch === ']') {
-      bracketDepth--
-      if (isComputedKey) {
-        isComputedKey = false
-        inObjectKey = false
-        afterColon = false
-      }
-      result += ch
-      return
-    }
-
-    if (ch === '{') {
-      braceDepth++
-      let k = pos - 1
-      while (k >= 0 && /\s/.test(source[k])) k--
-      const beforeBrace = k >= 0 ? source[k] : ''
-
-      let isArrowFunctionBody = false
-      if (beforeBrace === '>') {
-        isArrowFunctionBody = true
-      }
-
-      let isArrowReturnObject = false
-      if (beforeBrace === '(') {
-        let m = k - 1
-        while (m >= 0 && /\s/.test(source[m])) m--
-        if (m >= 0 && source[m] === '>') {
-          isArrowReturnObject = true
-        }
-      }
-
-      let isParamDestructure = false
-      if (!isArrowFunctionBody && !isArrowReturnObject && inParamList) {
-        isParamDestructure = true
-        inDestructuring = true
-      }
-
-      let isFunctionBody = false
-      if (!isArrowFunctionBody && !isArrowReturnObject && !isParamDestructure) {
-        if (beforeBrace === ')') {
-          isFunctionBody = true
-        }
-      }
-
-      if (!isArrowFunctionBody && !isParamDestructure && !isFunctionBody) {
-        objectDepths.add(braceDepth)
-        inObjectKey = true
-        afterColon = false
-        isComputedKey = false
-      } else {
-        inObjectKey = false
-        afterColon = false
-        isComputedKey = false
-      }
-      result += ch
-      return
-    }
-
-    if (ch === '}') {
-      objectDepths.delete(braceDepth)
-      braceDepth--
-      if (inDestructuring && braceDepth === 0) {
-        inDestructuring = false
-      }
-      result += ch
-      return
-    }
-
-    if (ch === ':') {
-      if (
-        objectDepths.has(braceDepth) &&
-        inObjectKey &&
-        !afterColon &&
-        !isComputedKey
-      ) {
-        inObjectKey = false
-        afterColon = true
-      }
-      result += ch
-      return
-    }
-
-    if (ch === ',') {
-      if (objectDepths.has(braceDepth)) {
-        inObjectKey = true
-        afterColon = false
-        isComputedKey = false
-      }
-      result += ch
-      return
-    }
-
-    if (ch === '>') {
-      seenArrow = true
-      result += ch
-      return
-    }
-
-    if (/[a-zA-Z0-9_$]/.test(ch)) {
-      let j = pos
-      while (j < source.length && /[a-zA-Z0-9_$]/.test(source[j])) j++
-      const word = source.slice(pos, j)
+  scanWithState(source, (token, pos, state, src) => {
+    if (/[a-zA-Z0-9_$]/.test(token)) {
+      const word = token
 
       if (word === 'get' || word === 'set') {
         result += word
-        inObjectKey = true
-        afterColon = false
-        isComputedKey = false
-        return { continue: true, pos: j - 1 }
+        return
       }
 
       if (word === oldName) {
         if (
-          objectDepths.has(braceDepth) &&
-          inObjectKey &&
-          !afterColon &&
-          !isComputedKey &&
-          !inDestructuring
+          state.objectDepths.has(state.braceDepth) &&
+          state.inObjectKey &&
+          !state.afterColon &&
+          !state.isComputedKey &&
+          !state.inDestructuring
         ) {
-          let k = j
-          while (k < source.length && /\s/.test(source[k])) k++
-          if (source[k] !== ':') {
-            if (source[k] !== '(') {
+          let k = pos + word.length
+          while (k < src.length && /\s/.test(src[k])) k++
+          if (src[k] !== ':') {
+            if (src[k] !== '(') {
               result += word + ': ' + newName
-              inObjectKey = false
-              afterColon = true
+              state.inObjectKey = false
+              state.afterColon = true
             } else {
               result += word
             }
           } else {
             result += word
           }
-        } else if (inDestructuring) {
+        } else if (state.inDestructuring) {
           result += word
         } else {
           result += newName
@@ -397,10 +209,9 @@ export function replaceVariableReferences(
       } else {
         result += word
       }
-      return { continue: true, pos: j - 1 }
+    } else {
+      result += token
     }
-
-    result += ch
   })
 
   return result
