@@ -1,15 +1,19 @@
 import { defineConfig } from '@/router/autoRouter'
 import { myAction, myLoader } from '../../utils'
 
+const def = <T>(callback: () => T) => {
+  callback()
+}
+
 export default defineConfig({
   action: async function () {
     return myAction()
   },
   loader: ({ params }) => {
-    const def = <T>(callback: () => T) => {
-      callback()
+    const ghi = <T>(callback: () => T) => {
+      def(callback)
     }
-    def(myLoader)
+    ghi(myLoader)
     myLoader()
     myLoader()
     const abc = {

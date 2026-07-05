@@ -10,13 +10,13 @@ describe('调试：多配置文件 import 合并', () => {
   it('解析 lib/[id].config.ts 的 import', () => {
     const filePath = path.resolve(srcDir, 'pages/lib/[id].config.ts')
     const content = fs.readFileSync(filePath, 'utf-8')
-    const result = parseConfigContent(content, filePath)
+    const result = parseConfigContent(content)
   })
 
   it('解析 user/[id]/index.config.ts 的 import', () => {
     const filePath = path.resolve(srcDir, 'pages/user/[id]/index.config.ts')
     const content = fs.readFileSync(filePath, 'utf-8')
-    const result = parseConfigContent(content, filePath)
+    const result = parseConfigContent(content)
   })
 
   it('手动模拟 scanner 中的路径解析', () => {

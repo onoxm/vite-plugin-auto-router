@@ -23,8 +23,8 @@ describe('debug parse async functions', () => {
   loader: async ({ params }) => await { params }
 }`
     const result = parseConfigContent(src)
-    const action = unwrap(result!.action)
-    const loader = unwrap(result!.loader)
+    const action = unwrap(result!.value!.action)
+    const loader = unwrap(result!.value!.loader)
 
     expect(action).toContain('const abc = () => {};')
     expect(action).toContain('return abc();')
@@ -39,7 +39,7 @@ describe('debug parse async functions', () => {
   loader: async ({ params }) => await { params }
 }`
     const result = parseConfigContent(src)
-    const loader = unwrap(result!.loader)
+    const loader = unwrap(result!.value!.loader)
     expect(loader).toBe('async ({ params }) => await { params }')
   })
 })

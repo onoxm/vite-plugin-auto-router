@@ -25,7 +25,7 @@ export default defineConfig({
   }
 })`
     const result = parseConfigContent(src)
-    const loader = unwrap(result?.loader)
+    const loader = unwrap(result?.value?.loader)
     expect(loader).toContain('myAction()')
   })
 
@@ -37,7 +37,7 @@ export default defineConfig({
   }
 }`
     const result = parseConfigContent(src)
-    const loader = unwrap(result?.loader)
+    const loader = unwrap(result?.value?.loader)
     expect(loader).toContain('({ params })')
     expect(loader).toContain('return')
   })
@@ -57,6 +57,6 @@ export default {
 }`
     const r1 = parseConfigContent(src1)
     const r2 = parseConfigContent(src2)
-    expect(unwrap(r1?.loader)).toBe(unwrap(r2?.loader))
+    expect(unwrap(r1?.value?.loader)).toBe(unwrap(r2?.value?.loader))
   })
 })

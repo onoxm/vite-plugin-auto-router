@@ -27,7 +27,7 @@ export function skipSpaces(src: string, pos: number): number {
         !(src[pos] === '*' && src[pos + 1] === '/')
       )
         pos++
-      pos += 2
+      if (pos < src.length) pos += 2
       continue
     }
     break
@@ -83,22 +83,17 @@ export function readStringLiteral(
 }
 
 /**
- * 读取模板字符串字面量（从 ` 开始到匹配的 ` 结束）
- * 返回原始源码片段 + 结束位置（因为含有 ${...} 插值，不静态求值）
+ * 跳过模板字符串字面量（从 ` 开始到匹配的 ` 结束）
+ * 返回匹配的 ` 之后的位置
  */
-export function readTemplateLiteral(
-  src: string,
-  pos: number
-): { source: string; end: number } | null {
-  if (src[pos] !== '`') return null
-  const start = pos
+export function skipTemplateLiteral(src: string, pos: number): number {
+  if (src[pos] !== '`') return pos
   pos++
-  let depth = 0 // ${...} 内部的花括号嵌套深度
+  let depth = 0
   while (pos < src.length) {
     const ch = src[pos]
     if (ch === '`' && depth === 0) {
-      pos++
-      return { source: src.slice(start, pos), end: pos }
+      return pos + 1
     }
     if (ch === '\\' && pos + 1 < src.length) {
       pos += 2
@@ -121,7 +116,22 @@ export function readTemplateLiteral(
     }
     pos++
   }
-  return null
+  return pos
+}
+
+/**
+ * 读取模板字符串字面量（从 ` 开始到匹配的 ` 结束）
+ * 返回原始源码片段 + 结束位置（因为含有 ${...} 插值，不静态求值）
+ */
+export function readTemplateLiteral(
+  src: string,
+  pos: number
+): { source: string; end: number } | null {
+  if (src[pos] !== '`') return null
+  const start = pos
+  const end = skipTemplateLiteral(src, pos)
+  if (end <= start) return null
+  return { source: src.slice(start, end), end }
 }
 
 /**
@@ -227,36 +237,7 @@ export function findMatchingBracket(
       continue
     }
     if (ch === '`') {
-      // 模板字符串内含 ${} 嵌套
-      let tplDepth = 0
-      pos++
-      while (pos < src.length) {
-        const tc = src[pos]
-        if (tc === '`' && tplDepth === 0) {
-          pos++
-          break
-        }
-        if (tc === '\\' && pos + 1 < src.length) {
-          pos += 2
-          continue
-        }
-        if (tc === '$' && src[pos + 1] === '{') {
-          tplDepth++
-          pos += 2
-          continue
-        }
-        if (tc === '{' && tplDepth > 0) {
-          tplDepth++
-          pos++
-          continue
-        }
-        if (tc === '}' && tplDepth > 0) {
-          tplDepth--
-          pos++
-          continue
-        }
-        pos++
-      }
+      pos = skipTemplateLiteral(src, pos)
       continue
     }
     if (ch === '/' && src[pos + 1] === '/') {
@@ -309,35 +290,7 @@ export function readAnyExpression(src: string, pos: number): number {
     }
     // 模板字符串
     if (ch === '`') {
-      let tplDepth = 0
-      i++
-      while (i < src.length) {
-        const tc = src[i]
-        if (tc === '`' && tplDepth === 0) {
-          i++
-          break
-        }
-        if (tc === '\\' && i + 1 < src.length) {
-          i += 2
-          continue
-        }
-        if (tc === '$' && src[i + 1] === '{') {
-          tplDepth++
-          i += 2
-          continue
-        }
-        if (tc === '{' && tplDepth > 0) {
-          tplDepth++
-          i++
-          continue
-        }
-        if (tc === '}' && tplDepth > 0) {
-          tplDepth--
-          i++
-          continue
-        }
-        i++
-      }
+      i = skipTemplateLiteral(src, i)
       continue
     }
     // 注释

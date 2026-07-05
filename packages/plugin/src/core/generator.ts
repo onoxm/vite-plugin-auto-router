@@ -37,6 +37,10 @@ interface TemplateFormatParams {
   ) => ComponentInfoTemplates
 }
 
+function generateUniquePlaceholder(index: number): string {
+  return `__ONO_PLACEHOLDER_${index}__`
+}
+
 function formatTemplateCommon({
   temp,
   cachedRoutes,
@@ -44,45 +48,63 @@ function formatTemplateCommon({
   lazy,
   getComponentInfo
 }: TemplateFormatParams): string {
-  // 先把两种缓存合并到一个替换 map 里，避免两遍扫描
-  const replacements: Map<string, string> = new Map()
+  const replacements: Array<{ original: string; value: string }> = []
 
   for (const [key, value] of cachedRoutes) {
     const info = getComponentInfo(value.componentName, value.path)
-    replacements.set(key, lazy ? info.lazyComponent! : info.component)
+    replacements.push({
+      original: key,
+      value: lazy ? info.lazyComponent! : info.component
+    })
   }
   for (const [key, value] of cachedFunctions) {
-    replacements.set(key, value)
+    replacements.push({ original: key, value })
   }
 
-  // 单次扫描：每个 key 预转义后用 replaceAll（比重复 new RegExp 轻量）
-  // 按 key 长度从长到短排序，避免短 key 先吃掉长 key 的前缀（如 route_1 先于 route_10 被替换）
-  const keys = Array.from(replacements.keys()).sort(
-    (a, b) => b.length - a.length
+  if (replacements.length === 0) return temp
+
+  const sorted = replacements.sort(
+    (a, b) => b.original.length - a.original.length
   )
 
-  let result = temp
-  for (const key of keys) {
-    const value = replacements.get(key)!
-    const quotedKey = '"' + key + '"'
-    const singleQuotedKey = "'" + key + "'"
+  const placeholderMap = new Map<string, string>()
+  const originalToPlaceholder = new Map<string, string>()
 
-    // 优先替换带引号的形式（模板中更常见）
-    let replaced = false
-    if (result.indexOf(quotedKey) !== -1) {
-      result = result.replaceAll(quotedKey, value)
-      replaced = true
-    }
-    if (result.indexOf(singleQuotedKey) !== -1) {
-      result = result.replaceAll(singleQuotedKey, value)
-      replaced = true
-    }
-    if (!replaced) {
-      result = result.replaceAll(key, value)
-    }
+  for (let i = 0; i < sorted.length; i++) {
+    const { original, value } = sorted[i]
+    const placeholder = generateUniquePlaceholder(i)
+    placeholderMap.set(placeholder, value)
+    originalToPlaceholder.set(original, placeholder)
   }
 
-  return result
+  const keyPattern = sorted
+    .map(r => {
+      const escaped = r.original.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return `(?:"${escaped}"|'${escaped}'|${escaped})`
+    })
+    .join('|')
+
+  const regex = new RegExp(keyPattern, 'g')
+
+  const firstPass = temp.replace(regex, match => {
+    if (match.startsWith('"') && match.endsWith('"')) {
+      const original = match.slice(1, -1)
+      return originalToPlaceholder.get(original) || match
+    }
+    if (match.startsWith("'") && match.endsWith("'")) {
+      const original = match.slice(1, -1)
+      return originalToPlaceholder.get(original) || match
+    }
+    return originalToPlaceholder.get(match) || match
+  })
+
+  const secondPass = firstPass.replace(
+    /__ONO_PLACEHOLDER_(\d+)__/g,
+    (_, index) =>
+      placeholderMap.get(generateUniquePlaceholder(parseInt(index))) || _
+  )
+
+  return secondPass
 }
 
 export const formatReactTemplate = (
@@ -171,6 +193,7 @@ export function generateRoutes({
   const cachedFunctions: Map<string, string> = new Map()
   const cachedConfigImports: SharedScanContext['cachedConfigImports'] =
     new Map()
+  const cachedTopLevelDefs: SharedScanContext['cachedTopLevelDefs'] = new Set()
 
   const pagesDir = normalizePathWithWindows(
     path.relative(projectRoot, resolvedPagesDir)
@@ -192,7 +215,8 @@ export function generateRoutes({
     cachedRoutes,
     componentNames,
     cachedFunctions,
-    cachedConfigImports
+    cachedConfigImports,
+    cachedTopLevelDefs
   }
 
   // 单次目录遍历，同时收集组件和配置文件
@@ -234,7 +258,8 @@ export function generateRoutes({
       componentList,
       isTs,
       lazy,
-      configImports: cachedConfigImports
+      configImports: cachedConfigImports,
+      topLevelDefs: Array.from(cachedTopLevelDefs)
     }),
     cachedRoutes,
     cachedFunctions,

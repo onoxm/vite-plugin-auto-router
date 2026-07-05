@@ -30,8 +30,8 @@ export default {
   loader: sharedLoader
 }`
     const result = parseConfigContent(src)
-    const action = unwrap(result?.action)
-    expect(isCodeFragment(result?.action)).toBe(true)
+    const action = unwrap(result?.value?.action)
+    expect(isCodeFragment(result?.value?.action)).toBe(true)
   })
 
   it('函数从别处 import（通过 defineConfig 包装）', () => {
@@ -43,8 +43,8 @@ const config = {
 
 export default config`
     const result = parseConfigContent(src)
-    const action = unwrap(result?.action)
-    expect(isCodeFragment(result?.action)).toBe(true)
+    const action = unwrap(result?.value?.action)
+    expect(isCodeFragment(result?.value?.action)).toBe(true)
     expect(action).toBe('sharedAction')
   })
 
@@ -56,8 +56,8 @@ export default config`
   loader: async ({ params }) => await { params }
 }`
     const result = parseConfigContent(src)
-    const action = unwrap(result?.action)
-    const loader = unwrap(result?.loader)
+    const action = unwrap(result?.value?.action)
+    const loader = unwrap(result?.value?.loader)
     expect(action).toContain('async function')
     expect(loader).toContain('await')
   })
@@ -72,7 +72,7 @@ export default {
   action: myAction
 }`
     const result = parseConfigContent(src)
-    const action = unwrap(result?.action)
+    const action = unwrap(result?.value?.action)
     expect(action).toBe('myAction')
   })
 })

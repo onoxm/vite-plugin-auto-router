@@ -42,7 +42,7 @@ describe('复杂嵌套块级作用域压缩', () => {
   }
 }`
     const result = parseConfigContent(src)
-    const output = unwrap(result!.loader)
+    const output = unwrap(result!.value!.loader)
 
     expect(output).toContain('if (params.id) {')
     expect(output).toContain("console.log('id exists');")
@@ -72,7 +72,7 @@ describe('复杂嵌套块级作用域压缩', () => {
   }
 }`
     const result = parseConfigContent(src)
-    const output = unwrap(result!.action)
+    const output = unwrap(result!.value!.action)
 
     expect(output).toContain('const handler = (x) => {')
     expect(output).toContain('[1, 2, 3].map(function (n) {')

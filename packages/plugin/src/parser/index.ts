@@ -11,5 +11,6 @@ export type { ImportInfo, TopLevelScan } from './top-level-scanner'
 export {
   hasDefaultExportInContent,
   parseConfigContent,
-  parseObjectExpression
+  parseObjectExpression,
+  type ParsedConfigResult
 } from './config-parser'

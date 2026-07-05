@@ -16,7 +16,7 @@ describe('ast-parser + formatFunction 完整流程', () => {
 
     if (parsed) {
       const cachedFunctions = new Map<string, string>()
-      const formatted = formatFunction('test', parsed, cachedFunctions)
+      const formatted = formatFunction('test', parsed.value, cachedFunctions)
     }
   })
 })

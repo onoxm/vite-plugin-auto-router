@@ -9,7 +9,14 @@ import {
   parseAnyValue,
   parseObjectLiteral
 } from './object-parser'
-import { readIdentifier, skipSpaces } from './tokenizer'
+import {
+  findMatchingBracket,
+  readIdentifier,
+  readStringLiteral,
+  readTemplateLiteral,
+  skipSpaces
+} from './tokenizer'
+import type { TopLevelDef } from './top-level-scanner'
 import { scanTopLevel } from './top-level-scanner'
 
 function parseConfigContentInternal(src: string): {
@@ -23,7 +30,9 @@ function parseConfigContentInternal(src: string): {
         exportDefaultPos: -1,
         topLevelVars: new Map(),
         exportDefaultRefName: null,
-        imports: new Map()
+        imports: new Map(),
+        hasNamedExport: false,
+        topLevelDefs: []
       }
     }
   }
@@ -151,7 +160,6 @@ function parseConfigContentInternal(src: string): {
 export function hasDefaultExportInContent(content: string): boolean {
   if (!content || !content.trim()) return false
 
-  // 快速预检：不含 export 关键字直接返回 false，避免逐字符扫描
   if (!content.includes('export')) return false
 
   let pos = 0
@@ -163,36 +171,25 @@ export function hasDefaultExportInContent(content: string): boolean {
 
     const ch = content[pos]
 
-    // 字符串 '...' / "..."
     if (ch === '"' || ch === "'") {
-      const delim = ch
-      pos++
-      while (pos < len && content[pos] !== delim) {
-        if (content[pos] === '\\') pos += 2
-        else pos++
-      }
-      pos++
+      const str = readStringLiteral(content, pos)
+      if (!str) break
+      pos = str.end
       continue
     }
 
-    // 模板字符串 `...`
     if (ch === '`') {
-      pos++
-      while (pos < len && content[pos] !== '`') {
-        if (content[pos] === '\\') pos += 2
-        else pos++
-      }
-      pos++
+      const tpl = readTemplateLiteral(content, pos)
+      if (!tpl) break
+      pos = tpl.end
       continue
     }
 
-    // 快速检测 "export default"
     if (ch === 'e' && pos + 14 <= len) {
       if (content.substring(pos, pos + 14) === 'export default') {
         return true
       }
 
-      // 也支持 export { x as default } / export { default } / export { default as x } / export { x, default }
       if (
         content[pos + 1] === 'x' &&
         content[pos + 2] === 'p' &&
@@ -200,12 +197,10 @@ export function hasDefaultExportInContent(content: string): boolean {
         content[pos + 4] === 'r' &&
         content[pos + 5] === 't'
       ) {
-        // 在 { ... } 块中搜索 "default"
         let bracePos = content.indexOf('{', pos + 6)
         if (bracePos > 0) {
-          const braceEnd = content.indexOf('}', bracePos)
+          const braceEnd = findMatchingBracket(content, bracePos, '{', '}')
           if (braceEnd > bracePos) {
-            // 查找 "default" 在 {...} 内部
             if (content.substring(bracePos, braceEnd).indexOf('default') >= 0) {
               return true
             }
@@ -220,37 +215,40 @@ export function hasDefaultExportInContent(content: string): boolean {
   return false
 }
 
+export interface ParsedConfigResult {
+  value: Record<string, unknown>
+  imports: Array<{
+    name: string
+    source: string
+    kind: 'default' | 'named' | 'namespace'
+    exported?: string
+  }>
+  topLevelDefs: TopLevelDef[]
+  hasNamedExport: boolean
+}
+
 /**
  * 从源代码字符串解析配置对象
  * 返回 null 表示无法解析（调用方应回退到其他方法）
  */
-export function parseConfigContent(
-  content: string,
-  _filePath?: string
-): Record<string, unknown> | null {
+export function parseConfigContent(content: string): ParsedConfigResult | null {
   try {
-    const { value: result, scan } = parseConfigContentInternal(content)
-    if (result) {
-      const imports = scan.imports
-      if (imports.size > 0) {
-        const importArray: Array<{
-          name: string
-          source: string
-          kind: 'default' | 'named' | 'namespace'
-          exported?: string
-        }> = []
-        for (const [name, info] of imports) {
-          importArray.push({ name, ...info })
-        }
-        Object.defineProperty(result, '_imports', {
-          value: importArray,
-          enumerable: false,
-          configurable: true,
-          writable: true
-        })
+    const { value, scan } = parseConfigContentInternal(content)
+    if (!value) return null
+
+    const imports: ParsedConfigResult['imports'] = []
+    if (scan.imports.size > 0) {
+      for (const [name, info] of scan.imports) {
+        imports.push({ name, ...info })
       }
     }
-    return result
+
+    return {
+      value,
+      imports,
+      topLevelDefs: scan.topLevelDefs,
+      hasNamedExport: scan.hasNamedExport
+    }
   } catch {
     return null
   }

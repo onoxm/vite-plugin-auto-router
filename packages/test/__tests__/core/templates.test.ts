@@ -302,7 +302,7 @@ describe('core/templates - generateReactTemplate', () => {
     expect(templateWithComponents).not.toBe(templateWithoutComponents)
   })
 
-  it('生成的 JSON 路由数据应与输入一致', () => {
+  it('生成的路由数据应与输入一致', () => {
     const template = generateReactTemplate({
       routes,
       importList: [],
@@ -311,9 +311,12 @@ describe('core/templates - generateReactTemplate', () => {
     })
     const jsonStart = template.indexOf('[')
     const jsonEnd = template.lastIndexOf(']') + 1
-    const parsedRoutes = JSON.parse(template.substring(jsonStart, jsonEnd))
+    const routesStr = template.substring(jsonStart, jsonEnd)
 
-    expect(parsedRoutes).toEqual(routes)
+    expect(routesStr).toContain('path: "/"')
+    expect(routesStr).toContain('element: "Home"')
+    expect(routesStr).toContain('path: "/about"')
+    expect(routesStr).toContain('element: "About"')
   })
 })
 
@@ -395,7 +398,7 @@ describe('core/templates - generateVueTemplate', () => {
     expect(template).toContain("import Home from './views/Home'\n")
   })
 
-  it('生成的 JSON 路由数据应与输入一致', () => {
+  it('生成的路由数据应与输入一致', () => {
     const template = generateVueTemplate({
       routes,
       importList: [],
@@ -405,9 +408,12 @@ describe('core/templates - generateVueTemplate', () => {
     })
     const jsonStart = template.indexOf('[')
     const jsonEnd = template.lastIndexOf(']') + 1
-    const parsedRoutes = JSON.parse(template.substring(jsonStart, jsonEnd))
+    const routesStr = template.substring(jsonStart, jsonEnd)
 
-    expect(parsedRoutes).toEqual(routes)
+    expect(routesStr).toContain('path: "/"')
+    expect(routesStr).toContain('component: "Home"')
+    expect(routesStr).toContain('path: "/about"')
+    expect(routesStr).toContain('component: "About"')
   })
 })
 

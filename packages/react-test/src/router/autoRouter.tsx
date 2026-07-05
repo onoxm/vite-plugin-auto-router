@@ -24,6 +24,10 @@ type PageConfig = Partial<
 
 export const defineConfig = (config: PageConfig) => config
 
+const libidconfigdef = <T,>(callback: () => T) => {
+  callback()
+}
+
 export const routes: RouteObject[] = [
   {
     path: '/',
@@ -79,10 +83,10 @@ export const routes: RouteObject[] = [
                   return myAction()
                 },
                 loader: ({ params }) => {
-                  const def = <T,>(callback: () => T) => {
-                    callback()
+                  const ghi = <T,>(callback: () => T) => {
+                    libidconfigdef(callback)
                   }
-                  def(myLoader)
+                  ghi(myLoader)
                   myLoader()
                   myLoader()
                   const abc = { id: params.id, name: 'lib' }

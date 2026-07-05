@@ -2,6 +2,27 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { normalizePathWithWindows } from './path'
 
+const fileContentCache = new Map<string, string>()
+
+export function readFileWithCache(filePath: string): string {
+  const normalized = normalizePathWithWindows(path.resolve(filePath))
+  if (fileContentCache.has(normalized)) {
+    return fileContentCache.get(normalized)!
+  }
+  const content = fs.readFileSync(normalized, 'utf-8')
+  fileContentCache.set(normalized, content)
+  return content
+}
+
+export function clearFileCache(): void {
+  fileContentCache.clear()
+}
+
+export function invalidateFileCache(filePath: string): void {
+  const normalized = normalizePathWithWindows(path.resolve(filePath))
+  fileContentCache.delete(normalized)
+}
+
 export const deleteFile = (filePath: string) => {
   try {
     if (!fs.existsSync(filePath)) return

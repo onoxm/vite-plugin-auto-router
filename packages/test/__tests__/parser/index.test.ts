@@ -11,10 +11,10 @@ import {
 } from '../../../plugin/src/parser'
 
 function expectResult(
-  result: Record<string, unknown> | null
+  result: { value: Record<string, unknown> } | null
 ): Record<string, unknown> {
   expect(result).not.toBeNull()
-  return result as Record<string, unknown>
+  return result!.value
 }
 
 function isCodeFragment(v: unknown): v is { __code: true; source: string } {
@@ -63,12 +63,12 @@ describe('parser/index - 场景 1：纯对象字面量', () => {
   })
 
   it('parseObjectExpression 直接解析', () => {
-    const result = expectResult(parseObjectExpression(`{ name: 'home' }`))
+    const result = parseObjectExpression(`{ name: 'home' }`)
     expect(result).toEqual({ name: 'home' })
   })
 
   it('带括号包裹的对象', () => {
-    const result = expectResult(parseObjectExpression(`({ name: 'home' })`))
+    const result = parseObjectExpression(`({ name: 'home' })`)
     expect(result).toEqual({ name: 'home' })
   })
 })
@@ -474,8 +474,8 @@ describe('parser/index - 场景 12：async 函数复杂场景（调试）', () =
   loader: async ({ params }) => await { params }
 }`
     const result = parseConfigContent(src)
-    const action = unwrap(result!.action)
-    const loader = unwrap(result!.loader)
+    const action = unwrap(result!.value!.action)
+    const loader = unwrap(result!.value!.loader)
 
     expect(action).toContain('const abc = () => {};')
     expect(action).toContain('return abc();')
@@ -490,7 +490,7 @@ describe('parser/index - 场景 12：async 函数复杂场景（调试）', () =
   loader: async ({ params }) => await { params }
 }`
     const result = parseConfigContent(src)
-    const loader = unwrap(result!.loader)
+    const loader = unwrap(result!.value!.loader)
     expect(loader).toBe('async ({ params }) => await { params }')
   })
 })

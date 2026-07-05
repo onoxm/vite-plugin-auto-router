@@ -24,8 +24,8 @@ describe('minify function source - 单行压缩', () => {
   loader: async ({ params }) => await { params }
 }`
     const result = parseConfigContent(src)
-    const action = minifyFunctionSource(unwrap(result!.action))
-    const loader = minifyFunctionSource(unwrap(result!.loader))
+    const action = minifyFunctionSource(unwrap(result!.value!.action))
+    const loader = minifyFunctionSource(unwrap(result!.value!.loader))
 
     expect(action).toBe(
       'async function () { const abc = () => {}; return abc(); }'
@@ -41,7 +41,7 @@ describe('minify function source - 单行压缩', () => {
   }
 }`
     const result = parseConfigContent(src)
-    const output = minifyFunctionSource(unwrap(result!.loader))
+    const output = minifyFunctionSource(unwrap(result!.value!.loader))
     expect(output).toBe('function ({ params }) { const a = 1; return a; }')
   })
 
@@ -55,7 +55,7 @@ describe('minify function source - 单行压缩', () => {
   }
 }`
     const result = parseConfigContent(src)
-    const output = minifyFunctionSource(unwrap(result!.action))
+    const output = minifyFunctionSource(unwrap(result!.value!.action))
     expect(output).toContain('if (true) {')
     expect(output).toContain('console.log(1);')
     expect(output).toContain("return 'ok';")

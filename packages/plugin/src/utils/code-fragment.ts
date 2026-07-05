@@ -58,9 +58,12 @@ export function stringifyWithCode(value: unknown, indent: number = 2): string {
       if (entries.length === 0) return '{}'
       level++
       const inner = entries
-        .map(
-          ([k, v]) => `${pad.repeat(level)}${JSON.stringify(k)}: ${write(v)}`
-        )
+        .map(([k, v]) => {
+          const keyStr = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k)
+            ? k
+            : JSON.stringify(k)
+          return `${pad.repeat(level)}${keyStr}: ${write(v)}`
+        })
         .join(',\n')
       level--
       return `{\n${inner}\n${pad.repeat(level)}}`

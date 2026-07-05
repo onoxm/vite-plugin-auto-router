@@ -1,8 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { convertFunctionToArrow, minifyFunctionSource } from './minify-function'
-import { hasDefaultExportInContent, parseConfigContent } from '../parser'
+import {
+  hasDefaultExportInContent,
+  parseConfigContent,
+  type ParsedConfigResult
+} from '../parser'
 import { isCodeFragment } from './code-fragment'
+import { readFileWithCache } from './files'
+import { convertFunctionToArrow, minifyFunctionSource } from './minify-function'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
 const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
@@ -70,7 +75,7 @@ export const generateUniqueComponentName = (
 
 export function hasDefaultExport(filePath: string): boolean {
   try {
-    const content = fs.readFileSync(filePath, 'utf-8')
+    const content = readFileWithCache(filePath)
     return hasDefaultExportInContent(content)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
@@ -80,10 +85,12 @@ export function hasDefaultExport(filePath: string): boolean {
   }
 }
 
-export function getDefaultExportContent(filePath: string) {
+export function getDefaultExportContent(
+  filePath: string
+): ParsedConfigResult | null {
   try {
-    const content = fs.readFileSync(filePath, 'utf-8')
-    return parseConfigContent(content, filePath)
+    const content = readFileWithCache(filePath)
+    return parseConfigContent(content)
   } catch {
     return null
   }

@@ -1,5 +1,6 @@
 import path from 'node:path'
 import {
+  ensureTrailingCommaInSingleGeneric,
   extractIdentifier,
   formatFunction,
   generateComponentName,
@@ -12,6 +13,11 @@ import {
   normalizePathWithWindows,
   parsePattern
 } from '../utils'
+import { code, isCodeFragment } from '../utils/code-fragment'
+import {
+  convertFunctionToArrow,
+  minifyFunctionSource
+} from '../utils/minify-function'
 
 export interface PageConfigBase {
   type?: 'single' | 'wrap'
@@ -45,6 +51,8 @@ export interface SharedScanContext {
   cachedFunctions: Map<string, string>
   // 使用 Map 实现 O(1) 去重：key = `${source}:${kind}:${name}`
   cachedConfigImports: Map<string, ConfigImport>
+  // 收集所有配置文件中的顶层函数/变量定义，用于注入到生成的路由文件中
+  cachedTopLevelDefs: Set<string>
 }
 
 /**
@@ -115,27 +123,108 @@ function processComponentFile(
   })
 }
 
+function generateTopLevelDefName(
+  relativeProjectPath: string,
+  originalName: string
+): string {
+  const extname = path.extname(relativeProjectPath)
+  const basename = path.basename(relativeProjectPath, extname)
+  const dirname = path.dirname(relativeProjectPath)
+
+  const parts = dirname.split(/[\\/]/).filter(Boolean)
+  if (basename !== 'index' && basename !== 'Index') {
+    parts.push(basename)
+  }
+
+  const prefix = parts
+    .filter(part => part !== 'src' && part !== 'pages')
+    .map(part => part.replace(/[^a-zA-Z0-9_]/g, ''))
+    .join('')
+
+  return `${prefix}${originalName}`
+}
+
+function replaceTopLevelRefsInContent(
+  content: Record<string, unknown>,
+  nameMap: Map<string, string>
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(content)) {
+    if (typeof value === 'function') {
+      let fnStr = minifyFunctionSource(convertFunctionToArrow(value.toString()))
+      for (const [oldName, newName] of nameMap) {
+        const regex = new RegExp(`\\b${oldName}\\b`, 'g')
+        fnStr = fnStr.replace(regex, newName)
+      }
+      result[key] = code(fnStr)
+    } else if (isCodeFragment(value)) {
+      let source = minifyFunctionSource(value.source)
+      for (const [oldName, newName] of nameMap) {
+        const regex = new RegExp(`\\b${oldName}\\b`, 'g')
+        source = source.replace(regex, newName)
+      }
+      result[key] = code(source)
+    } else {
+      result[key] = value
+    }
+  }
+  return result
+}
+
 function processConfigFile(
   filePath: string,
   configsMap: Record<string, PageConfigBase>,
   ctx: SharedScanContext
 ) {
   const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
-  const content = getDefaultExportContent(filePath)
-  if (content) {
-    // 提取 import 信息，通过统一的 addConfigImport 函数处理
-    // _imports 由 parser 通过 Object.defineProperty 挂载为非枚举属性
-    const imports = Object.getOwnPropertyDescriptor(content, '_imports')
-      ?.value as ConfigImport[] | undefined
-    if (Array.isArray(imports) && imports.length > 0) {
+  const parsed = getDefaultExportContent(filePath)
+  if (parsed) {
+    const { value: content, imports, topLevelDefs, hasNamedExport } = parsed
+
+    if (hasNamedExport) {
+      console.warn(
+        `[ono-auto-router] ${filePath} contains named exports, which is not allowed in config files. Skipping this config file.`
+      )
+      return
+    }
+
+    const nameMap = new Map<string, string>()
+    if (topLevelDefs.length > 0) {
+      for (let i = 0; i < topLevelDefs.length; i++) {
+        const def = topLevelDefs[i]
+        const newName = generateTopLevelDefName(relativeProjectPath, def.name)
+        nameMap.set(def.name, newName)
+
+        let renamedSource = def.source
+        if (def.name) {
+          const regex = new RegExp(`\\b${def.name}\\b`, 'g')
+          renamedSource = renamedSource.replace(regex, newName)
+        }
+
+        const defKey = `${relativeProjectPath}-topLevel-${i}`
+        ctx.cachedTopLevelDefs.add(defKey)
+        ctx.cachedFunctions.set(
+          defKey,
+          ensureTrailingCommaInSingleGeneric(renamedSource)
+        )
+      }
+    }
+
+    if (imports.length > 0) {
       const configDir = path.dirname(filePath)
       for (const imp of imports) {
         addConfigImport(ctx, imp, configDir)
       }
     }
+
+    const processedContent =
+      nameMap.size > 0
+        ? replaceTopLevelRefsInContent(content, nameMap)
+        : content
+
     configsMap[`/${relativeProjectPath}`] = formatFunction(
       relativeProjectPath,
-      content,
+      processedContent,
       ctx.cachedFunctions
     )
   } else {

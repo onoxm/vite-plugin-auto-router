@@ -17,6 +17,7 @@ import {
   DEFAULT_PAGES_DIR,
   HMR_DEBOUNCE_MS,
   HMR_IGNORE_PATTERNS,
+  clearFileCache,
   extractConfigExtsFromPattern,
   formatPagesDir
 } from '../utils'
@@ -90,6 +91,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         if (hmrTimer) clearTimeout(hmrTimer)
         hmrTimer = setTimeout(() => {
           hmrTimer = null
+          clearFileCache()
           console.log(
             `[ono-auto-router] Route file changes detected, regenerating...`
           )
