@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { reactAdapter, vueAdapter } from '../../../plugin/src/core/generator'
+import {
+  reactAdapter,
+  vueAdapter
+} from '../../../plugin/src/core/framework-adapters'
 import {
   buildRouteTree,
   cleanIsRoot,

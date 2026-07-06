@@ -8,7 +8,7 @@ import {
   generateRoutesTemplate,
   type GenerateRoutesTemplateParams
 } from '../core/generate-routes-file'
-import { clearRoutesCache } from '../core/generator'
+import { clearRoutesCache } from '../core/routes-cache'
 import {
   DEFAULT_CONFIG_PATTERN,
   DEFAULT_HMR,

@@ -1,8 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  generateRoutes,
-  reactAdapter
-} from '../../../plugin/src/core/generator'
+import { generateRoutes } from '../../../plugin/src/core/generator'
+import { reactAdapter } from '../../../plugin/src/core/framework-adapters'
 import path from 'node:path'
 import fs from 'node:fs'
 

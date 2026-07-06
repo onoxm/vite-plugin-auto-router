@@ -7,7 +7,8 @@ import {
   formatRoutesFile,
   useTs
 } from '../utils'
-import { generateRoutes, reactAdapter, vueAdapter } from './generator'
+import { generateRoutes } from './generator'
+import { reactAdapter, vueAdapter } from './framework-adapters'
 
 const deleteRoutesFile = (routesDir: string) => {
   const dir = path.dirname(routesDir)

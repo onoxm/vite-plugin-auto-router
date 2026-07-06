@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   formatReactTemplate,
   formatVueTemplate
-} from '../../../plugin/src/core/generator'
+} from '../../../plugin/src/core/template-formatter'
 import type {
   CachedRoute,
   ConfigImport
