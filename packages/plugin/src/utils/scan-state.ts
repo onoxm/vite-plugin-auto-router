@@ -59,6 +59,97 @@ export type StateTransitionCallback = (
   | { inObjectKey?: boolean; afterColon?: boolean; isComputedKey?: boolean }
   | void
 
+function skipWhitespaceBackward(src: string, from: number): number {
+  let k = from
+  while (k >= 0 && isWhitespaceCode(src.charCodeAt(k))) k--
+  return k
+}
+
+function readWordBackward(
+  src: string,
+  end: number
+): { start: number; word: string } {
+  let start = end
+  while (start >= 0 && isWordCharCode(src.charCodeAt(start))) start--
+  return { start: start + 1, word: src.slice(start + 1, end + 1) }
+}
+
+function handleOpenParen(src: string, pos: number, state: ScannerState): void {
+  if (state.seenArrow) {
+    state.seenArrow = false
+    return
+  }
+  if (state.inParamList) return
+
+  const k = skipWhitespaceBackward(src, pos - 1)
+
+  if (k >= 0 && src[k] === '>') {
+    state.inParamList = true
+    return
+  }
+  if (k >= 0 && src[k] === '{') {
+    const m = skipWhitespaceBackward(src, k - 1)
+    if (m >= 0 && src[m] === '>') {
+      state.inParamList = true
+    }
+    return
+  }
+  if (k < 0) {
+    state.inParamList = true
+    return
+  }
+
+  const { start: wordStart, word: prevWord } = readWordBackward(src, k)
+
+  if (prevWord === 'function' || prevWord === 'new') {
+    state.inParamList = true
+    return
+  }
+  if (isWordCharCode(src.charCodeAt(k))) {
+    const funcStart = skipWhitespaceBackward(src, wordStart - 1)
+    if (funcStart >= 0) {
+      const { word: funcWord } = readWordBackward(src, funcStart)
+      if (funcWord === 'function') {
+        state.inParamList = true
+      }
+    }
+  }
+}
+
+function handleOpenBrace(src: string, pos: number, state: ScannerState): void {
+  const k = skipWhitespaceBackward(src, pos - 1)
+  const beforeBrace = k >= 0 ? src[k] : ''
+
+  const isArrowFunctionBody = beforeBrace === '>'
+
+  let isArrowReturnObject = false
+  if (beforeBrace === '(') {
+    const m = skipWhitespaceBackward(src, k - 1)
+    isArrowReturnObject = m >= 0 && src[m] === '>'
+  }
+
+  const isParamDestructure =
+    !isArrowFunctionBody && !isArrowReturnObject && state.inParamList
+  if (isParamDestructure) {
+    state.inDestructuring = true
+  }
+
+  const isFunctionBody =
+    !isArrowFunctionBody &&
+    !isArrowReturnObject &&
+    !isParamDestructure &&
+    beforeBrace === ')'
+
+  const isObject =
+    !isArrowFunctionBody && !isParamDestructure && !isFunctionBody
+  state.inObjectKey = isObject
+  state.afterColon = false
+  state.isComputedKey = false
+  if (isObject) {
+    state.objectDepths.add(state.braceDepth)
+  }
+}
+
 export function scanWithState(
   src: string,
   callback: StateTransitionCallback,
@@ -96,54 +187,7 @@ export function scanWithState(
 
     if (ch === '(') {
       state.parenDepth++
-      if (state.seenArrow) {
-        state.seenArrow = false
-      } else if (!state.inParamList) {
-        let k = pos - 1
-        while (k >= 0 && isWhitespaceCode(src.charCodeAt(k))) k--
-
-        if (k >= 0 && src[k] === '>') {
-          state.inParamList = true
-        } else if (k >= 0 && src[k] === '{') {
-          let m = k - 1
-          while (m >= 0 && isWhitespaceCode(src.charCodeAt(m))) m--
-          if (m >= 0 && src[m] === '>') {
-            state.inParamList = true
-          }
-        } else if (k < 0) {
-          state.inParamList = true
-        } else {
-          let wordStart = k
-          while (wordStart >= 0 && isWordCharCode(src.charCodeAt(wordStart)))
-            wordStart--
-          const prevWord = src.slice(wordStart + 1, k + 1)
-
-          if (prevWord === 'function' || prevWord === 'new') {
-            state.inParamList = true
-          } else if (isWordCharCode(src.charCodeAt(k))) {
-            let funcStart = wordStart
-            while (
-              funcStart >= 0 &&
-              isWhitespaceCode(src.charCodeAt(funcStart))
-            )
-              funcStart--
-
-            if (funcStart >= 0) {
-              let funcWordStart = funcStart
-              while (
-                funcWordStart >= 0 &&
-                isWordCharCode(src.charCodeAt(funcWordStart))
-              )
-                funcWordStart--
-              const funcWord = src.slice(funcWordStart + 1, funcStart + 1)
-
-              if (funcWord === 'function') {
-                state.inParamList = true
-              }
-            }
-          }
-        }
-      }
+      handleOpenParen(src, pos, state)
       callback(ch, pos, state, src)
       pos++
       continue
@@ -184,47 +228,7 @@ export function scanWithState(
 
     if (ch === '{') {
       state.braceDepth++
-      let k = pos - 1
-      while (k >= 0 && isWhitespaceCode(src.charCodeAt(k))) k--
-      const beforeBrace = k >= 0 ? src[k] : ''
-
-      let isArrowFunctionBody = false
-      if (beforeBrace === '>') {
-        isArrowFunctionBody = true
-      }
-
-      let isArrowReturnObject = false
-      if (beforeBrace === '(') {
-        let m = k - 1
-        while (m >= 0 && isWhitespaceCode(src.charCodeAt(m))) m--
-        if (m >= 0 && src[m] === '>') {
-          isArrowReturnObject = true
-        }
-      }
-
-      let isParamDestructure = false
-      if (!isArrowFunctionBody && !isArrowReturnObject && state.inParamList) {
-        isParamDestructure = true
-        state.inDestructuring = true
-      }
-
-      let isFunctionBody = false
-      if (!isArrowFunctionBody && !isArrowReturnObject && !isParamDestructure) {
-        if (beforeBrace === ')') {
-          isFunctionBody = true
-        }
-      }
-
-      if (!isArrowFunctionBody && !isParamDestructure && !isFunctionBody) {
-        state.objectDepths.add(state.braceDepth)
-        state.inObjectKey = true
-        state.afterColon = false
-        state.isComputedKey = false
-      } else {
-        state.inObjectKey = false
-        state.afterColon = false
-        state.isComputedKey = false
-      }
+      handleOpenBrace(src, pos, state)
       callback(ch, pos, state, src)
       pos++
       continue

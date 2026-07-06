@@ -7,8 +7,8 @@ import {
   formatRoutesFile,
   useTs
 } from '../utils'
-import { generateRoutes } from './generator'
 import { reactAdapter, vueAdapter } from './framework-adapters'
+import { generateRoutes } from './generator'
 
 const deleteRoutesFile = (routesDir: string) => {
   const dir = path.dirname(routesDir)
@@ -39,6 +39,8 @@ export interface GenerateRoutesTemplateParams {
   changedFiles?: string[]
   /** 是否输出路由生成日志 */
   log?: boolean
+  /** 预览模式：true 表示只输出路由结构到控制台，不写入文件 */
+  dryRun?: boolean
 }
 
 export const generateRoutesTemplate = async ({
@@ -53,7 +55,8 @@ export const generateRoutesTemplate = async ({
   onGenerated,
   incremental = false,
   changedFiles = [],
-  log = false
+  log = false,
+  dryRun = false
 }: GenerateRoutesTemplateParams) => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
@@ -73,7 +76,7 @@ export const generateRoutesTemplate = async ({
   const parsedRoutesPath = path.parse(formattedRoutesFile)
   const routesDir = path.join(parsedRoutesPath.dir, parsedRoutesPath.name)
 
-  if (!incremental) {
+  if (!incremental && !dryRun) {
     deleteRoutesFile(routesDir)
   }
 
@@ -89,8 +92,11 @@ export const generateRoutesTemplate = async ({
     projectRoot,
     incremental,
     changedFiles,
-    log
+    log,
+    dryRun
   })
 
-  await onGenerated?.([formattedRoutesFile])
+  if (!dryRun) {
+    await onGenerated?.([formattedRoutesFile])
+  }
 }

@@ -31,33 +31,33 @@ const libidconfigdef = <T,>(callback: () => T) => {
 
 export const routes: RouteObject[] = [
   {
-    path: '/',
+    path: "/",
     element: <PagesRoot />,
     children: [
       {
-        path: '/',
+        path: "/",
         element: <Pages />,
         index: true
       },
       {
-        path: '/ab',
+        path: "/ab",
         element: <PagesA />,
         children: [
           {
-            path: 'b',
+            path: "b",
             children: [
               {
-                path: '',
+                path: "",
                 index: true,
                 element: <PagesAB />
               }
             ]
           },
           {
-            path: 'c',
+            path: "c",
             children: [
               {
-                path: '',
+                path: "",
                 index: true,
                 element: <PagesAC />
               }
@@ -66,85 +66,63 @@ export const routes: RouteObject[] = [
         ]
       },
       {
-        path: '/lib',
+        path: "/lib",
         children: [
           {
-            path: '',
+            path: "",
             index: true,
             element: <PagesLib />
           },
           {
-            path: ':id',
+            path: ":id",
             children: [
               {
-                path: '',
+                path: "",
                 index: true,
                 element: <PagesLibId />,
-                action: async function () {
-                  return myAction()
-                },
-                loader: ({ params }) => {
-                  const ghi = <T,>(callback: () => T) => {
-                    libidconfigdef(callback)
-                  }
-                  ghi(myLoader)
-                  myLoader()
-                  myLoader()
-                  const abc = { id: params.id, name: libidconfigname }
-                  const xyz = () => {
-                    console.log('xyz')
-                  }
-                  xyz()
-                  return abc
-                }
+                action: async function () { return myAction(); },
+                loader: ({ params }) => { const ghi = <T,>(callback: () => T) => { libidconfigdef(callback); }; ghi(myLoader); myLoader(); myLoader(); const abc = { id: params.id, name: libidconfigname }; const xyz = () => { console.log('xyz'); }; xyz(); return abc; }
               }
             ]
           }
         ]
       },
       {
-        path: '/test',
+        path: "/test",
         children: [
           {
-            path: '',
+            path: "",
             index: true,
             element: <PagesTest />
           }
         ]
       },
       {
-        path: '/user',
+        path: "/user",
         children: [
           {
-            path: '',
+            path: "",
             index: true,
             element: <PagesUser />
           },
           {
-            path: ':id',
+            path: ":id",
             children: [
               {
-                path: '',
+                path: "",
                 index: true,
                 element: <PagesUserId />,
-                action: async function () {
-                  const abc = () => {
-                    myAction()
-                  }
-                  return abc()
-                },
+                action: async function () { const abc = () => { myAction(); }; return abc(); },
                 loader: async ({ params }) => await { params }
               },
               {
-                path: ':uid',
+                path: ":uid",
                 children: [
                   {
-                    path: '',
+                    path: "",
                     index: true,
                     element: <PagesUserIdUid />,
-                    loader: ({ params }) => {
-                      return { params }
-                    }
+                    loader: ({ params }) => { return { params }; }
                   }
                 ]
               }
@@ -153,14 +131,14 @@ export const routes: RouteObject[] = [
         ]
       },
       {
-        path: '/about1',
+        path: "/about1",
         element: <PagesAbout />,
         children: [
           {
-            path: 'content',
+            path: "content",
             children: [
               {
-                path: '',
+                path: "",
                 index: true,
                 element: <PagesAboutContent />
               }
@@ -171,7 +149,7 @@ export const routes: RouteObject[] = [
     ]
   },
   {
-    path: '/*',
+    path: "/*",
     element: <Pages404 />
   }
 ]

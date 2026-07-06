@@ -15,6 +15,7 @@ import {
   writeFile
 } from '../utils'
 import type { GeneratorConfig } from './framework-adapters'
+import { formatRoutesPreview, logRoutesPreview } from './preview'
 import { createBaseRoutes, formatRoutes, replacePaths } from './routes-builder'
 import { getRoutesCache } from './routes-cache'
 import type { SharedScanContext } from './scanner'
@@ -36,6 +37,8 @@ export interface GenerateRoutesParams {
   changedFiles?: string[]
   /** 是否输出路由生成日志 */
   log?: boolean
+  /** 预览模式：true 表示只输出路由结构到控制台，不写入文件 */
+  dryRun?: boolean
 }
 
 /**
@@ -56,7 +59,8 @@ export async function generateRoutes({
   configPattern,
   incremental = false,
   changedFiles = [],
-  log = false
+  log = false,
+  dryRun = false
 }: GenerateRoutesParams) {
   const totalStart = Date.now()
   debug(`Starting route generation${incremental ? ' (incremental)' : ''}`)
@@ -134,6 +138,16 @@ export async function generateRoutes({
   })
 
   const formattedRoutes = replacePaths(formatRoutes(baseRoutes, config))
+
+  if (dryRun) {
+    const preview = formatRoutesPreview(formattedRoutes, config, {
+      cachedRoutes,
+      cachedConfigImports,
+      routesPath
+    })
+    logRoutesPreview(preview)
+    return
+  }
 
   const importList = config.generateImportList(lazy, cachedRoutes)
   const componentList = config.generateComponentList

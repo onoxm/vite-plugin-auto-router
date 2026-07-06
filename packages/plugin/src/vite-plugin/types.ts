@@ -17,6 +17,8 @@ export interface OnoVitePluginOptionsBase {
   configPattern?: string
   onGenerated?: (filePaths: string[]) => Promise<void> | void
   log?: boolean
+  /** 预览模式：true 表示只输出路由结构到控制台，不写入文件 */
+  dryRun?: boolean
 }
 
 /**

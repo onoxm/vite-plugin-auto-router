@@ -38,7 +38,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       hmrDebounceMs = HMR_DEBOUNCE_MS,
       configPattern = DEFAULT_CONFIG_PATTERN,
       onGenerated,
-      log: logHmr = false
+      log: logHmr = false,
+      dryRun = false
     } = options || {}
 
     const controller = createHmrController({
@@ -69,7 +70,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           lazy,
           configPattern,
           onGenerated,
-          log: logHmr
+          log: logHmr,
+          dryRun
         }
 
         controller.resolvePaths(projectRoot)

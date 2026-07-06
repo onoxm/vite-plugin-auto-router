@@ -452,19 +452,47 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option          | Type                                             | Default                | Description                                        |
-| --------------- | ------------------------------------------------ | ---------------------- | -------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`                               | `'react'`              | Framework type                                     |
-| `pagesDir`      | `string`                                         | `'./src/pages'`        | Pages directory                                    |
-| `routesFile`    | `string`                                         | `undefined`            | Generated route file path                          |
-| `keepHome`      | `boolean`                                        | `false`                | Whether to keep `home` page path                   |
-| `keepRoot`      | `boolean`                                        | `false`                | Whether to keep `__root__` page path               |
-| `lazy`          | `boolean`                                        | `true`                 | Whether to enable lazy loading                     |
-| `hmr`           | `boolean`                                        | `true`                 | Whether to enable/disable HMR                      |
-| `hmrDebounceMs` | `number`                                         | `200`                  | HMR debounce delay in milliseconds                 |
-| `configPattern` | `string`                                         | `/**/*.config.{js,ts}` | Config file format                                 |
-| `log`           | `boolean`                                        | `false`                | Whether to output route generation logs during HMR |
-| `onGenerated`   | `(filePaths: string[]) => Promise<void> \| void` | `undefined`            | Callback after routes generated                    |
+| Option          | Type                                             | Default                | Description                                                            |
+| --------------- | ------------------------------------------------ | ---------------------- | ---------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`                               | `'react'`              | Framework type                                                         |
+| `pagesDir`      | `string`                                         | `'./src/pages'`        | Pages directory                                                        |
+| `routesFile`    | `string`                                         | `undefined`            | Generated route file path                                              |
+| `keepHome`      | `boolean`                                        | `false`                | Whether to keep `home` page path                                       |
+| `keepRoot`      | `boolean`                                        | `false`                | Whether to keep `__root__` page path                                   |
+| `lazy`          | `boolean`                                        | `true`                 | Whether to enable lazy loading                                         |
+| `hmr`           | `boolean`                                        | `true`                 | Whether to enable/disable HMR                                          |
+| `hmrDebounceMs` | `number`                                         | `200`                  | HMR debounce delay in milliseconds                                     |
+| `configPattern` | `string`                                         | `/**/*.config.{js,ts}` | Config file format                                                     |
+| `log`           | `boolean`                                        | `false`                | Whether to output route generation logs during HMR                     |
+| `dryRun`        | `boolean`                                        | `false`                | Preview mode: only output route structure to console, no files written |
+| `onGenerated`   | `(filePaths: string[]) => Promise<void> \| void` | `undefined`            | Callback after routes generated                                        |
+
+#### dryRun Usage Example
+
+Enable `dryRun` to preview the generated route tree in the console without writing any files to disk. This is useful for debugging or verifying the route structure before committing to file generation:
+
+```typescript
+// vite.config.ts
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import autoRouter from '@onoxm/vite-plugin-auto-router/react'
+
+export default defineConfig({
+  plugins: [
+    react(),
+    autoRouter({
+      dryRun: true
+    })
+  ]
+})
+```
+
+When `dryRun` is `true`:
+
+- Route structure is printed to the console as a readable tree
+- No route files are written to disk
+- Existing route files are not deleted
+- The `onGenerated` callback is skipped
 
 ### Page Configuration
 
