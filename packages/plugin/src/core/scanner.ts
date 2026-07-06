@@ -282,6 +282,32 @@ export function scanAllFiles(
 
   for (const filePath of filteredComponentFiles) {
     if (filePath.includes(identifier)) continue
+
+    // 增量优化：未在 changedFiles 中的文件跳过 statSync，直接复用缓存
+    if (
+      ctx.incremental &&
+      ctx.changedFiles &&
+      !ctx.changedFiles.has(filePath) &&
+      ctx.fileModTimes.has(filePath)
+    ) {
+      const relativeTargetPath = normalizePathWithWindows(
+        getRelativePath(ctx.targetPath, filePath)
+      )
+      const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
+      if (ctx.cachedRoutes.has(key)) {
+        const relativeProjectPath = getRelativeProjectPath(
+          filePath,
+          ctx.projectRoot
+        )
+        const normalizedPath = ctx.normalizeIndexPath(
+          relativeProjectPath,
+          ctx.isTs
+        )
+        pagesComponent[`/${normalizedPath}`] = key
+      }
+      continue
+    }
+
     const mtime = fs.statSync(filePath).mtime.getTime()
     const cachedMtime = ctx.fileModTimes.get(filePath)
 
@@ -348,6 +374,25 @@ export function scanAllFiles(
   const pagesConfig: Record<string, PageConfigBase> = {}
 
   for (const filePath of configFiles) {
+    // 增量优化：未在 changedFiles 中的文件跳过 statSync，直接复用缓存
+    if (
+      ctx.incremental &&
+      ctx.changedFiles &&
+      !ctx.changedFiles.has(filePath) &&
+      ctx.fileModTimes.has(filePath)
+    ) {
+      const relativeProjectPath = getRelativeProjectPath(
+        filePath,
+        ctx.projectRoot
+      )
+      const configKey = `/${relativeProjectPath}`
+      const cachedConfig = ctx.cachedConfigs.get(relativeProjectPath)
+      if (cachedConfig) {
+        pagesConfig[configKey] = cachedConfig
+      }
+      continue
+    }
+
     const mtime = fs.statSync(filePath).mtime.getTime()
     const cachedMtime = ctx.fileModTimes.get(filePath)
 

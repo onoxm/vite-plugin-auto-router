@@ -1,9 +1,9 @@
 /**
  * Vite 插件创建函数
- * @description 提供创建插件的核心逻辑，支持框架配置与 HMR 优化
+ * @description 提供创建插件的核心逻辑：插件生命周期接入与生成参数构造。
+ *              HMR 调度逻辑（文件过滤、防抖重建、watcher 生命周期）在 ./hmr-controller.ts 中。
  */
-import path from 'node:path'
-import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite'
+import type { Plugin, ResolvedConfig } from 'vite'
 import {
   generateRoutesTemplate,
   type GenerateRoutesTemplateParams
@@ -16,40 +16,17 @@ import {
   DEFAULT_KEEP_ROOT,
   DEFAULT_LAZY,
   DEFAULT_PAGES_DIR,
-  extractConfigExtsFromPattern,
   formatPagesDir,
   HMR_DEBOUNCE_MS,
-  HMR_IGNORE_PATTERNS,
   invalidateFileCache,
-  log,
   logError
 } from '../utils'
+import { createHmrController } from './hmr-controller'
 import type { OnoVitePluginOptionsBase } from './types'
-
-const HMR_COMPONENT_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
-  vue: ['.vue'],
-  react: ['.tsx', '.jsx']
-}
-
-export const isUnderDirectory = (
-  filePath: string,
-  baseDir: string
-): boolean => {
-  const rel = path.relative(baseDir, filePath)
-  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel)
-}
 
 export function createVitePlugin(framework: 'react' | 'vue') {
   return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptionsBase) {
     let generationParams: GenerateRoutesTemplateParams | null = null
-    let hmrTimer: ReturnType<typeof setTimeout> | null = null
-    let teardownWatchers: (() => void) | null = null
-    let resolvedPagesDir: string | null = null
-    let componentExts: ReadonlyArray<string> | null = null
-    let configExts: string[] | null = null
-    let resolvedParams: GenerateRoutesTemplateParams | null = null
-    let isGenerating = false
-    let pendingChangedFiles: string[] | null = null
 
     const {
       pagesDir = DEFAULT_PAGES_DIR,
@@ -64,103 +41,17 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       log: logHmr = false
     } = options || {}
 
-    const changedFilesSet = new Set<string>()
-
-    const isRouteFile = (filePath: string): boolean => {
-      if (!resolvedPagesDir) return false
-
-      const underPages = isUnderDirectory(filePath, resolvedPagesDir)
-      if (!underPages) return false
-
-      if (HMR_IGNORE_PATTERNS.some(pattern => pattern.test(filePath)))
-        return false
-
-      const ext = path.extname(filePath).toLowerCase()
-      if (componentExts && componentExts.includes(ext)) return true
-
-      const lowerPath = filePath.toLowerCase()
-      if (configExts) {
-        for (const configExt of configExts) {
-          if (lowerPath.endsWith(configExt)) return true
-        }
-      }
-      return false
-    }
-
-    const runGeneration = async (changedFiles: string[]) => {
-      if (!resolvedParams) return
-      if (isGenerating) {
-        pendingChangedFiles = [...(pendingChangedFiles ?? []), ...changedFiles]
-        return
-      }
-      isGenerating = true
-      try {
-        await generateRoutesTemplate({
-          ...resolvedParams,
-          incremental: true,
-          changedFiles
-        })
-      } catch (err) {
-        logError('Failed to regenerate routes:', err)
-      } finally {
-        isGenerating = false
-        if (pendingChangedFiles) {
-          const pending = pendingChangedFiles
-          pendingChangedFiles = null
-          void runGeneration(pending)
-        }
-      }
-    }
-
-    const scheduleRouteRebuild = (filePath: string): boolean => {
-      if (!hmr || !generationParams) return false
-      if (!isRouteFile(filePath)) return false
-
-      changedFilesSet.add(filePath)
-
-      if (hmrTimer) clearTimeout(hmrTimer)
-      hmrTimer = setTimeout(() => {
-        hmrTimer = null
-        const changedFiles = Array.from(changedFilesSet)
-        changedFilesSet.clear()
-
-        for (const file of changedFiles) {
-          invalidateFileCache(file)
-        }
-
-        if (logHmr) {
-          log('Route file changes detected, regenerating...')
-        }
-
-        runGeneration(changedFiles)
-      }, hmrDebounceMs)
-      return true
-    }
-
-    const setupHmrWatcher = (server: ViteDevServer) => {
-      if (!hmr || !generationParams) return
-
-      if (teardownWatchers) teardownWatchers()
-
-      resolvedParams = generationParams
-      resolvedPagesDir = path.resolve(server.config.root, pagesDir)
-      componentExts = HMR_COMPONENT_EXTS[framework]
-      configExts = extractConfigExtsFromPattern(configPattern)
-
-      server.watcher.on('add', scheduleRouteRebuild)
-      server.watcher.on('change', scheduleRouteRebuild)
-      server.watcher.on('unlink', scheduleRouteRebuild)
-
-      teardownWatchers = () => {
-        server.watcher.off('add', scheduleRouteRebuild)
-        server.watcher.off('change', scheduleRouteRebuild)
-        server.watcher.off('unlink', scheduleRouteRebuild)
-        if (hmrTimer) {
-          clearTimeout(hmrTimer)
-          hmrTimer = null
-        }
-      }
-    }
+    const controller = createHmrController({
+      framework,
+      pagesDir,
+      configPattern,
+      hmr,
+      hmrDebounceMs,
+      logHmr,
+      getResolvedParams: () => generationParams,
+      generate: generateRoutesTemplate,
+      invalidateCache: invalidateFileCache
+    })
 
     return {
       name: 'ono-vite-plugin-auto-router',
@@ -181,24 +72,23 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           log: logHmr
         }
 
+        controller.resolvePaths(projectRoot)
+
         generateRoutesTemplate(generationParams).catch(err => {
           logError('Failed to generate routes:', err)
         })
       },
-      configureServer(server: ViteDevServer) {
-        setupHmrWatcher(server)
+      configureServer(server) {
+        controller.setup(server)
         return () => {
-          if (teardownWatchers) {
-            teardownWatchers()
-            teardownWatchers = null
-          }
+          controller.teardown()
           if (generationParams) {
             clearRoutesCache(generationParams.projectRoot)
           }
         }
       },
       handleHotUpdate(ctx) {
-        if (scheduleRouteRebuild(ctx.file)) return []
+        if (controller.scheduleRebuild(ctx.file)) return []
       }
     } satisfies Plugin
   }

@@ -12,13 +12,13 @@ import {
   extractIdentifier,
   logWithTime,
   normalizePathWithWindows,
-  writeFileSync
+  writeFile
 } from '../utils'
+import type { GeneratorConfig } from './framework-adapters'
 import { createBaseRoutes, formatRoutes, replacePaths } from './routes-builder'
+import { getRoutesCache } from './routes-cache'
 import type { SharedScanContext } from './scanner'
 import { scanAllFiles } from './scanner'
-import { getRoutesCache } from './routes-cache'
-import type { GeneratorConfig } from './framework-adapters'
 
 export interface GenerateRoutesParams {
   resolvedPagesDir: string
@@ -44,7 +44,7 @@ export interface GenerateRoutesParams {
  *              传入 pages 目录的绝对路径（resolvedPagesDir）和项目根目录，
  *              相对路径在内部自动派生
  */
-export function generateRoutes({
+export async function generateRoutes({
   resolvedPagesDir,
   projectRoot,
   routesPath,
@@ -155,7 +155,7 @@ export function generateRoutes({
     lazy
   )
 
-  writeFileSync(routesPath, temp)
+  await writeFile(routesPath, temp)
 
   if (!incremental || log) {
     logWithTime(

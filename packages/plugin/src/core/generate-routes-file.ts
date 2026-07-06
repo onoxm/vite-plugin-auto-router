@@ -77,7 +77,7 @@ export const generateRoutesTemplate = async ({
     deleteRoutesFile(routesDir)
   }
 
-  generateRoutes({
+  await generateRoutes({
     routesPath: formattedRoutesFile,
     lazy,
     isTs,

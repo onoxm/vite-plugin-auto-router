@@ -61,6 +61,15 @@ export function writeFileSync(filePath: string, content: string): void {
   fs.writeFileSync(filePath, content, 'utf-8')
 }
 
+export async function writeFile(
+  filePath: string,
+  content: string
+): Promise<void> {
+  const dir = path.dirname(filePath)
+  await fs.promises.mkdir(dir, { recursive: true })
+  await fs.promises.writeFile(filePath, content, 'utf-8')
+}
+
 const IGNORED_DIRECTORIES = new Set([
   'node_modules',
   '.git',
