@@ -59,17 +59,18 @@ export const getCompPathFromConfig = (
   identifier: string
 ): string => {
   const configExt = `${identifier}${isTs ? 'ts' : 'js'}`
-  if (configPath.endsWith(configExt)) {
-    const fileName = getBasename(configPath, configExt)
-    const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
-    if (fileName === 'index') {
-      return configPath.replace(`index${configExt}`, indexExt)
-    }
-    const componentExt = getComponentExt(config.componentExts, isTs)
-    return configPath.slice(0, -configExt.length) + componentExt
+  if (!configPath.endsWith(configExt)) {
+    throw new Error(
+      `getCompPathFromConfig: expected path ending with "${configExt}", got "${configPath}"`
+    )
   }
-  const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
-  return configPath.replace(`index${configExt}`, indexExt)
+  const fileName = getBasename(configPath, configExt)
+  if (fileName === 'index') {
+    const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
+    return configPath.replace(`index${configExt}`, indexExt)
+  }
+  const componentExt = getComponentExt(config.componentExts, isTs)
+  return configPath.slice(0, -configExt.length) + componentExt
 }
 
 /**

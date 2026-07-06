@@ -215,6 +215,17 @@ describe('core/routes', () => {
       )
       expect(result).toBe('/pages/index.js')
     })
+
+    it('should throw when configPath does not end with configExt', () => {
+      expect(() =>
+        getCompPathFromConfig(
+          '/pages/about.tsx',
+          true,
+          reactAdapter as FrameworkConfig,
+          '.config.'
+        )
+      ).toThrow(/expected path ending with/)
+    })
   })
 
   describe('getRawPathFromConfig function', () => {

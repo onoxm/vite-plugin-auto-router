@@ -217,7 +217,13 @@ export function globSyncMulti<G extends string>(
           }
         }
       }
-    } catch {}
+    } catch (err) {
+      // ENOENT（目录不存在）静默忽略：可能是并发删除或软链接断裂
+      // 其他错误（如 EACCES 权限不足）需上报，避免用户无感知
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logError(`Failed to read directory: ${dir}`, err)
+      }
+    }
   }
 
   scanDir(cwd)

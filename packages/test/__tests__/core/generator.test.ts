@@ -74,6 +74,8 @@ describe('core/generator', () => {
         componentKey: 'test-element',
         componentExts: ['.test'],
         notFoundPath: '/404',
+        indexKey: 'index',
+        indexValue: true,
         indexExts: ['index.test'],
         normalizedIndexExts: ['index.ts'],
         autoRouterExts: { ts: '.ts', js: '.js' },

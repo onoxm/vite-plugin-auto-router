@@ -48,6 +48,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     let componentExts: ReadonlyArray<string> | null = null
     let configExts: string[] | null = null
     let resolvedParams: GenerateRoutesTemplateParams | null = null
+    let isGenerating = false
+    let pendingChangedFiles: string[] | null = null
 
     const {
       pagesDir = DEFAULT_PAGES_DIR,
@@ -85,9 +87,34 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       return false
     }
 
-    const scheduleRouteRebuild = (filePath: string) => {
-      if (!hmr || !generationParams) return
-      if (!isRouteFile(filePath)) return
+    const runGeneration = async (changedFiles: string[]) => {
+      if (!resolvedParams) return
+      if (isGenerating) {
+        pendingChangedFiles = [...(pendingChangedFiles ?? []), ...changedFiles]
+        return
+      }
+      isGenerating = true
+      try {
+        await generateRoutesTemplate({
+          ...resolvedParams,
+          incremental: true,
+          changedFiles
+        })
+      } catch (err) {
+        logError('Failed to regenerate routes:', err)
+      } finally {
+        isGenerating = false
+        if (pendingChangedFiles) {
+          const pending = pendingChangedFiles
+          pendingChangedFiles = null
+          void runGeneration(pending)
+        }
+      }
+    }
+
+    const scheduleRouteRebuild = (filePath: string): boolean => {
+      if (!hmr || !generationParams) return false
+      if (!isRouteFile(filePath)) return false
 
       changedFilesSet.add(filePath)
 
@@ -105,16 +132,9 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           log('Route file changes detected, regenerating...')
         }
 
-        if (resolvedParams) {
-          generateRoutesTemplate({
-            ...resolvedParams,
-            incremental: true,
-            changedFiles
-          }).catch(err => {
-            logError('Failed to regenerate routes:', err)
-          })
-        }
+        runGeneration(changedFiles)
       }, hmrDebounceMs)
+      return true
     }
 
     const setupHmrWatcher = (server: ViteDevServer) => {
@@ -178,7 +198,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         }
       },
       handleHotUpdate(ctx) {
-        scheduleRouteRebuild(ctx.file)
+        if (scheduleRouteRebuild(ctx.file)) return []
       }
     } satisfies Plugin
   }

@@ -60,8 +60,8 @@ export interface FrameworkConfig {
   componentKey: string
   componentExts: string[]
   notFoundPath: string
-  indexKey?: string
-  indexValue?: string | boolean
+  indexKey: string
+  indexValue: string | boolean
   normalizedIndexExts: string[]
   autoRouterExts: { ts: string; js: string }
   checkComponentExists?: boolean
@@ -153,7 +153,7 @@ const processSingleRoute = (
   route: RouteObject,
   config: FrameworkConfig
 ): RouteObject => {
-  const indexKey = config.indexKey as string
+  const indexKey = config.indexKey
   const indexValue = config.indexValue
 
   if (route[indexKey] === indexValue) {
