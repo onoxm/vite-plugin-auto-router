@@ -352,13 +352,17 @@ function processBody(content: string): string {
 
     const lastChar = getLastNonWhitespace(line)
 
+    // 先扫描当前行，更新 state（用于判断括号是否在当前行关闭）
+    scanLineForState(line, state, objectDepths)
+
     let needsSemicolon = true
 
     if (prevState.inString) {
       needsSemicolon = false
     }
 
-    if (prevState.parenDepth > 0 || prevState.bracketDepth > 0) {
+    // 使用当前行处理后的状态：如果当前行关闭了所有括号，应视为完整语句
+    if (state.parenDepth > 0 || state.bracketDepth > 0) {
       needsSemicolon = false
     }
 
@@ -397,8 +401,6 @@ function processBody(content: string): string {
     }
 
     processedLines.push(line + (needsSemicolon ? ';' : ''))
-
-    scanLineForState(line, state, objectDepths)
   }
 
   return minifyWhitespace(processedLines.join(' '))

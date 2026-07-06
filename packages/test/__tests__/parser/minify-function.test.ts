@@ -134,3 +134,45 @@ describe('helpers minifyFunctionSource 独立测试', () => {
     expect(output).toBe('async ({ params }) => await { params }')
   })
 })
+
+describe('minify function source - IIFE 分号', () => {
+  it('多行普通函数 IIFE 后应添加分号', () => {
+    const src = `({ params }) => {
+      const abc = { id: params.id }
+      ;(function () {
+        console.log(123)
+      })()
+      return abc
+    }`
+    const result = minifyFunctionSource(src)
+    expect(result).toContain('})();')
+    expect(result).not.toContain('})() return')
+  })
+
+  it('单行箭头函数 IIFE 后应添加分号', () => {
+    const src = `({ params }) => {
+      const abc = { id: params.id }
+      ;(() => console.log(123))()
+      return abc
+    }`
+    const result = minifyFunctionSource(src)
+    expect(result).toContain('))();')
+    expect(result).not.toContain('))() return')
+  })
+
+  it('多个 IIFE 混合使用时都应添加分号', () => {
+    const src = `({ params }) => {
+      const abc = { id: params.id }
+      xyz()
+      ;(() => console.log(123))()
+      ;(function () {
+        console.log(456)
+      })()
+      return abc
+    }`
+    const result = minifyFunctionSource(src)
+    expect(result).toContain('))();')
+    expect(result).toContain('})();')
+    expect(result).not.toContain('})() return')
+  })
+})
