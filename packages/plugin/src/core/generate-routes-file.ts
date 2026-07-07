@@ -60,7 +60,9 @@ export const generateRoutesTemplate = async ({
 }: GenerateRoutesTemplateParams) => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
-  if (!fs.existsSync(resolvedPagesDir)) {
+  try {
+    await fs.promises.access(resolvedPagesDir)
+  } catch {
     throw new Error(`Pages directory not found: ${resolvedPagesDir}`)
   }
 

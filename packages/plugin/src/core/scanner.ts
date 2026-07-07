@@ -9,7 +9,7 @@ import {
   getDefaultExportContent,
   getRelativePath,
   getRelativeProjectPath,
-  globSyncMulti,
+  globMulti,
   hasDefaultExport,
   log,
   normalizePathWithWindows,
@@ -248,22 +248,22 @@ export function replaceVariableReferences(
 /**
  * 单次目录遍历，同时收集组件和配置文件。
  */
-export function scanAllFiles(
+export async function scanAllFiles(
   componentPattern: string,
   configPattern: string,
   pageDir: string,
   filterComponentFiles: ((files: string[]) => string[]) | undefined,
   shouldCheckDefaultExport: boolean,
   ctx: SharedScanContext
-): {
+): Promise<{
   pagesComponent: Record<string, string>
   pagesConfig: Record<string, PageConfigBase>
-} {
+}> {
   const componentExts = parsePattern(componentPattern).extensions
   const configExts = parsePattern(configPattern).extensions
 
   // 单次遍历同时收集
-  const { componentFiles, configFiles } = globSyncMulti(pageDir, {
+  const { componentFiles, configFiles } = await globMulti(pageDir, {
     componentFiles: componentExts,
     configFiles: configExts
   })
@@ -273,17 +273,22 @@ export function scanAllFiles(
   if (filterComponentFiles) {
     filteredComponentFiles = filterComponentFiles(filteredComponentFiles)
   } else if (shouldCheckDefaultExport) {
-    filteredComponentFiles = filteredComponentFiles.filter(hasDefaultExport)
+    const checks = await Promise.all(
+      filteredComponentFiles.map(hasDefaultExport)
+    )
+    filteredComponentFiles = filteredComponentFiles.filter((_, i) => checks[i])
   }
 
   // 处理组件文件
   const pagesComponent: Record<string, string> = {}
   const identifier = ctx.identifier ?? extractIdentifier(configPattern)
 
+  // 阶段1: 缓存命中直接处理，未命中收集到 filesToStat
+  const filesToStat: string[] = []
   for (const filePath of filteredComponentFiles) {
     if (filePath.includes(identifier)) continue
 
-    // 增量优化：未在 changedFiles 中的文件跳过 statSync，直接复用缓存
+    // 增量优化：未在 changedFiles 中的文件跳过 stat，直接复用缓存
     if (
       ctx.incremental &&
       ctx.changedFiles &&
@@ -308,7 +313,18 @@ export function scanAllFiles(
       continue
     }
 
-    const mtime = fs.statSync(filePath).mtime.getTime()
+    filesToStat.push(filePath)
+  }
+
+  // 阶段2: 并行 stat
+  const statResults = await Promise.all(
+    filesToStat.map(f => fs.promises.stat(f))
+  )
+
+  // 阶段3: 串行处理（generateUniqueComponentName 依赖顺序）
+  for (let i = 0; i < filesToStat.length; i++) {
+    const filePath = filesToStat[i]
+    const mtime = statResults[i].mtime.getTime()
     const cachedMtime = ctx.fileModTimes.get(filePath)
 
     if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
@@ -373,8 +389,10 @@ export function scanAllFiles(
   // 处理配置文件
   const pagesConfig: Record<string, PageConfigBase> = {}
 
+  // 阶段1: 缓存命中直接处理，未命中收集到 filesToProcess
+  const filesToProcess: string[] = []
   for (const filePath of configFiles) {
-    // 增量优化：未在 changedFiles 中的文件跳过 statSync，直接复用缓存
+    // 增量优化：未在 changedFiles 中的文件跳过 stat，直接复用缓存
     if (
       ctx.incremental &&
       ctx.changedFiles &&
@@ -393,7 +411,21 @@ export function scanAllFiles(
       continue
     }
 
-    const mtime = fs.statSync(filePath).mtime.getTime()
+    filesToProcess.push(filePath)
+  }
+
+  // 阶段2: 并行 stat + 读取 + 解析
+  const configResults = await Promise.all(
+    filesToProcess.map(async f => ({
+      filePath: f,
+      mtime: (await fs.promises.stat(f)).mtime.getTime(),
+      parsed: await getDefaultExportContent(f)
+    }))
+  )
+
+  // 阶段3: 串行处理（共享状态修改需顺序执行）
+  for (const result of configResults) {
+    const { filePath, mtime, parsed } = result
     const cachedMtime = ctx.fileModTimes.get(filePath)
 
     if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
@@ -418,7 +450,6 @@ export function scanAllFiles(
       ctx.projectRoot
     )
     clearConfigFileCache(ctx, relativeProjectPath)
-    const parsed = getDefaultExportContent(filePath)
     if (parsed) {
       const { value: content, imports, topLevelDefs, hasNamedExport } = parsed
 

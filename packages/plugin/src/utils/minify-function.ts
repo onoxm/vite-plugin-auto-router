@@ -80,7 +80,8 @@ function getLastNonWhitespace(line: string): string {
   let lastNonSpaceOutsideString = ''
 
   scanStringAware(trimmed, (ch, _pos, inString) => {
-    if (!inString && ch !== ' ' && ch !== '\t') {
+    const isClosingQuote = inString !== null && ch === inString
+    if ((!inString || isClosingQuote) && ch !== ' ' && ch !== '\t') {
       lastNonSpaceOutsideString = ch
     }
   })
@@ -96,7 +97,8 @@ function endsWithAssignment(line: string): boolean {
   let secondLastCodeCharPos = -1
 
   scanStringAware(trimmed, (ch, pos, inString) => {
-    if (!inString && ch !== ' ' && ch !== '\t') {
+    const isClosingQuote = inString !== null && ch === inString
+    if ((!inString || isClosingQuote) && ch !== ' ' && ch !== '\t') {
       secondLastCodeCharPos = lastCodeCharPos
       lastCodeCharPos = pos
     }

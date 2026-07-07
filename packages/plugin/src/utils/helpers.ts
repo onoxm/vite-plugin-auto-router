@@ -74,9 +74,9 @@ export const generateUniqueComponentName = (
   return `${baseName}_${counter}`
 }
 
-export function hasDefaultExport(filePath: string): boolean {
+export async function hasDefaultExport(filePath: string): Promise<boolean> {
   try {
-    const content = readFileWithCache(filePath)
+    const content = await readFileWithCache(filePath)
     return hasDefaultExportInContent(content)
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
@@ -86,11 +86,11 @@ export function hasDefaultExport(filePath: string): boolean {
   }
 }
 
-export function getDefaultExportContent(
+export async function getDefaultExportContent(
   filePath: string
-): ParsedConfigResult | null {
+): Promise<ParsedConfigResult | null> {
   try {
-    const content = readFileWithCache(filePath)
+    const content = await readFileWithCache(filePath)
     return parseConfigContent(content)
   } catch {
     return null

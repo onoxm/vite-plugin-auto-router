@@ -113,7 +113,7 @@ export async function generateRoutes({
       : undefined
   }
 
-  const { pagesComponent, pagesConfig } = scanAllFiles(
+  const { pagesComponent, pagesConfig } = await scanAllFiles(
     componentPattern,
     configPattern,
     resolvedPagesDir,

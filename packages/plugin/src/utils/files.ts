@@ -12,14 +12,14 @@ interface CacheEntry {
 
 const fileContentCache = new Map<string, CacheEntry>()
 
-export function readFileWithCache(filePath: string): string {
+export async function readFileWithCache(filePath: string): Promise<string> {
   const normalized = normalizePathWithWindows(path.resolve(filePath))
   const entry = fileContentCache.get(normalized)
   if (entry) {
     entry.timestamp = Date.now()
     return entry.content
   }
-  const content = fs.readFileSync(normalized, 'utf-8')
+  const content = await fs.promises.readFile(normalized, 'utf-8')
   if (fileContentCache.size >= MAX_CACHE_SIZE) {
     let oldestKey: string | undefined
     let oldestTime = Infinity
@@ -179,16 +179,16 @@ function matchesExtension(
 
 /**
  * 单次目录遍历，同时收集多类文件。
- * 避免对同一目录树做多次 readdirSync。
+ * 避免对同一目录树做多次 readdir。
  *
  * @param cwd 起始目录
  * @param groups 多组扩展名映射: { groupA: ['ts','tsx'], groupB: ['config.ts'] }
  * @returns 按 group key 分组的文件路径数组
  */
-export function globSyncMulti<G extends string>(
+export async function globMulti<G extends string>(
   cwd: string,
   groups: Record<G, string[]>
-): Record<G, string[]> {
+): Promise<Record<G, string[]>> {
   // 预处理：扩展名转小写一次，避免每个文件重复转换
   const lowerGroups = {} as Record<G, string[]>
   for (const key of Object.keys(groups) as G[]) {
@@ -200,14 +200,15 @@ export function globSyncMulti<G extends string>(
     result[key] = []
   }
 
-  function scanDir(dir: string) {
+  async function scanDir(dir: string) {
     try {
-      const entries = fs.readdirSync(dir, { withFileTypes: true })
+      const entries = await fs.promises.readdir(dir, { withFileTypes: true })
+      const subDirPromises: Promise<void>[] = []
       for (const entry of entries) {
         const fullPath = path.join(dir, entry.name)
         if (entry.isDirectory()) {
           if (!isIgnoredDirectory(entry.name)) {
-            scanDir(fullPath)
+            subDirPromises.push(scanDir(fullPath))
           }
         } else if (entry.isFile()) {
           const normalized = normalizePathWithWindows(fullPath)
@@ -220,6 +221,7 @@ export function globSyncMulti<G extends string>(
           }
         }
       }
+      await Promise.all(subDirPromises)
     } catch (err) {
       // ENOENT（目录不存在）静默忽略：可能是并发删除或软链接断裂
       // 其他错误（如 EACCES 权限不足）需上报，避免用户无感知
@@ -229,6 +231,6 @@ export function globSyncMulti<G extends string>(
     }
   }
 
-  scanDir(cwd)
+  await scanDir(cwd)
   return result as Record<G, string[]>
 }

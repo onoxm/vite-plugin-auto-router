@@ -4,12 +4,12 @@ import { reactAdapter } from '../../../plugin/src/core/framework-adapters'
 import path from 'node:path'
 import fs from 'node:fs'
 
-it('实际生成 react-test 的 autoRouter.tsx 验证', () => {
+it('实际生成 react-test 的 autoRouter.tsx 验证', async () => {
   const projectRoot = path.resolve(__dirname, '../../../react-test')
   const routesPath = path.resolve(projectRoot, 'src/router/autoRouter.tsx')
   const resolvedPagesDir = path.resolve(projectRoot, 'src/pages')
 
-  generateRoutes({
+  await generateRoutes({
     routesPath,
     lazy: false,
     isTs: true,

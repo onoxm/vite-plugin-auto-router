@@ -15,7 +15,7 @@ export {
   deleteFile,
   extractConfigExtsFromPattern,
   extractIdentifier,
-  globSyncMulti,
+  globMulti,
   invalidateFileCache,
   parsePattern,
   writeFile
