@@ -250,7 +250,7 @@ export function parseObjectLiteral(
   )
 }
 
-export function parseArrayLiteral(
+function parseArrayLiteral(
   src: string,
   pos: number
 ): { value: unknown[]; end: number } | null {

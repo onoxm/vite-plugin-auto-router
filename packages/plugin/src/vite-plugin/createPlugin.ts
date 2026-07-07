@@ -10,6 +10,7 @@ import {
 } from '../core/generate-routes-file'
 import { clearRoutesCache } from '../core/routes-cache'
 import {
+  clearFileCache,
   DEFAULT_CONFIG_PATTERN,
   DEFAULT_HMR,
   DEFAULT_KEEP_HOME,
@@ -19,7 +20,8 @@ import {
   formatPagesDir,
   HMR_DEBOUNCE_MS,
   invalidateFileCache,
-  logError
+  logError,
+  setLoggerOptions
 } from '../utils'
 import { createHmrController } from './hmr-controller'
 import type { OnoVitePluginOptionsBase } from './types'
@@ -60,6 +62,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         const projectRoot = resolvedConfig.root
         const formattedPagesDir = formatPagesDir(pagesDir)
 
+        setLoggerOptions({ verbose: logHmr })
+
         generationParams = {
           framework,
           pagesDir: formattedPagesDir,
@@ -87,6 +91,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           if (generationParams) {
             clearRoutesCache(generationParams.projectRoot)
           }
+          clearFileCache()
         }
       },
       handleHotUpdate(ctx) {

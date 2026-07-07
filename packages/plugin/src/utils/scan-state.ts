@@ -34,7 +34,7 @@ export interface SimpleBracketState {
   inString: '"' | "'" | '`' | null
 }
 
-export function createScannerState(): ScannerState {
+function createScannerState(): ScannerState {
   return {
     braceDepth: 0,
     parenDepth: 0,
@@ -309,67 +309,6 @@ export type BracketCallback = (
   pos: number,
   state: SimpleBracketState
 ) => { continue: false; pos?: number } | void
-
-export function scanBracketDepthForward(
-  src: string,
-  callback: BracketCallback,
-  startPos = 0
-): SimpleBracketState {
-  const state: SimpleBracketState = {
-    braceDepth: 0,
-    parenDepth: 0,
-    bracketDepth: 0,
-    inString: null
-  }
-
-  let pos = startPos
-  while (pos < src.length) {
-    const ch = src[pos]
-
-    if (state.inString) {
-      if (ch === '\\' && pos + 1 < src.length) {
-        pos += 2
-        continue
-      }
-      if (ch === state.inString) {
-        state.inString = null
-        pos++
-        continue
-      }
-      pos++
-      continue
-    }
-
-    if (ch === '"' || ch === "'" || ch === '`') {
-      state.inString = ch
-      pos++
-      continue
-    }
-
-    if (ch === '{') {
-      state.braceDepth++
-    } else if (ch === '}') {
-      state.braceDepth--
-    } else if (ch === '(') {
-      state.parenDepth++
-    } else if (ch === ')') {
-      state.parenDepth--
-    } else if (ch === '[') {
-      state.bracketDepth++
-    } else if (ch === ']') {
-      state.bracketDepth--
-    }
-
-    const result = callback(ch, pos, state)
-    if (result !== undefined && !result.continue) {
-      return state
-    }
-
-    pos++
-  }
-
-  return state
-}
 
 export function scanBracketDepthBackward(
   src: string,

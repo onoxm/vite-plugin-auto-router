@@ -58,24 +58,3 @@ export function logWithTime(message: string, startTime: number): void {
   const duration = Date.now() - startTime
   console.log(`[ono-auto-router] ${message} (${duration}ms)`)
 }
-
-export function catchAndLog<T>(fn: () => T, message: string): T | null {
-  try {
-    return fn()
-  } catch (e) {
-    logError(message, e)
-    return null
-  }
-}
-
-export async function catchAndLogAsync<T>(
-  fn: () => Promise<T>,
-  message: string
-): Promise<T | null> {
-  try {
-    return await fn()
-  } catch (e) {
-    logError(message, e)
-    return null
-  }
-}

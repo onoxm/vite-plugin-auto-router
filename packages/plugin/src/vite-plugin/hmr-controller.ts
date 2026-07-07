@@ -20,10 +20,7 @@ const HMR_COMPONENT_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
   react: ['.tsx', '.jsx']
 }
 
-export const isUnderDirectory = (
-  filePath: string,
-  baseDir: string
-): boolean => {
+const isUnderDirectory = (filePath: string, baseDir: string): boolean => {
   const rel = path.relative(baseDir, filePath)
   return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel)
 }

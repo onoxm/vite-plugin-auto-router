@@ -400,7 +400,18 @@ function processBody(content: string): string {
       }
     }
 
-    processedLines.push(line + (needsSemicolon ? ';' : ''))
+    let processedLine = line + (needsSemicolon ? ';' : '')
+
+    // 合并相邻分号：当前行以 ; 开头（如 IIFE 的防御性分号）且上一行已以 ; 结尾时，
+    // 去掉当前行行首的 ;。上一行的 ; 已终止语句，ASI 不会再把 ( 视为函数调用，因此防御性分号冗余。
+    if (processedLine.startsWith(';') && processedLines.length > 0) {
+      const prev = processedLines[processedLines.length - 1]
+      if (prev.endsWith(';')) {
+        processedLine = processedLine.slice(1)
+      }
+    }
+
+    processedLines.push(processedLine)
   }
 
   return minifyWhitespace(processedLines.join(' '))

@@ -181,65 +181,6 @@ export function scanStringAware(
   return pos
 }
 
-export type ScanStringReverseCallback = (
-  ch: string,
-  pos: number,
-  inString: '"' | "'" | '`' | null
-) => { continue?: boolean; pos?: number } | void
-
-export function scanStringAwareReverse(
-  src: string,
-  callback: ScanStringReverseCallback,
-  startPos?: number
-): number {
-  let pos = startPos !== undefined ? startPos : src.length - 1
-  let inString: '"' | "'" | '`' | null = null
-
-  while (pos >= 0) {
-    const ch = src[pos]
-
-    if (inString) {
-      if (ch === inString && !isEscaped(src, pos)) {
-        const result = callback(ch, pos, inString)
-        if (result !== undefined) {
-          if (!result.continue) return result.pos ?? pos
-          if (result.pos !== undefined) pos = result.pos
-        }
-        inString = null
-        pos--
-        continue
-      }
-      const result = callback(ch, pos, inString)
-      if (result !== undefined) {
-        if (!result.continue) return result.pos ?? pos
-        if (result.pos !== undefined) pos = result.pos
-      }
-      pos--
-      continue
-    }
-
-    if (ch === '"' || ch === "'" || ch === '`') {
-      const result = callback(ch, pos, inString)
-      if (result !== undefined) {
-        if (!result.continue) return result.pos ?? pos
-        if (result.pos !== undefined) pos = result.pos
-      }
-      inString = ch
-      pos--
-      continue
-    }
-
-    const result = callback(ch, pos, inString)
-    if (result !== undefined) {
-      if (!result.continue) return result.pos ?? pos
-      if (result.pos !== undefined) pos = result.pos
-    }
-    pos--
-  }
-
-  return pos
-}
-
 export function findMatchingBracket(
   src: string,
   openIdx: number,

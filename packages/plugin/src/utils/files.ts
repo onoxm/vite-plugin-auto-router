@@ -55,12 +55,6 @@ export const deleteFile = (filePath: string) => {
   }
 }
 
-export function writeFileSync(filePath: string, content: string): void {
-  const dir = path.dirname(filePath)
-  fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(filePath, content, 'utf-8')
-}
-
 export async function writeFile(
   filePath: string,
   content: string
@@ -108,7 +102,7 @@ export interface ParsedFilePattern {
  * 统一支持 '*.config.{ts,js}' / '*config.{ts,js}' / '*.{tsx,jsx}' / '*.config.ts' 等形式。
  * 供 parsePattern / extractIdentifier / extractConfigExtsFromPattern 共用。
  */
-export function parseFilePattern(pattern: string): ParsedFilePattern {
+function parseFilePattern(pattern: string): ParsedFilePattern {
   if (typeof pattern !== 'string' || pattern === '') {
     return { prefix: '', extensions: [] }
   }
