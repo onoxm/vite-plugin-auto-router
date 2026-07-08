@@ -7,7 +7,7 @@ import {
 } from '../parser'
 import { isCodeFragment } from './code-fragment'
 import { readFileWithCache } from './files'
-import { logError } from './logger'
+import { logError, warn } from './logger'
 import { convertFunctionToArrow, minifyFunctionSource } from './minify-function'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
@@ -92,7 +92,11 @@ export async function getDefaultExportContent(
   try {
     const content = await readFileWithCache(filePath)
     return parseConfigContent(content)
-  } catch {
+  } catch (err) {
+    warn(
+      `Failed to parse config file: ${filePath}\n  ${err instanceof Error ? err.message : String(err)}`,
+      err
+    )
     return null
   }
 }

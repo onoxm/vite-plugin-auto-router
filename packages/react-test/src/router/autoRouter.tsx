@@ -11,9 +11,9 @@ import PagesLib from './../pages/lib/index.tsx'
 import PagesLibId from './../pages/lib/[id].tsx'
 import PagesUser from './../pages/user/index.tsx'
 import PagesAB from './../pages/a/b/index.tsx'
-import PagesAboutContent from './../pages/about/content/index.tsx'
 import PagesUserId from './../pages/user/[id]/index.tsx'
 import PagesUserIdUid from './../pages/user/[id]/[uid].tsx'
+import PagesAboutContent from './../pages/about/content/index.tsx'
 import { myAction, myLoader } from '../utils'
 
 type PageConfig = Partial<

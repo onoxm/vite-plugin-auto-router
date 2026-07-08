@@ -460,6 +460,14 @@ export async function scanAllFiles(
         continue
       }
 
+      if (!content) {
+        warn(
+          `${filePath}: default export is not a valid configuration object, skipping.\n` +
+            `  Expected an object literal, defineConfig({...}), or an arrow/function returning an object.`
+        )
+        continue
+      }
+
       const nameMap = new Map<string, string>()
       const regexCache = new Map<string, RegExp>()
       if (topLevelDefs.length > 0) {
