@@ -47,3 +47,5 @@ export {
   normalizePathWithWindows
 } from './path'
 export { scanWithState } from './scan-state'
+
+export { LruMap } from './lru-map'

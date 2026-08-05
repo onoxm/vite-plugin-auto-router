@@ -1,10 +1,11 @@
 /**
  * 模板格式化器：占位符替换 + 正则缓存 + 框架格式化器
  * @description 两阶段占位符替换机制（__ONO_PLACEHOLDER_N__）防止内容冲突；
- *              正则缓存使用 LRU 策略，限制 50 条
+ *              正则缓存使用 LruMap（LRU 策略），限制 50 条
  */
 
 import type { CachedRoute } from './scanner'
+import { LruMap } from '../utils'
 import {
   getReactComponentInfoTemplates,
   getVueComponentInfoTemplates,
@@ -28,14 +29,8 @@ function generateUniquePlaceholder(index: number): string {
 
 const PLACEHOLDER_REGEX = /__ONO_PLACEHOLDER_(\d+)__/g
 
-interface RegexCacheEntry {
-  regex: RegExp
-  keys: string[]
-  timestamp: number
-}
-
-const regexCache = new Map<string, RegexCacheEntry>()
 const MAX_REGEX_CACHE_SIZE = 50
+const regexCache = new LruMap<string, RegExp>(MAX_REGEX_CACHE_SIZE)
 
 function buildRegexKey(keys: string[]): string {
   return keys.join('|')
@@ -44,25 +39,7 @@ function buildRegexKey(keys: string[]): string {
 function getOrCreateRegex(keys: string[]): RegExp {
   const cacheKey = buildRegexKey(keys)
   const cached = regexCache.get(cacheKey)
-
-  if (cached) {
-    cached.timestamp = Date.now()
-    return cached.regex
-  }
-
-  if (regexCache.size >= MAX_REGEX_CACHE_SIZE) {
-    let oldestKey: string | undefined
-    let oldestTime = Infinity
-    for (const [key, val] of regexCache) {
-      if (val.timestamp < oldestTime) {
-        oldestTime = val.timestamp
-        oldestKey = key
-      }
-    }
-    if (oldestKey) {
-      regexCache.delete(oldestKey)
-    }
-  }
+  if (cached) return cached
 
   const keyPattern = keys
     .map(r => {
@@ -76,7 +53,7 @@ function getOrCreateRegex(keys: string[]): RegExp {
     .join('|')
 
   const regex = new RegExp(keyPattern, 'g')
-  regexCache.set(cacheKey, { regex, keys, timestamp: Date.now() })
+  regexCache.set(cacheKey, regex)
   return regex
 }
 

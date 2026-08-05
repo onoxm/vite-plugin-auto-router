@@ -1,39 +1,19 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { LruMap } from './lru-map'
 import { logError } from './logger'
 import { normalizePathWithWindows } from './path'
 
 const MAX_CACHE_SIZE = 100
 
-interface CacheEntry {
-  content: string
-  timestamp: number
-}
-
-const fileContentCache = new Map<string, CacheEntry>()
+const fileContentCache = new LruMap<string, string>(MAX_CACHE_SIZE)
 
 export async function readFileWithCache(filePath: string): Promise<string> {
   const normalized = normalizePathWithWindows(path.resolve(filePath))
-  const entry = fileContentCache.get(normalized)
-  if (entry) {
-    entry.timestamp = Date.now()
-    return entry.content
-  }
+  const cached = fileContentCache.get(normalized)
+  if (cached !== undefined) return cached
   const content = await fs.promises.readFile(normalized, 'utf-8')
-  if (fileContentCache.size >= MAX_CACHE_SIZE) {
-    let oldestKey: string | undefined
-    let oldestTime = Infinity
-    for (const [key, val] of fileContentCache) {
-      if (val.timestamp < oldestTime) {
-        oldestTime = val.timestamp
-        oldestKey = key
-      }
-    }
-    if (oldestKey) {
-      fileContentCache.delete(oldestKey)
-    }
-  }
-  fileContentCache.set(normalized, { content, timestamp: Date.now() })
+  fileContentCache.set(normalized, content)
   return content
 }
 

@@ -139,6 +139,40 @@ function clearConfigFileCache(
   }
 }
 
+/** 从缓存恢复组件文件的路由条目（增量模式下跳过未变更/未修改文件时复用） */
+export function restoreComponentFromCache(
+  ctx: SharedScanContext,
+  filePath: string,
+  pagesComponent: Record<string, string>
+): void {
+  const relativeTargetPath = normalizePathWithWindows(
+    getRelativePath(ctx.targetPath, filePath)
+  )
+  const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
+  if (ctx.cachedRoutes.has(key)) {
+    const relativeProjectPath = getRelativeProjectPath(
+      filePath,
+      ctx.projectRoot
+    )
+    const normalizedPath = ctx.normalizeIndexPath(relativeProjectPath, ctx.isTs)
+    pagesComponent[`/${normalizedPath}`] = key
+  }
+}
+
+/** 从缓存恢复配置文件的路由条目（增量模式下跳过未变更/未修改文件时复用） */
+export function restoreConfigFromCache(
+  ctx: SharedScanContext,
+  filePath: string,
+  pagesConfig: Record<string, PageConfigBase>
+): void {
+  const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
+  const configKey = `/${relativeProjectPath}`
+  const cachedConfig = ctx.cachedConfigs.get(relativeProjectPath)
+  if (cachedConfig) {
+    pagesConfig[configKey] = cachedConfig
+  }
+}
+
 function generateTopLevelDefName(
   relativeProjectPath: string,
   originalName: string
@@ -295,21 +329,7 @@ export async function scanAllFiles(
       !ctx.changedFiles.has(filePath) &&
       ctx.fileModTimes.has(filePath)
     ) {
-      const relativeTargetPath = normalizePathWithWindows(
-        getRelativePath(ctx.targetPath, filePath)
-      )
-      const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
-      if (ctx.cachedRoutes.has(key)) {
-        const relativeProjectPath = getRelativeProjectPath(
-          filePath,
-          ctx.projectRoot
-        )
-        const normalizedPath = ctx.normalizeIndexPath(
-          relativeProjectPath,
-          ctx.isTs
-        )
-        pagesComponent[`/${normalizedPath}`] = key
-      }
+      restoreComponentFromCache(ctx, filePath, pagesComponent)
       continue
     }
 
@@ -328,21 +348,7 @@ export async function scanAllFiles(
     const cachedMtime = ctx.fileModTimes.get(filePath)
 
     if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
-      const relativeTargetPath = normalizePathWithWindows(
-        getRelativePath(ctx.targetPath, filePath)
-      )
-      const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
-      if (ctx.cachedRoutes.has(key)) {
-        const relativeProjectPath = getRelativeProjectPath(
-          filePath,
-          ctx.projectRoot
-        )
-        const normalizedPath = ctx.normalizeIndexPath(
-          relativeProjectPath,
-          ctx.isTs
-        )
-        pagesComponent[`/${normalizedPath}`] = key
-      }
+      restoreComponentFromCache(ctx, filePath, pagesComponent)
       continue
     }
 
@@ -399,15 +405,7 @@ export async function scanAllFiles(
       !ctx.changedFiles.has(filePath) &&
       ctx.fileModTimes.has(filePath)
     ) {
-      const relativeProjectPath = getRelativeProjectPath(
-        filePath,
-        ctx.projectRoot
-      )
-      const configKey = `/${relativeProjectPath}`
-      const cachedConfig = ctx.cachedConfigs.get(relativeProjectPath)
-      if (cachedConfig) {
-        pagesConfig[configKey] = cachedConfig
-      }
+      restoreConfigFromCache(ctx, filePath, pagesConfig)
       continue
     }
 
@@ -429,17 +427,7 @@ export async function scanAllFiles(
     const cachedMtime = ctx.fileModTimes.get(filePath)
 
     if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
-      const relativeProjectPath = getRelativeProjectPath(
-        filePath,
-        ctx.projectRoot
-      )
-      const configKey = `/${relativeProjectPath}`
-
-      const cachedConfig = ctx.cachedConfigs.get(relativeProjectPath)
-
-      if (cachedConfig) {
-        pagesConfig[configKey] = cachedConfig
-      }
+      restoreConfigFromCache(ctx, filePath, pagesConfig)
       continue
     }
 
