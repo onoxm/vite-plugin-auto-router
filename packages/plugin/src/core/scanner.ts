@@ -297,9 +297,11 @@ export async function scanAllFiles(
   const configExts = parsePattern(configPattern).extensions
 
   // 单次遍历同时收集
-  const { componentFiles, configFiles } = await globMulti(pageDir, {
-    componentFiles: componentExts,
-    configFiles: configExts
+  // 注意：configFiles 必须在 componentFiles 之前检查，因为 .config.tsx 的扩展名
+  // 与组件扩展名 .tsx 重叠，globMulti 仅将文件归入首个匹配的组
+  const { configFiles, componentFiles } = await globMulti(pageDir, {
+    configFiles: configExts,
+    componentFiles: componentExts
   })
 
   // 对组件文件应用用户自定义过滤或 hasDefaultExport 预检

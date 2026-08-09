@@ -3,6 +3,7 @@
 // ============================================================
 
 import {
+  findMatchingBracket,
   skipBlockComment,
   skipLineComment,
   skipStringLiteral as skipStrLiteral
@@ -218,4 +219,205 @@ export function readAnyExpression(src: string, pos: number): number {
     i++
   }
   return i
+}
+
+// ============================================================
+// JSX 解析：支持配置文件中的 React 元素值
+// 如 hydrateFallbackElement: <Loading />、errorElement: <ErrorBoundary />
+// ============================================================
+
+const JS_NAME_CHAR = /[a-zA-Z0-9_$]/
+const JS_ATTR_NAME_CHAR = /[a-zA-Z0-9_$\-:]/
+const WHITESPACE = /\s/
+
+/**
+ * 读取 JSX 标签名（支持 Foo.Bar.Baz 成员表达式形式）
+ */
+function readJsxName(
+  src: string,
+  pos: number
+): { name: string; end: number } | null {
+  const ident = readIdentifier(src, pos)
+  if (!ident) return null
+  let name = ident.name
+  let end = ident.end
+  while (end < src.length && src[end] === '.') {
+    const next = readIdentifier(src, end + 1)
+    if (!next) break
+    name += '.' + next.name
+    end = next.end
+  }
+  return { name, end }
+}
+
+/**
+ * 跳过 JSX 属性区，定位 > 或 />
+ * 返回结束位置（> 之后）与是否自闭合
+ */
+function skipJsxAttributes(
+  src: string,
+  pos: number
+): { end: number; selfClosed: boolean } | null {
+  let i = pos
+  while (i < src.length) {
+    while (i < src.length && WHITESPACE.test(src[i])) i++
+    if (i >= src.length) return null
+
+    const ch = src[i]
+
+    // 自闭合 />
+    if (ch === '/' && src[i + 1] === '>') {
+      return { end: i + 2, selfClosed: true }
+    }
+    // 开始标签结束 >
+    if (ch === '>') {
+      return { end: i + 1, selfClosed: false }
+    }
+    // 展开属性 {...spread}
+    if (ch === '{') {
+      const end = findMatchingBracket(src, i, '{', '}')
+      if (end < 0) return null
+      i = end + 1
+      continue
+    }
+    // 字符串（属性值）
+    if (ch === '"' || ch === "'") {
+      i = skipStrLiteral(src, i)
+      continue
+    }
+    // 属性名（标识符、data-xxx、aria-xxx、xmlns:xxx 等）
+    const start = i
+    while (i < src.length && JS_ATTR_NAME_CHAR.test(src[i])) i++
+    if (i === start) {
+      i++
+      continue
+    }
+    // 等号与属性值
+    let j = i
+    while (j < src.length && WHITESPACE.test(src[j])) j++
+    if (src[j] === '=') {
+      j++
+      while (j < src.length && WHITESPACE.test(src[j])) j++
+      if (src[j] === '"' || src[j] === "'") {
+        j = skipStrLiteral(src, j)
+      } else if (src[j] === '{') {
+        const end = findMatchingBracket(src, j, '{', '}')
+        if (end < 0) return null
+        j = end + 1
+      } else {
+        // 无引号值（罕见）：读到空白或 >
+        while (
+          j < src.length &&
+          !WHITESPACE.test(src[j]) &&
+          src[j] !== '>' &&
+          !(src[j] === '/' && src[j + 1] === '>')
+        )
+          j++
+      }
+      i = j
+    }
+  }
+  return null
+}
+
+/**
+ * 读取一个完整的 JSX 元素
+ * 支持：<Comp />、<Comp></Comp>、<Comp>...children...</Comp>、嵌套与属性
+ * 不支持 JSX 片段 <>...</>（无标签名，配置文件场景罕见）
+ *
+ * @returns 原始源码片段 + 结束位置；非 JSX（如比较运算 a < b）返回 null
+ */
+export function readJsxElement(
+  src: string,
+  pos: number
+): { source: string; end: number } | null {
+  if (src[pos] !== '<') return null
+  const start = pos
+  let i = pos + 1
+
+  // 排除：闭合标签 </、JSX 注释 <!--、空片段 <>
+  if (src[i] === '/' || src[i] === '!' || src[i] === '>') return null
+
+  // 标签名必须以合法标识符字符开头（排除 < 数字、< 空格 等非 JSX 场景）
+  if (i >= src.length || !JS_NAME_CHAR.test(src[i])) return null
+
+  const tagName = readJsxName(src, i)
+  if (!tagName) return null
+  i = tagName.end
+
+  const attrResult = skipJsxAttributes(src, i)
+  if (!attrResult) return null
+  i = attrResult.end
+
+  if (attrResult.selfClosed) {
+    return { source: src.slice(start, i), end: i }
+  }
+
+  // 读取子节点，栈匹配直到最外层闭合标签
+  const tagStack: string[] = [tagName.name]
+
+  while (i < src.length && tagStack.length > 0) {
+    const ch = src[i]
+
+    // 字符串
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = skipStrLiteral(src, i)
+      continue
+    }
+    // 注释
+    if (ch === '/' && src[i + 1] === '/') {
+      i = skipLineComment(src, i)
+      continue
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      i = skipBlockComment(src, i)
+      continue
+    }
+    // 表达式容器 { expr }
+    if (ch === '{') {
+      const end = findMatchingBracket(src, i, '{', '}')
+      if (end < 0) return null
+      i = end + 1
+      continue
+    }
+    // 闭合标签 </name>
+    if (ch === '<' && src[i + 1] === '/') {
+      const closeName = readJsxName(src, i + 2)
+      if (!closeName) return null
+      let j = closeName.end
+      while (j < src.length && WHITESPACE.test(src[j])) j++
+      if (src[j] !== '>') return null
+      const top = tagStack[tagStack.length - 1]
+      if (closeName.name !== top) return null
+      tagStack.pop()
+      i = j + 1
+      continue
+    }
+    // 开始标签 <name
+    if (
+      ch === '<' &&
+      src[i + 1] !== '/' &&
+      src[i + 1] !== '!' &&
+      src[i + 1] !== '>' &&
+      i + 1 < src.length &&
+      JS_NAME_CHAR.test(src[i + 1])
+    ) {
+      const childName = readJsxName(src, i + 1)
+      if (childName) {
+        const childAttr = skipJsxAttributes(src, childName.end)
+        if (!childAttr) return null
+        if (!childAttr.selfClosed) {
+          tagStack.push(childName.name)
+        }
+        i = childAttr.end
+        continue
+      }
+    }
+    i++
+  }
+
+  if (tagStack.length === 0) {
+    return { source: src.slice(start, i), end: i }
+  }
+  return null
 }

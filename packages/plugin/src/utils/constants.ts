@@ -1,5 +1,5 @@
 export const DEFAULT_PAGES_DIR = './src/pages'
-export const DEFAULT_CONFIG_PATTERN = '/**/*.config.{js,ts}'
+export const DEFAULT_CONFIG_PATTERN = '/**/*.config.{js,ts,jsx,tsx}'
 export const DEFAULT_LAZY = true
 export const DEFAULT_HMR = true
 export const DEFAULT_KEEP_HOME = false

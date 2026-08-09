@@ -5,10 +5,10 @@ import PagesTest from './../pages/test.jsx'
 import PagesRoot from './../pages/__root__.jsx'
 import PagesAC from './../pages/a/c.jsx'
 import PagesA from './../pages/a/index.jsx'
-import PagesAbout from './../pages/about/index.jsx'
-import PagesUser from './../pages/user/index.jsx'
 import PagesLib from './../pages/lib/index.jsx'
 import PagesLibId from './../pages/lib/[id].jsx'
+import PagesAbout from './../pages/about/index.jsx'
+import PagesUser from './../pages/user/index.jsx'
 import PagesAB from './../pages/a/b/index.jsx'
 import PagesAboutContent from './../pages/about/content/index.jsx'
 import PagesUserId from './../pages/user/[id]/index.jsx'
@@ -16,33 +16,33 @@ import PagesUserIdUid from './../pages/user/[id]/[uid].jsx'
 
 export const routes = [
   {
-    path: "/",
+    path: '/',
     element: <PagesRoot />,
     children: [
       {
-        path: "/",
+        path: '/',
         element: <Pages />,
         index: true
       },
       {
-        path: "/ab",
+        path: '/ab',
         element: <PagesA />,
         children: [
           {
-            path: "c",
+            path: 'c',
             children: [
               {
-                path: "",
+                path: '',
                 index: true,
                 element: <PagesAC />
               }
             ]
           },
           {
-            path: "b",
+            path: 'b',
             children: [
               {
-                path: "",
+                path: '',
                 index: true,
                 element: <PagesAB />
               }
@@ -51,62 +51,69 @@ export const routes = [
         ]
       },
       {
-        path: "/lib",
+        path: '/lib',
         children: [
           {
-            path: "",
+            path: '',
             index: true,
             element: <PagesLib />
           },
           {
-            path: ":id",
+            path: ':id',
             children: [
               {
-                path: "",
+                path: '',
                 index: true,
                 element: <PagesLibId />,
-                loader: ({ params }) => { return { params }; }
+                loader: ({ params }) => {
+                  return { params }
+                }
               }
             ]
           }
         ]
       },
       {
-        path: "/test",
+        path: '/test',
         children: [
           {
-            path: "",
+            path: '',
             index: true,
             element: <PagesTest />
           }
         ]
       },
       {
-        path: "/user",
+        path: '/user',
         children: [
           {
-            path: "",
+            path: '',
             index: true,
             element: <PagesUser />
           },
           {
-            path: ":id",
+            path: ':id',
             children: [
               {
-                path: "",
+                path: '',
                 index: true,
                 element: <PagesUserId />,
-                action: async function () { const abc = () => {}; return abc(); },
+                action: async function () {
+                  const abc = () => {}
+                  return abc()
+                },
                 loader: async ({ params }) => await { params }
               },
               {
-                path: ":uid",
+                path: ':uid',
                 children: [
                   {
-                    path: "",
+                    path: '',
                     index: true,
                     element: <PagesUserIdUid />,
-                    loader: ({ params }) => { return { params }; }
+                    loader: ({ params }) => {
+                      return { params }
+                    }
                   }
                 ]
               }
@@ -115,14 +122,14 @@ export const routes = [
         ]
       },
       {
-        path: "/about1",
+        path: '/about1',
         element: <PagesAbout />,
         children: [
           {
-            path: "content",
+            path: 'content',
             children: [
               {
-                path: "",
+                path: '',
                 index: true,
                 element: <PagesAboutContent />
               }
@@ -133,7 +140,7 @@ export const routes = [
     ]
   },
   {
-    path: "/*",
+    path: '/*',
     element: <Pages404 />
   }
 ]

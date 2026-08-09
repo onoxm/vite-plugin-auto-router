@@ -4,6 +4,7 @@ import {
   findMatchingBracket,
   readAnyExpression,
   readIdentifier,
+  readJsxElement,
   readNumberLiteral,
   readStringLiteral,
   readTemplateLiteral,
@@ -385,6 +386,13 @@ export function parseAnyValue(
 
   const literalResult = parseLiteralValue(src, pos)
   if (literalResult) return literalResult
+
+  // JSX 元素（如 <Loading />、<ErrorBoundary>...</ErrorBoundary>）
+  // 用于支持 React Router 的 hydrateFallbackElement / errorElement 等 ReactNode 属性
+  if (ch === '<') {
+    const jsx = readJsxElement(src, pos)
+    if (jsx) return { value: wrapSource(jsx.source), end: jsx.end }
+  }
 
   if (ch === '(') {
     const cap = captureFunctionSource(src, pos)

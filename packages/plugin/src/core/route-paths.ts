@@ -16,6 +16,28 @@ const PATH_REPLACEMENTS: Record<string, string> = {
   '/__root__': '/'
 }
 
+/**
+ * 配置文件可能使用的扩展名（不含前导点）
+ * 支持 ts/tsx/js/jsx，与 ROUTER_FILE_EXTENSIONS 对应
+ */
+const CONFIG_EXTS = ['tsx', 'jsx', 'ts', 'js']
+
+/**
+ * 从配置文件路径中检测其实际使用的扩展名（如 .config.tsx、.config.ts）
+ * @returns 完整的配置后缀（如 '.config.tsx'）；无法识别时返回 null
+ */
+function detectConfigExt(
+  configPath: string,
+  identifier: string
+): string | null {
+  // 按长度降序尝试，确保 .config.tsx 优先于 .config.ts 匹配
+  for (const ext of CONFIG_EXTS) {
+    const configExt = `${identifier}${ext}`
+    if (configPath.endsWith(configExt)) return configExt
+  }
+  return null
+}
+
 // ============================================================================
 // 路径工具
 // ============================================================================
@@ -37,19 +59,31 @@ export const getComponentExt = (
   return isTs ? componentExts[0] : (componentExts[1] ?? componentExts[0])
 }
 
+/**
+ * 根据组件路径与指定配置后缀（如 '.config.tsx'）构造配置文件路径
+ */
+function buildConfigFileName(
+  pagePath: string,
+  configExt: string,
+  config: FrameworkConfig,
+  isTs: boolean
+): string {
+  const componentExt = getComponentExt(config.componentExts, isTs)
+  if (pagePath.endsWith(componentExt)) {
+    return pagePath.slice(0, -componentExt.length) + configExt
+  }
+  const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
+  return pagePath.replace(indexExt, `index${configExt}`)
+}
+
 export const getConfigFileName = (
   pagePath: string,
   isTs: boolean,
   config: FrameworkConfig,
   identifier: string
 ): string => {
-  const configExt = `${isTs ? 'ts' : 'js'}`
-  const componentExt = getComponentExt(config.componentExts, isTs)
-  if (pagePath.endsWith(componentExt)) {
-    return pagePath.slice(0, -componentExt.length) + `${identifier}${configExt}`
-  }
-  const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
-  return pagePath.replace(indexExt, `index${identifier}${configExt}`)
+  const configExt = `${identifier}${isTs ? 'ts' : 'js'}`
+  return buildConfigFileName(pagePath, configExt, config, isTs)
 }
 
 export const getCompPathFromConfig = (
@@ -58,10 +92,12 @@ export const getCompPathFromConfig = (
   config: FrameworkConfig,
   identifier: string
 ): string => {
-  const configExt = `${identifier}${isTs ? 'ts' : 'js'}`
-  if (!configPath.endsWith(configExt)) {
+  const configExt = detectConfigExt(configPath, identifier)
+  if (!configExt) {
     throw new Error(
-      `getCompPathFromConfig: expected path ending with "${configExt}", got "${configPath}"`
+      `getCompPathFromConfig: expected path ending with "${identifier}{${CONFIG_EXTS.join(
+        ','
+      )}}", got "${configPath}"`
     )
   }
   const fileName = getBasename(configPath, configExt)
@@ -84,8 +120,8 @@ export const getRawPathFromConfig = (
   isTs: boolean,
   identifier: string
 ): string => {
-  const configExt = `${identifier}${isTs ? 'ts' : 'js'}`
-  if (configPath.endsWith(configExt)) {
+  const configExt = detectConfigExt(configPath, identifier)
+  if (configExt) {
     const fileName = getBasename(configPath, configExt)
     const dirPath = getDirname(configPath).replace(pagesDir, '')
     if (fileName === 'index') {
@@ -93,8 +129,10 @@ export const getRawPathFromConfig = (
     }
     return dirPath ? `${dirPath}/${fileName}` : `/${fileName}`
   }
+  // 回退：按 isTs 推断扩展名进行兜底清理
+  const fallbackExt = `${identifier}${isTs ? 'ts' : 'js'}`
   return (
-    configPath.replace(pagesDir, '').replace(`/index${configExt}`, '') || '/'
+    configPath.replace(pagesDir, '').replace(`/index${fallbackExt}`, '') || '/'
   )
 }
 
@@ -133,6 +171,7 @@ export const normalizePath = (
 
 /**
  * 将 { pagesComponent, pagesConfig } 格式化为 [configPath, pageConfig][] 数组
+ * 尝试所有可能的配置扩展名（ts/tsx、js/jsx）匹配实际存在的配置文件
  */
 export const formatPageModule = (
   pagesString: Record<string, string>,
@@ -141,7 +180,19 @@ export const formatPageModule = (
   config: FrameworkConfig,
   identifier: string
 ): [string, PageConfigBase][] => {
+  // 按 isTs 决定候选扩展名，优先 JSX 变体（更明确）
+  const configExts = isTs
+    ? [`${identifier}tsx`, `${identifier}ts`]
+    : [`${identifier}jsx`, `${identifier}js`]
+
   return Object.keys(pagesString).map(page => {
+    for (const ext of configExts) {
+      const configKey = buildConfigFileName(page, ext, config, isTs)
+      if (pagesModule[configKey]) {
+        return [configKey, pagesModule[configKey]]
+      }
+    }
+    // 未找到配置文件，返回规范 key 与空配置
     const configKey = getConfigFileName(page, isTs, config, identifier)
     return [configKey, pagesModule[configKey] || {}]
   })
