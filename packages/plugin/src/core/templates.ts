@@ -11,7 +11,7 @@ import type { CachedRoute, ConfigImport } from './scanner'
 // ============================================================
 
 export const REACT_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children'> & {
+  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
     type?: 'single' | 'wrap'
   }
 >`
@@ -64,13 +64,21 @@ export const generateReactImportList = (
   lazy: boolean,
   cachedRoutes: Map<string, CachedRoute>
 ): string[] => {
-  if (lazy) return ["import { lazy, Suspense } from 'react'"]
+  if (lazy) {
+    // 全局 lazy: true → 使用 React.lazy + Suspense
+    // 但 router lazy 模式的路由不需要 React.lazy，跳过
+    const hasReactLazyRoutes = Array.from(cachedRoutes.values()).some(
+      r => r.lazyMode !== 'router'
+    )
+    return hasReactLazyRoutes ? ["import { lazy, Suspense } from 'react'"] : []
+  }
 
-  return Array.from(
-    cachedRoutes.values(),
-    route =>
-      getReactComponentInfoTemplates(route.componentName, route.path).import
-  )
+  // 全局 lazy: false → 同步 import，跳过 router lazy 路由
+  return Array.from(cachedRoutes.values(), route =>
+    route.lazyMode === 'router'
+      ? null
+      : getReactComponentInfoTemplates(route.componentName, route.path).import
+  ).filter((s): s is string => s !== null)
 }
 
 export const generateReactComponentList = (
@@ -79,11 +87,12 @@ export const generateReactComponentList = (
 ): string[] => {
   if (!lazy) return []
 
-  return Array.from(
-    cachedRoutes.values(),
-    route =>
-      getReactComponentInfoTemplates(route.componentName, route.path).lazy!
-  )
+  // 全局 lazy: true → 生成 const X = lazy(...)，跳过 router lazy 路由
+  return Array.from(cachedRoutes.values(), route =>
+    route.lazyMode === 'router'
+      ? null
+      : getReactComponentInfoTemplates(route.componentName, route.path).lazy!
+  ).filter((s): s is string => s !== null)
 }
 
 export const generateVueImportList = (

@@ -242,6 +242,93 @@ export const routes: RouteObject[] = [
 ]
 ```
 
+##### hydrateFallbackElement / HydrateFallback (React Router lazy mode)
+
+When the page configuration contains `hydrateFallbackElement` or `HydrateFallback`, the plugin automatically switches the page to [React Router's `lazy` mode](https://reactrouter.com/start/data/lazy):
+
+- **No longer generates** `element` field or synchronous `import` statements
+- **Instead generates** a `lazy` property that dynamically imports the component module and returns `Component`
+- Preserves the original hydrate field for fallback rendering during SSR hydration
+
+In React Router v7, these are **two parallel fields** — you can use either or both:
+
+| Field                    | Type                  | Accepts                       |
+| ------------------------ | --------------------- | ----------------------------- |
+| `hydrateFallbackElement` | `React.ReactNode`     | JSX element `<Loading />`     |
+| `HydrateFallback`        | `React.ComponentType` | Component reference `Loading` |
+
+**Usage 1: hydrateFallbackElement (JSX element)**
+
+The config file extension must be `.config.tsx` or `.config.jsx`:
+
+```tsx
+// src/pages/index.config.tsx
+import Loading from '../components/Loading'
+
+export default defineConfig({
+  hydrateFallbackElement: <Loading />
+})
+```
+
+**Usage 2: HydrateFallback (component reference)**
+
+```tsx
+// src/pages/index.config.tsx
+import Loading from '../components/Loading'
+
+export default defineConfig({
+  HydrateFallback: Loading
+})
+```
+
+Generated route structure (both usages produce the same output, differing only in the hydrate field):
+
+```typescript
+// src/router/autoRouter.tsx
+import type { RouteObject } from 'react-router'
+import Loading from './../components/Loading.tsx'
+
+type PageConfig = Partial<
+  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+    type?: 'single' | 'wrap'
+  }
+>
+
+export const defineConfig = (config: PageConfig) => config
+
+export const routes: RouteObject[] = [
+  {
+    path: '/',
+    children: [
+      {
+        path: '',
+        index: true,
+        hydrateFallbackElement: <Loading />,  // or HydrateFallback: Loading
+        lazy: () => import('../pages/index.tsx').then(m => ({ Component: m.default }))
+      }
+    ]
+  }
+]
+```
+
+**lazy Mode Priority**
+
+| Page Config                                            | Plugin `lazy` Option | Generation Mode                                                     |
+| ------------------------------------------------------ | -------------------- | ------------------------------------------------------------------- |
+| Contains `hydrateFallbackElement` or `HydrateFallback` | Any value            | React Router `lazy` (highest priority, page-level overrides global) |
+| No hydrate config                                      | `true`               | `React.lazy()` + `<Suspense>`                                       |
+| No hydrate config                                      | `false`              | Synchronous `import` + `element`                                    |
+
+**Mixed Scenario**
+
+In the same project, routes with hydrate config use React Router `lazy`, while routes without it follow the global `lazy` option (`React.lazy` or synchronous import). The plugin intelligently determines whether to import `{ lazy, Suspense } from 'react'` — when all routes use React Router `lazy`, it is not imported.
+
+> **Note**
+>
+> - When using `hydrateFallbackElement` with JSX elements, the extension must be `.config.tsx` or `.config.jsx`; when using `HydrateFallback` with component references, the extension can be `.config.ts` or `.config.js`
+> - Imports of fallback components (e.g., `Loading`) are automatically collected, deduplicated, and injected into the generated route file
+> - Do not use lowercase `hydrateFallback` (this field name does not exist in React Router v7; only `HydrateFallback` with capital H and `hydrateFallbackElement` are recognized)
+
 ### Vue Project
 
 #### Install Dependencies

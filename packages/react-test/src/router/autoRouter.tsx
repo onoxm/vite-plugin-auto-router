@@ -6,10 +6,9 @@ import PagesTest from './../pages/test.tsx'
 import PagesRoot from './../pages/__root__.tsx'
 import PagesAC from './../pages/a/c.tsx'
 import PagesA from './../pages/a/index.tsx'
-import PagesAbout from './../pages/about/index.tsx'
+import PagesUser from './../pages/user/index.tsx'
 import PagesLib from './../pages/lib/index.tsx'
 import PagesLibId from './../pages/lib/[id].tsx'
-import PagesUser from './../pages/user/index.tsx'
 import PagesAB from './../pages/a/b/index.tsx'
 import PagesAboutContent from './../pages/about/content/index.tsx'
 import PagesUserId from './../pages/user/[id]/index.tsx'
@@ -17,7 +16,7 @@ import PagesUserIdUid from './../pages/user/[id]/[uid].tsx'
 import { myAction, myLoader } from '../utils'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children'> & {
+  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
     type?: 'single' | 'wrap'
   }
 >
@@ -150,7 +149,11 @@ export const routes: RouteObject[] = [
       },
       {
         path: '/about1',
-        element: <PagesAbout />,
+        HydrateFallback: () => <div>about fallback fallback</div>,
+        lazy: () =>
+          import('../pages/about/index.tsx').then(m => ({
+            Component: m.default
+          })),
         children: [
           {
             path: 'content',

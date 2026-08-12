@@ -11,6 +11,7 @@ import {
 
 export {
   findMatchingBracket,
+  skipStringLiteral,
   skipSpacesAndComments as skipSpaces
 } from '../utils/string-scanner'
 

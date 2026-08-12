@@ -14,9 +14,15 @@ import {
   normalizePathWithWindows,
   writeFile
 } from '../utils'
+import { code } from '../utils/code-fragment'
 import type { GeneratorConfig } from './framework-adapters'
 import { formatRoutesPreview, logRoutesPreview } from './preview'
-import { createBaseRoutes, formatRoutes, replacePaths } from './routes-builder'
+import {
+  createBaseRoutes,
+  formatRoutes,
+  replacePaths,
+  type RouteObject
+} from './routes-builder'
 import { getRoutesCache } from './routes-cache'
 import type { SharedScanContext } from './scanner'
 import { scanAllFiles } from './scanner'
@@ -139,8 +145,16 @@ export async function generateRoutes({
 
   const formattedRoutes = replacePaths(formatRoutes(baseRoutes, config))
 
+  // 后处理：对配置了 hydrateFallback/hydrateFallbackElement 的路由，
+  // 将 element 替换为 React Router 的 lazy 属性，并标记 cachedRoutes
+  const processedRoutes = applyRouterLazyMode(
+    formattedRoutes,
+    config.componentKey,
+    cachedRoutes
+  )
+
   if (dryRun) {
-    const preview = formatRoutesPreview(formattedRoutes, config, {
+    const preview = formatRoutesPreview(processedRoutes, config, {
       cachedRoutes,
       cachedConfigImports,
       routesPath
@@ -156,7 +170,7 @@ export async function generateRoutes({
 
   const temp = config.formatTemplate(
     config.generateTemplate({
-      routes: formattedRoutes,
+      routes: processedRoutes,
       importList,
       componentList,
       isTs,
@@ -177,4 +191,73 @@ export async function generateRoutes({
       totalStart
     )
   }
+}
+
+/**
+ * 将配置了 hydrateFallbackElement / HydrateFallback 的路由从 element 模式
+ * 转换为 React Router lazy 模式。
+ *
+ * 转换规则：
+ * - 检测路由对象上是否有 hydrateFallbackElement 或 HydrateFallback 字段
+ *   （React Router v7 的两个并行字段，前者接收 ReactNode/JSX 元素，
+ *    后者接收 ComponentType/组件引用）
+ * - 如果有，将该路由的 element 字段替换为 lazy CodeFragment：
+ *     () => import('...').then(m => ({ Component: m.default }))
+ * - 同时在 cachedRoutes 中标记 lazyMode='router'，供 importList/componentList 生成时跳过
+ *
+ * 递归处理 children，因为 formatRoutes 可能将 element 移到子 index 路由上。
+ */
+function applyRouterLazyMode(
+  routes: RouteObject[],
+  componentKey: string,
+  cachedRoutes: Map<
+    string,
+    { path: string; componentName: string; lazyMode?: 'router' }
+  >
+): RouteObject[] {
+  return routes.map(route => {
+    const hasHydrateFallback =
+      'hydrateFallbackElement' in route || 'HydrateFallback' in route
+
+    let newRoute = route
+
+    if (hasHydrateFallback) {
+      const elementValue = route[componentKey]
+      if (typeof elementValue === 'string') {
+        const cached = cachedRoutes.get(elementValue)
+        if (cached) {
+          // 标记为 router lazy 模式，供 importList/componentList 生成时跳过
+          cached.lazyMode = 'router'
+
+          // 删除 element 字段，添加 lazy 字段
+          // RouteObject 含 [key: string]: unknown 索引签名，lazy 字段被允许
+          const { [componentKey]: _element, children, ...rest } = route
+          const next = {
+            ...rest,
+            lazy: code(
+              `() => import('${cached.path}').then(m => ({ Component: m.default }))`
+            )
+          } as unknown as RouteObject
+          if (children) {
+            next.children = children as RouteObject[]
+          }
+          newRoute = next
+        }
+      }
+    }
+
+    // 递归处理 children
+    if (newRoute.children) {
+      newRoute = {
+        ...newRoute,
+        children: applyRouterLazyMode(
+          newRoute.children,
+          componentKey,
+          cachedRoutes
+        )
+      }
+    }
+
+    return newRoute
+  })
 }

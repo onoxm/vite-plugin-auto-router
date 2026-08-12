@@ -11,7 +11,7 @@ export default defineConfig({
     tailwindcss(),
     onoVitePluginAutoRoutes({
       lazy: false,
-      configPattern: '**/*.meta.js'
+      configPattern: '**/*.meta.{js,jsx}'
       // hmr: true
     })
   ],

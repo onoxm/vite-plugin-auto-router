@@ -32,6 +32,14 @@ export interface PageConfigBase {
 export interface CachedRoute {
   path: string
   componentName: string
+  /**
+   * React Router lazy 模式标记。
+   * - 'router'：该路由配置了 hydrateFallback/hydrateFallbackElement，
+   *   生成 React Router 的 `lazy` 属性而非 `element` + React.lazy。
+   *   不生成同步 import，也不生成 `const X = lazy(...)` 声明。
+   * - undefined：受全局 lazy 配置控制
+   */
+  lazyMode?: 'router'
 }
 
 export interface ConfigImport {

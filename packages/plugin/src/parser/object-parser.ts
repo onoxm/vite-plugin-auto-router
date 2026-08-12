@@ -8,7 +8,8 @@ import {
   readNumberLiteral,
   readStringLiteral,
   readTemplateLiteral,
-  skipSpaces
+  skipSpaces,
+  skipStringLiteral
 } from './tokenizer'
 
 function wrapSource(src: string) {
@@ -60,13 +61,30 @@ function parseArrowBody(
       }
     }
   }
-  while (
-    pos < src.length &&
-    src[pos] !== ',' &&
-    src[pos] !== '}' &&
-    src[pos] !== ';'
-  )
+  // JSX implicit return: () => <div>...</div>
+  if (src[pos] === '<') {
+    const jsx = readJsxElement(src, pos)
+    if (jsx) {
+      return {
+        source: src.slice(originalPos, jsx.end),
+        end: jsx.end
+      }
+    }
+  }
+  // Fallback: scan for simple expressions (identifiers, numbers, etc.)
+  // Skip strings and stop at comments to avoid including them in the value
+  while (pos < src.length) {
+    const ch = src[pos]
+    if (ch === '"' || ch === "'" || ch === '`') {
+      pos = skipStringLiteral(src, pos)
+      continue
+    }
+    // Stop at comments — they are not part of the value
+    if (ch === '/' && src[pos + 1] === '/') break
+    if (ch === '/' && src[pos + 1] === '*') break
+    if (ch === ',' || ch === '}' || ch === ';') break
     pos++
+  }
   return { source: src.slice(originalPos, pos).trim(), end: pos }
 }
 

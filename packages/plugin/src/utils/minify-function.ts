@@ -177,13 +177,21 @@ export function ensureTrailingCommaInSingleGeneric(str: string): string {
           while (k < str.length && (str[k] === ' ' || str[k] === '\t')) k++
 
           if (k < str.length && str[k] === '>') {
-            const identifier = str.substring(identStart, j)
-            const looksLikeGeneric =
-              /^[A-Z]/.test(identifier) || identifier.length > 1
+            // 区分泛型与 JSX：
+            // - 泛型 <T>(params) => ... 的 > 后面紧跟 ( （函数参数）
+            // - JSX <div>children</div> 的 > 后面跟子节点或 < （闭合标签）
+            // 只有泛型才需要插入逗号消歧义，JSX 元素绝不能修改
+            const afterClose = k + 1
+            const isGeneric = afterClose < str.length && str[afterClose] === '('
+            if (isGeneric) {
+              const identifier = str.substring(identStart, j)
+              const looksLikeGeneric =
+                /^[A-Z]/.test(identifier) || identifier.length > 1
 
-            if (looksLikeGeneric) {
-              parts.push('<', identifier, ',>')
-              return { continue: true, pos: k }
+              if (looksLikeGeneric) {
+                parts.push('<', identifier, ',>')
+                return { continue: true, pos: k }
+              }
             }
           }
 

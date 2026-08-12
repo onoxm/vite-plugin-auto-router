@@ -126,10 +126,10 @@ describe('core/templates - getVueComponentInfoTemplates', () => {
 })
 
 describe('core/templates - generateReactImportList', () => {
-  it('lazy=true 时应返回 lazy 和 Suspense 的 import', () => {
+  it('lazy=true 且无路由时应返回空数组（没有路由需要 lazy/Suspense）', () => {
     const cachedRoutes = createCachedRoutes([])
     const result = generateReactImportList(true, cachedRoutes)
-    expect(result).toEqual(["import { lazy, Suspense } from 'react'"])
+    expect(result).toEqual([])
   })
 
   it('lazy=false 且无路由时应返回空数组', () => {
@@ -152,7 +152,7 @@ describe('core/templates - generateReactImportList', () => {
     expect(result[1]).toContain("'./pages/About'")
   })
 
-  it('lazy=true 时忽略路由内容（只返回基础 import）', () => {
+  it('lazy=true 时有非 router lazy 路由应返回 lazy/Suspense import', () => {
     const cachedRoutes = createCachedRoutes([
       { key: 'home', componentName: 'Home', path: 'pages/Home' }
     ])
@@ -160,6 +160,34 @@ describe('core/templates - generateReactImportList', () => {
     expect(result).toHaveLength(1)
     expect(result[0]).toContain('lazy')
     expect(result[0]).toContain('Suspense')
+  })
+
+  it('lazy=false 时跳过 lazyMode=router 的路由（不生成同步 import）', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'pages/Home' }
+    ])
+    cachedRoutes.get('home')!.lazyMode = 'router'
+    const result = generateReactImportList(false, cachedRoutes)
+    expect(result).toEqual([])
+  })
+
+  it('lazy=true 时全部为 router lazy 路由则不返回 react import', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'pages/Home' }
+    ])
+    cachedRoutes.get('home')!.lazyMode = 'router'
+    const result = generateReactImportList(true, cachedRoutes)
+    expect(result).toEqual([])
+  })
+
+  it('lazy=true 混合场景：router lazy + 普通 lazy 路由', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'pages/Home' },
+      { key: 'about', componentName: 'About', path: 'pages/About' }
+    ])
+    cachedRoutes.get('home')!.lazyMode = 'router'
+    const result = generateReactImportList(true, cachedRoutes)
+    expect(result).toEqual(["import { lazy, Suspense } from 'react'"])
   })
 })
 
@@ -190,6 +218,19 @@ describe('core/templates - generateReactComponentList', () => {
     expect(result[0]).toContain("import('pages/Home')")
     expect(result[1]).toContain('const About = lazy')
     expect(result[1]).toContain("import('pages/About')")
+  })
+
+  it('lazy=true 时跳过 lazyMode=router 的路由（不生成 React.lazy 声明）', () => {
+    const cachedRoutes = createCachedRoutes([
+      { key: 'home', componentName: 'Home', path: 'pages/Home' },
+      { key: 'about', componentName: 'About', path: 'pages/About' }
+    ])
+    cachedRoutes.get('home')!.lazyMode = 'router'
+    const result = generateReactComponentList(true, cachedRoutes)
+
+    expect(result).toHaveLength(1)
+    expect(result[0]).toContain('const About = lazy')
+    expect(result[0]).not.toContain('Home')
   })
 })
 

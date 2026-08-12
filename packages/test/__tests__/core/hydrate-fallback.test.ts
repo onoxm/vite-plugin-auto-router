@@ -131,7 +131,7 @@ describe('hydrateFallbackElement 端到端生成', () => {
     )
   }
 
-  it('使用 .config.tsx 扩展名生成 hydrateFallbackElement', async () => {
+  it('使用 .config.tsx 扩展名生成 hydrateFallbackElement（触发 router lazy 模式）', async () => {
     setupProject('tsx')
     const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
 
@@ -151,10 +151,20 @@ describe('hydrateFallbackElement 端到端生成', () => {
 
     // JSX 值正确输出到路由文件
     expect(content).toContain('hydrateFallbackElement: <Loading />')
-    // 组件 import 正确生成
+    // hydrateFallbackElement 引用的组件 import 正确生成
     expect(content).toContain("import Loading from '../components/Loading'")
-    // 主组件 element 正常生成（index.tsx 对应组件名为 Pages）
-    expect(content).toMatch(/element: <Pages\b/)
+    // 配置了 hydrateFallbackElement → 使用 React Router lazy 属性
+    expect(content).toContain(
+      "lazy: () => import('../pages/index.tsx').then(m => ({ Component: m.default }))"
+    )
+    // 不应生成 element 字段（已被 lazy 替代）
+    expect(content).not.toMatch(/element:\s*<Pages/)
+    // 不应生成页面组件的同步 import（因为走 lazy 动态 import）
+    expect(content).not.toMatch(/import\s+Pages\s+from/)
+    // 不应生成 React.lazy 声明（因为不是全局 lazy 模式）
+    expect(content).not.toMatch(/const\s+Pages\s*=\s*lazy/)
+    // 不应引入 react 的 lazy/Suspense
+    expect(content).not.toMatch(/import\s*\{[^}]*lazy/)
   })
 
   it('使用 .config.ts 扩展名生成 hydrateFallbackElement（兼容性）', async () => {
@@ -176,5 +186,157 @@ describe('hydrateFallbackElement 端到端生成', () => {
     const content = fs.readFileSync(routesPath, 'utf-8')
     expect(content).toContain('hydrateFallbackElement: <Loading />')
     expect(content).toContain("import Loading from '../components/Loading'")
+    expect(content).toContain(
+      "lazy: () => import('../pages/index.tsx').then(m => ({ Component: m.default }))"
+    )
+  })
+
+  it('混合场景：hydratedRoute 走 router lazy，普通 route 走 React.lazy（全局 lazy:true）', async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ono-hydrate-mix-'))
+    fs.writeFileSync(path.join(tmpDir, 'tsconfig.json'), '{}')
+    fs.mkdirSync(path.join(tmpDir, 'src/pages'), { recursive: true })
+    fs.mkdirSync(path.join(tmpDir, 'src/components'), { recursive: true })
+
+    // 两个页面：index 配置了 hydrateFallbackElement，about 没有
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/pages/index.tsx'),
+      `export default function Home() { return null }\n`
+    )
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/pages/about.tsx'),
+      `export default function About() { return null }\n`
+    )
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/components/Loading.tsx'),
+      `export default function Loading() { return null }\n`
+    )
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/pages/index.config.tsx'),
+      `import Loading from '../components/Loading'\n\nexport default {\n  hydrateFallbackElement: <Loading />\n}\n`
+    )
+    // about 没有配置文件 → 全局 lazy:true 控制 → React.lazy
+
+    const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
+    await generateRoutes({
+      routesPath,
+      lazy: true,
+      isTs: true,
+      keepHome: false,
+      keepRoot: false,
+      config: reactAdapter,
+      configPattern: DEFAULT_CONFIG_PATTERN,
+      resolvedPagesDir: path.join(tmpDir, 'src/pages'),
+      projectRoot: tmpDir
+    })
+
+    const content = fs.readFileSync(routesPath, 'utf-8')
+
+    // index 路由：router lazy 模式（lazy 属性 + hydrateFallbackElement）
+    expect(content).toContain('hydrateFallbackElement: <Loading />')
+    expect(content).toContain(
+      "lazy: () => import('../pages/index.tsx').then(m => ({ Component: m.default }))"
+    )
+    // index 不走 React.lazy（组件名可能是 Pages 或 Home）
+    expect(content).not.toMatch(/const\s+(Pages|Home)\s*=\s*lazy/)
+
+    // about 路由：React.lazy 模式（Suspense 包裹）
+    expect(content).toMatch(/const\s+PagesAbout\s*=\s*lazy\(/)
+    expect(content).toMatch(/<Suspense><PagesAbout\s*\/><\/Suspense>/)
+
+    // 全局 react import 存在（因为 about 需要 lazy/Suspense）
+    expect(content).toMatch(
+      /import\s*\{\s*lazy,\s*Suspense\s*\}\s*from\s*'react'/
+    )
+
+    // index 页面组件不应被同步 import
+    expect(content).not.toMatch(/import\s+Home\s+from/)
+  })
+
+  it('全局 lazy:true 且所有路由都配置了 hydrateFallbackElement → 不引入 react lazy/Suspense', async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ono-hydrate-all-'))
+    fs.writeFileSync(path.join(tmpDir, 'tsconfig.json'), '{}')
+    fs.mkdirSync(path.join(tmpDir, 'src/pages'), { recursive: true })
+    fs.mkdirSync(path.join(tmpDir, 'src/components'), { recursive: true })
+
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/pages/index.tsx'),
+      `export default function Home() { return null }\n`
+    )
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/components/Loading.tsx'),
+      `export default function Loading() { return null }\n`
+    )
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/pages/index.config.tsx'),
+      `import Loading from '../components/Loading'\n\nexport default {\n  hydrateFallbackElement: <Loading />\n}\n`
+    )
+
+    const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
+    await generateRoutes({
+      routesPath,
+      lazy: true,
+      isTs: true,
+      keepHome: false,
+      keepRoot: false,
+      config: reactAdapter,
+      configPattern: DEFAULT_CONFIG_PATTERN,
+      resolvedPagesDir: path.join(tmpDir, 'src/pages'),
+      projectRoot: tmpDir
+    })
+
+    const content = fs.readFileSync(routesPath, 'utf-8')
+
+    // 所有路由都是 router lazy → 不需要 react 的 lazy/Suspense
+    expect(content).not.toMatch(/from\s*'react'/)
+    expect(content).toContain(
+      "lazy: () => import('../pages/index.tsx').then(m => ({ Component: m.default }))"
+    )
+  })
+
+  it('HydrateFallback（大写 H，组件类型）也触发 router lazy 模式', async () => {
+    // React Router v7 中两个并行字段：
+    //   hydrateFallbackElement: React.ReactNode（接收 JSX 元素 <Loading />）
+    //   HydrateFallback: React.ComponentType（接收组件引用 Loading）
+    // 两者都应触发 router lazy 模式
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ono-hydrate-case-'))
+    fs.writeFileSync(path.join(tmpDir, 'tsconfig.json'), '{}')
+    fs.mkdirSync(path.join(tmpDir, 'src/pages'), { recursive: true })
+    fs.mkdirSync(path.join(tmpDir, 'src/components'), { recursive: true })
+
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/pages/index.tsx'),
+      `export default function Home() { return null }\n`
+    )
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/components/Loading.tsx'),
+      `export default function Loading() { return null }\n`
+    )
+    // HydrateFallback 接收组件引用（不是 JSX 元素）
+    fs.writeFileSync(
+      path.join(tmpDir, 'src/pages/index.config.tsx'),
+      `import Loading from '../components/Loading'\n\nexport default {\n  HydrateFallback: Loading\n}\n`
+    )
+
+    const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
+    await generateRoutes({
+      routesPath,
+      lazy: false,
+      isTs: true,
+      keepHome: false,
+      keepRoot: false,
+      config: reactAdapter,
+      configPattern: DEFAULT_CONFIG_PATTERN,
+      resolvedPagesDir: path.join(tmpDir, 'src/pages'),
+      projectRoot: tmpDir
+    })
+
+    const content = fs.readFileSync(routesPath, 'utf-8')
+    // 大写 HydrateFallback 也应触发 router lazy 模式
+    expect(content).toContain('HydrateFallback: Loading')
+    expect(content).toContain(
+      "lazy: () => import('../pages/index.tsx').then(m => ({ Component: m.default }))"
+    )
+    // 不应生成 element 字段
+    expect(content).not.toMatch(/element:\s*<Pages/)
   })
 })
