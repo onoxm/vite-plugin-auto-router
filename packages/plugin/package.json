@@ -8,7 +8,7 @@
     "vite"
   ],
   "license": "MIT",
-  "author": "ono",
+  "author": "onoxm",
   "files": [
     "dist",
     "README.md"
@@ -29,6 +29,9 @@
     "./vue": {
       "import": "./dist/vue.js",
       "types": "./dist/src/vue.d.ts"
+    },
+    "./virtual": {
+      "types": "./dist/src/virtual.d.ts"
     }
   },
   "publishConfig": {

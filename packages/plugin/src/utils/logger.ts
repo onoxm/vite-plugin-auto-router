@@ -19,7 +19,7 @@ function formatMessage(
   message: string,
   error?: unknown
 ): string {
-  let result = `[ono-auto-router] ${prefix}: ${message}`
+  let result = `[onoxm-auto-router] ${prefix}: ${message}`
   if (error) {
     if (error instanceof Error) {
       result += `\n  Error: ${error.message}`
@@ -35,7 +35,7 @@ function formatMessage(
 
 export function log(message: string): void {
   if (options.silent) return
-  console.log(`[ono-auto-router] ${message}`)
+  console.log(`[onoxm-auto-router] ${message}`)
 }
 
 export function warn(message: string, error?: unknown): void {
@@ -50,11 +50,11 @@ export function logError(message: string, error?: unknown): void {
 
 export function debug(message: string): void {
   if (!options.verbose || options.silent) return
-  console.debug(`[ono-auto-router] DEBUG: ${message}`)
+  console.debug(`[onoxm-auto-router] DEBUG: ${message}`)
 }
 
 export function logWithTime(message: string, startTime: number): void {
   if (options.silent) return
   const duration = Date.now() - startTime
-  console.log(`[ono-auto-router] ${message} (${duration}ms)`)
+  console.log(`[onoxm-auto-router] ${message} (${duration}ms)`)
 }

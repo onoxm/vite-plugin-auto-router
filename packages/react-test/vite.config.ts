@@ -15,6 +15,7 @@ export default defineConfig({
     tailwindcss(),
     autoRoutes({
       lazy: false,
+      virtualModule: true,
       // 格式化示例（可选）
       onGenerated: filePaths => {
         for (const filePath of filePaths) {

@@ -3,7 +3,7 @@
  * @description 提供创建插件的核心逻辑：插件生命周期接入与生成参数构造。
  *              HMR 调度逻辑（文件过滤、防抖重建、watcher 生命周期）在 ./hmr-controller.ts 中。
  */
-import type { Plugin, ResolvedConfig } from 'vite'
+import { normalizePath, type Plugin, type ResolvedConfig } from 'vite'
 import {
   generateRoutesTemplate,
   type GenerateRoutesTemplateParams
@@ -18,10 +18,13 @@ import {
   DEFAULT_LAZY,
   DEFAULT_PAGES_DIR,
   formatPagesDir,
+  formatRoutesFile,
   HMR_DEBOUNCE_MS,
   invalidateFileCache,
   logError,
-  setLoggerOptions
+  setLoggerOptions,
+  useTs,
+  warn
 } from '../utils'
 import { createHmrController } from './hmr-controller'
 import type { OnoVitePluginOptionsBase } from './types'
@@ -29,6 +32,8 @@ import type { OnoVitePluginOptionsBase } from './types'
 export function createVitePlugin(framework: 'react' | 'vue') {
   return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptionsBase) {
     let generationParams: GenerateRoutesTemplateParams | null = null
+    let virtualCode: string | null = null
+    let resolvedRoutesPath: string | null = null
 
     const {
       pagesDir = DEFAULT_PAGES_DIR,
@@ -41,28 +46,56 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       configPattern = DEFAULT_CONFIG_PATTERN,
       onGenerated,
       log: logHmr = false,
-      dryRun = false
+      dryRun = false,
+      virtualModule = false
     } = options || {}
+
+    const virtualId = `virtual:onoxm-auto-router/${framework}`
+
+    const userOpts = options || {}
+    if (virtualModule) {
+      if (userOpts.routesFile)
+        warn('routesFile is ignored when virtualModule is enabled')
+      if (userOpts.onGenerated)
+        warn('onGenerated is ignored when virtualModule is enabled')
+      if (userOpts.dryRun)
+        warn(
+          'dryRun is ignored when virtualModule is enabled, please use log: "tree" instead'
+        )
+      if (userOpts.hmrDebounceMs !== undefined)
+        warn('hmrDebounceMs is ignored when virtualModule is enabled')
+    }
+
+    const effectiveDryRun = virtualModule ? false : dryRun
+    const effectiveHmrDebounceMs = virtualModule
+      ? HMR_DEBOUNCE_MS
+      : hmrDebounceMs
 
     const controller = createHmrController({
       framework,
       pagesDir,
       configPattern,
       hmr,
-      hmrDebounceMs,
+      hmrDebounceMs: effectiveHmrDebounceMs,
       logHmr,
       getResolvedParams: () => generationParams,
       generate: generateRoutesTemplate,
-      invalidateCache: invalidateFileCache
+      invalidateCache: invalidateFileCache,
+      virtualModule
     })
 
     return {
-      name: 'ono-vite-plugin-auto-router',
+      name: 'onoxm-vite-plugin-auto-router',
       configResolved(resolvedConfig: ResolvedConfig) {
         const projectRoot = resolvedConfig.root
         const formattedPagesDir = formatPagesDir(pagesDir)
 
-        setLoggerOptions({ verbose: logHmr })
+        setLoggerOptions({ verbose: logHmr === 'tree' })
+
+        const isTs = useTs(projectRoot)
+        resolvedRoutesPath = normalizePath(
+          formatRoutesFile(framework, projectRoot, routesFile, isTs)
+        )
 
         generationParams = {
           framework,
@@ -75,14 +108,37 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           configPattern,
           onGenerated,
           log: logHmr,
-          dryRun
+          dryRun: effectiveDryRun,
+          virtualModule,
+          onCodeGenerated: (code: string) => {
+            virtualCode = code
+          }
         }
 
         controller.resolvePaths(projectRoot)
 
-        generateRoutesTemplate(generationParams).catch(err => {
-          logError('Failed to generate routes:', err)
-        })
+        if (!virtualModule) {
+          generateRoutesTemplate(generationParams).catch(err => {
+            logError('Failed to generate routes:', err)
+          })
+        }
+      },
+      async buildStart() {
+        if (virtualModule && generationParams) {
+          await generateRoutesTemplate(generationParams).catch(err => {
+            logError('Failed to generate routes:', err)
+          })
+        }
+      },
+      resolveId(id) {
+        if (virtualModule && id === virtualId && resolvedRoutesPath) {
+          return resolvedRoutesPath
+        }
+      },
+      load(id) {
+        if (virtualModule && resolvedRoutesPath && id === resolvedRoutesPath) {
+          return virtualCode ?? '// routes not ready yet'
+        }
       },
       configureServer(server) {
         controller.setup(server)

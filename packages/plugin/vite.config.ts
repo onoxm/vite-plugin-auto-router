@@ -1,6 +1,22 @@
+import { copyFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import dts from 'vite-plugin-dts'
+
+/**
+ * 拷贝已有的 .d.ts 文件到 dist（vite-plugin-dts 只从 .ts 生成 .d.ts，不拷贝已有声明文件）
+ */
+function copyVirtualDts(): Plugin {
+  return {
+    name: 'copy-virtual-dts',
+    closeBundle() {
+      const src = resolve(__dirname, 'src/virtual.d.ts')
+      const dest = resolve(__dirname, 'dist/src/virtual.d.ts')
+      mkdirSync(resolve(__dirname, 'dist/src'), { recursive: true })
+      copyFileSync(src, dest)
+    }
+  }
+}
 
 export default defineConfig({
   build: {
@@ -38,11 +54,13 @@ export default defineConfig({
     }
   },
   plugins: [
+    copyVirtualDts(),
     dts({
       include: [
         'src/index.ts',
         'src/react.ts',
         'src/vue.ts',
+        'src/virtual.d.ts',
         'src/vite-plugin/**/*.ts'
       ],
       compilerOptions: {

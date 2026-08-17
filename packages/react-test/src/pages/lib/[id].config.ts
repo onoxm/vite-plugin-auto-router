@@ -1,4 +1,4 @@
-import { defineConfig } from '@/router/autoRouter'
+import { defineConfig } from 'virtual:onoxm-auto-router/react'
 import { myAction, myLoader } from '../../utils'
 
 const name = 'lib'

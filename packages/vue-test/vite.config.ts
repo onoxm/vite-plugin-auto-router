@@ -19,6 +19,7 @@ export default defineConfig({
       pagesDir: './src/views',
       lazy: false,
       configPattern: '**/*.meta.ts',
+      virtualModule: true,
       // hmr: false
       onGenerated: filePaths => {
         for (const filePath of filePaths) {

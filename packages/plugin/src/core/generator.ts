@@ -41,10 +41,14 @@ export interface GenerateRoutesParams {
   incremental?: boolean
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
-  /** 是否输出路由生成日志 */
-  log?: boolean
+  /** 输出路由结构到控制台 */
+  log?: false | 'tree'
   /** 预览模式：true 表示只输出路由结构到控制台，不写入文件 */
   dryRun?: boolean
+  /** 虚拟模块模式：不写盘，通过回调返回生成的代码 */
+  virtualModule?: boolean
+  /** 虚拟模块模式下，生成代码的回调 */
+  onCodeGenerated?: (code: string) => void
 }
 
 /**
@@ -66,7 +70,9 @@ export async function generateRoutes({
   incremental = false,
   changedFiles = [],
   log = false,
-  dryRun = false
+  dryRun = false,
+  virtualModule = false,
+  onCodeGenerated
 }: GenerateRoutesParams) {
   const totalStart = Date.now()
   debug(`Starting route generation${incremental ? ' (incremental)' : ''}`)
@@ -153,13 +159,16 @@ export async function generateRoutes({
     cachedRoutes
   )
 
-  if (dryRun) {
+  if (log === 'tree') {
     const preview = formatRoutesPreview(processedRoutes, config, {
       cachedRoutes,
       cachedConfigImports,
       routesPath
     })
     logRoutesPreview(preview)
+  }
+
+  if (dryRun) {
     return
   }
 
@@ -183,9 +192,13 @@ export async function generateRoutes({
     lazy
   )
 
-  await writeFile(routesPath, temp)
+  if (virtualModule) {
+    onCodeGenerated?.(temp)
+  } else {
+    await writeFile(routesPath, temp)
+  }
 
-  if (!incremental || log) {
+  if (log) {
     logWithTime(
       `Route generation completed (${cachedRoutes.size} routes)`,
       totalStart

@@ -37,10 +37,14 @@ export interface GenerateRoutesTemplateParams {
   incremental?: boolean
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
-  /** 是否输出路由生成日志 */
-  log?: boolean
+  /** 输出路由结构到控制台 */
+  log?: false | 'tree'
   /** 预览模式：true 表示只输出路由结构到控制台，不写入文件 */
   dryRun?: boolean
+  /** 虚拟模块模式：不写盘，通过回调返回生成的代码 */
+  virtualModule?: boolean
+  /** 虚拟模块模式下，生成代码的回调 */
+  onCodeGenerated?: (code: string) => void
 }
 
 export const generateRoutesTemplate = async ({
@@ -56,7 +60,9 @@ export const generateRoutesTemplate = async ({
   incremental = false,
   changedFiles = [],
   log = false,
-  dryRun = false
+  dryRun = false,
+  virtualModule = false,
+  onCodeGenerated
 }: GenerateRoutesTemplateParams) => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
@@ -64,7 +70,7 @@ export const generateRoutesTemplate = async ({
     await fs.promises.access(resolvedPagesDir)
   } catch {
     throw new Error(
-      `[ono-auto-router] Pages directory not found: ${resolvedPagesDir}\n` +
+      `[onoxm-auto-router] Pages directory not found: ${resolvedPagesDir}\n` +
         `  Please verify:\n` +
         `    1. The "pagesDir" option in your Vite config (current: "${pagesDir}")\n` +
         `    2. Create the directory if it does not exist yet`
@@ -83,7 +89,7 @@ export const generateRoutesTemplate = async ({
   const parsedRoutesPath = path.parse(formattedRoutesFile)
   const routesDir = path.join(parsedRoutesPath.dir, parsedRoutesPath.name)
 
-  if (!incremental && !dryRun) {
+  if (!incremental && !dryRun && !virtualModule) {
     deleteRoutesFile(routesDir)
   }
 
@@ -100,10 +106,12 @@ export const generateRoutesTemplate = async ({
     incremental,
     changedFiles,
     log,
-    dryRun
+    dryRun,
+    virtualModule,
+    onCodeGenerated
   })
 
-  if (!dryRun) {
+  if (!dryRun && !virtualModule) {
     await onGenerated?.([formattedRoutesFile])
   }
 }

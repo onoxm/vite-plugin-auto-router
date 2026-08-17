@@ -31,13 +31,15 @@ export interface HmrControllerOptions {
   configPattern: string
   hmr: boolean
   hmrDebounceMs: number
-  logHmr: boolean
+  logHmr: false | 'tree'
   /** 惰性获取生成参数（configResolved 后才可用） */
   getResolvedParams: () => GenerateRoutesTemplateParams | null
   /** 注入生成函数，便于未来 mock 测试 */
   generate: (params: GenerateRoutesTemplateParams) => Promise<void>
   /** 注入缓存失效函数 */
   invalidateCache: (file: string) => void
+  /** 虚拟模块模式：重生成后发送 full-reload 而非依赖文件 watcher */
+  virtualModule: boolean
 }
 
 export interface HmrController {
@@ -63,7 +65,8 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
     logHmr,
     getResolvedParams,
     generate,
-    invalidateCache
+    invalidateCache,
+    virtualModule
   } = opts
 
   let hmrTimer: ReturnType<typeof setTimeout> | null = null
@@ -73,6 +76,7 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
   let configExts: string[] | null = null
   let isGenerating = false
   let pendingChangedFiles: string[] | null = null
+  let server: ViteDevServer | null = null
   const changedFilesSet = new Set<string>()
 
   const isRouteFile = (filePath: string): boolean => {
@@ -106,6 +110,9 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
     isGenerating = true
     try {
       await generate({ ...resolvedParams, incremental: true, changedFiles })
+      if (virtualModule && server) {
+        server.ws.send({ type: 'full-reload' })
+      }
     } catch (err) {
       logError('Failed to regenerate routes:', err)
     } finally {
@@ -150,7 +157,8 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
     configExts = extractConfigExtsFromPattern(configPattern)
   }
 
-  const setup = (server: ViteDevServer) => {
+  const setup = (srv: ViteDevServer) => {
+    server = srv
     if (!hmr) return
     if (!getResolvedParams()) return
 
@@ -161,9 +169,9 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
     server.watcher.on('unlink', scheduleRebuild)
 
     teardownWatchers = () => {
-      server.watcher.off('add', scheduleRebuild)
-      server.watcher.off('change', scheduleRebuild)
-      server.watcher.off('unlink', scheduleRebuild)
+      server?.watcher.off('add', scheduleRebuild)
+      server?.watcher.off('change', scheduleRebuild)
+      server?.watcher.off('unlink', scheduleRebuild)
       if (hmrTimer) {
         clearTimeout(hmrTimer)
         hmrTimer = null
@@ -176,6 +184,7 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
       teardownWatchers()
       teardownWatchers = null
     }
+    server = null
   }
 
   return { resolvePaths, setup, teardown, scheduleRebuild, isRouteFile }
