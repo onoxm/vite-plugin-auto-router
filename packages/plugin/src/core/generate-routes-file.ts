@@ -37,9 +37,9 @@ export interface GenerateRoutesTemplateParams {
   incremental?: boolean
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
-  /** 输出路由结构到控制台 */
+  /** 输出路由树形结构到控制台，与是否写盘无关 */
   log?: false | 'tree'
-  /** 预览模式：true 表示只输出路由结构到控制台，不写入文件 */
+  /** 仅控制是否写盘：true 表示跳过文件写入，不影响打印 */
   dryRun?: boolean
   /** 虚拟模块模式：不写盘，通过回调返回生成的代码 */
   virtualModule?: boolean

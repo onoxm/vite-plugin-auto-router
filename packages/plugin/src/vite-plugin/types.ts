@@ -94,6 +94,13 @@ export interface OnoVitePluginOptionsBase {
    * `virtualModule: false`, but this mode will be completely removed in v1.0.0.
    */
   onGenerated?: (filePaths: string[]) => Promise<void> | void
+  /**
+   * 控制是否在控制台输出路由树形预览，与是否写盘无关。
+   * - `false`（默认）：不输出
+   * - `'tree'`：输出可读的路由树形结构、组件列表、配置导入及目标文件路径
+   *
+   * 注意：此参数仅负责打印预览，不影响文件写入；写盘由 `dryRun` / `virtualModule` 控制。
+   */
   log?: false | 'tree'
   /**
    * @deprecated This option will be removed in v1.0.0.

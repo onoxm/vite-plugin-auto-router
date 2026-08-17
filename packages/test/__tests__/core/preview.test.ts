@@ -32,7 +32,7 @@ describe('core/preview', () => {
         ])
       })
       const result = formatRoutesPreview(routes, reactAdapter, ctx)
-      expect(result).toContain('Dry run preview (2 routes, 1 components)')
+      expect(result).toContain('Routes preview (2 routes, 1 components)')
     })
 
     it('should count nested routes recursively', () => {
@@ -47,7 +47,7 @@ describe('core/preview', () => {
       ]
       const ctx = makeCtx()
       const result = formatRoutesPreview(routes, reactAdapter, ctx)
-      expect(result).toContain('Dry run preview (4 routes, 0 components)')
+      expect(result).toContain('Routes preview (4 routes, 0 components)')
     })
   })
 
@@ -244,20 +244,18 @@ describe('core/preview', () => {
   })
 
   describe('formatRoutesPreview - 目标路径', () => {
-    it('should include target path with dry-run note', () => {
+    it('should include target routes file path', () => {
       const routes: RouteObject[] = [{ path: '/' }]
       const ctx = makeCtx({ routesPath: 'src/autoRouter.tsx' })
       const result = formatRoutesPreview(routes, reactAdapter, ctx)
-      expect(result).toContain(
-        'Would write to: src/autoRouter.tsx (skipped in dry-run mode)'
-      )
+      expect(result).toContain('Routes file: src/autoRouter.tsx')
     })
 
     it('should reflect custom routesPath', () => {
       const routes: RouteObject[] = [{ path: '/' }]
       const ctx = makeCtx({ routesPath: 'src/router/routes.ts' })
       const result = formatRoutesPreview(routes, reactAdapter, ctx)
-      expect(result).toContain('Would write to: src/router/routes.ts')
+      expect(result).toContain('Routes file: src/router/routes.ts')
     })
   })
 
@@ -301,13 +299,13 @@ describe('core/preview', () => {
         routesPath: 'src/autoRouter.ts'
       })
       const result = formatRoutesPreview(routes, vueAdapter, ctx)
-      expect(result).toContain('Dry run preview (4 routes, 4 components)')
+      expect(result).toContain('Routes preview (4 routes, 4 components)')
       expect(result).toContain('(index)')
       expect(result).toContain('Home')
       expect(result).toContain('/users')
       expect(result).toContain(':id')
       expect(result).toContain('UserDetail')
-      expect(result).toContain('Would write to: src/autoRouter.ts')
+      expect(result).toContain('Routes file: src/autoRouter.ts')
     })
   })
 
@@ -316,7 +314,7 @@ describe('core/preview', () => {
       const routes: RouteObject[] = []
       const ctx = makeCtx()
       const result = formatRoutesPreview(routes, reactAdapter, ctx)
-      expect(result).toContain('Dry run preview (0 routes, 0 components)')
+      expect(result).toContain('Routes preview (0 routes, 0 components)')
       expect(result).toContain('Routes:')
     })
   })

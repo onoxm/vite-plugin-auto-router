@@ -27,6 +27,7 @@ import {
   warn
 } from '../utils'
 import { createHmrController } from './hmr-controller'
+import { ensureVirtualModuleTypes } from './ensure-virtual-types'
 import type { OnoVitePluginOptionsBase } from './types'
 
 export function createVitePlugin(framework: 'react' | 'vue') {
@@ -96,6 +97,12 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         resolvedRoutesPath = normalizePath(
           formatRoutesFile(framework, projectRoot, routesFile, isTs)
         )
+
+        // 虚拟模块模式 + TS 项目：自动注入 vite-env.d.ts 类型声明，
+        // 让 `import { routes } from 'virtual:onoxm-auto-router/react'` 等命名导入通过 TS 检查
+        if (virtualModule && isTs) {
+          ensureVirtualModuleTypes(projectRoot)
+        }
 
         generationParams = {
           framework,

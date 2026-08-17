@@ -1,7 +1,8 @@
 /**
- * Dry-run 预览模式
+ * log:'tree' 路由预览
  * @description 将 RouteObject[] 渲染为可读的树形摘要字符串，
- *              供 dryRun 模式下在控制台输出，不写入任何文件。
+ *              供 log: 'tree' 模式下在控制台输出路由树形结构。
+ *              与是否写盘无关，仅由 log 参数控制是否打印。
  *              纯函数实现：所有数据通过参数传入，无 fs/path 依赖。
  */
 
@@ -106,7 +107,7 @@ export function formatRoutesPreview(
 
   const lines: string[] = []
   lines.push(
-    `Dry run preview (${routeCount} routes, ${componentCount} components)`
+    `Routes preview (${routeCount} routes, ${componentCount} components)`
   )
   lines.push('')
   lines.push('Routes:')
@@ -125,7 +126,7 @@ export function formatRoutesPreview(
   }
 
   lines.push('')
-  lines.push(`Would write to: ${ctx.routesPath} (skipped in dry-run mode)`)
+  lines.push(`Routes file: ${ctx.routesPath}`)
 
   return lines.join('\n')
 }
