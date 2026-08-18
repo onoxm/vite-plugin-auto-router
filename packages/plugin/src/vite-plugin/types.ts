@@ -34,6 +34,10 @@ export interface OnoVitePluginOptionsBase {
   keepHome?: boolean
   keepRoot?: boolean
   lazy?: boolean
+  /**
+   * @deprecated This option will be removed in v1.0.0. HMR is now enabled by default
+   * and no longer requires manual configuration. Simply remove this option.
+   */
   hmr?: boolean
   /**
    * @deprecated This option will be removed in v1.0.0.
