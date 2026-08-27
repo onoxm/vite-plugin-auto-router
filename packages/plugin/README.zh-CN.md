@@ -11,10 +11,10 @@
 - 约定式路由，按目录结构自动映射
 - 支持动态路由 `[id]` 语法
 - `home` 页面路径自动转换为 `/`（可配置）
-- `__root__` 页面作为根路由容器（可配置）
-- 可配置懒加载和热更新
+- `__root__` 页面作为根路由容器，包裹所有其他路由（可配置）
+- 零配置热更新
 - 支持页面级配置文件
-- 虚拟模块模式：通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供路由代码，不写盘
+- 虚拟模块模式：通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供路由代码，零文件残留
 - 虚拟模块模式下自动注入 `vite-env.d.ts` 类型声明，TypeScript 类型安全开箱即用
 - TypeScript 类型安全
 
@@ -106,7 +106,7 @@ src/
 
 ```typescript
 // src/pages/user/index.config.ts
-import { defineConfig } from '../../router/autoRouter'
+import { defineConfig } from 'virtual:onoxm-auto-router/react'
 
 export default defineConfig({
   type: 'single'
@@ -116,13 +116,13 @@ export default defineConfig({
 生成的路由结构：
 
 ```typescript
-// src/router/autoRouter.tsx
+// virtual:onoxm-auto-router/react
 import type { RouteObject } from 'react-router'
-import Pages404 from './../pages/404.tsx'
-import Pages from './../pages/index.tsx'
-import PagesRoot from './../pages/__root__.tsx'
-import PagesUser from './../pages/user/index.tsx'
-import PagesUserId from './../pages/user/[id]/index.tsx'
+import Pages404 from './pages/404.tsx'
+import Pages from './pages/index.tsx'
+import PagesRoot from './pages/__root__.tsx'
+import PagesUser from './pages/user/index.tsx'
+import PagesUserId from './pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
   Omit<RouteObject, 'Component' | 'element' | 'children'> & {
@@ -178,7 +178,7 @@ export const routes: RouteObject[] = [
 
 ```typescript
 // src/pages/user/index.config.ts
-import { defineConfig } from '../../router/autoRouter'
+import { defineConfig } from 'virtual:onoxm-auto-router/react'
 
 export default defineConfig({
   type: 'wrap'
@@ -188,13 +188,13 @@ export default defineConfig({
 生成的路由结构：
 
 ```typescript
-// src/router/autoRouter.tsx
+// virtual:onoxm-auto-router/react
 import type { RouteObject } from 'react-router'
-import Pages404 from './../pages/404.tsx'
-import Pages from './../pages/index.tsx'
-import PagesRoot from './../pages/__root__.tsx'
-import PagesUser from './../pages/user/index.tsx'
-import PagesUserId from './../pages/user/[id]/index.tsx'
+import Pages404 from './pages/404.tsx'
+import Pages from './pages/index.tsx'
+import PagesRoot from './pages/__root__.tsx'
+import PagesUser from './pages/user/index.tsx'
+import PagesUserId from './pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
   Omit<RouteObject, 'Component' | 'element' | 'children'> & {
@@ -282,9 +282,9 @@ export default defineConfig({
 生成的路由结构（两种用法生成结果相同，仅 hydrate 字段不同）：
 
 ```typescript
-// src/router/autoRouter.tsx
+// virtual:onoxm-auto-router/react
 import type { RouteObject } from 'react-router'
-import Loading from './../components/Loading.tsx'
+import Loading from './components/Loading.tsx'
 
 type PageConfig = Partial<
   Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
@@ -302,7 +302,7 @@ export const routes: RouteObject[] = [
         path: '',
         index: true,
         hydrateFallbackElement: <Loading />,  // 或 HydrateFallback: Loading
-        lazy: () => import('../pages/index.tsx').then(m => ({ Component: m.default }))
+        lazy: () => import('./pages/index.tsx').then(m => ({ Component: m.default }))
       }
     ]
   }
@@ -324,7 +324,7 @@ export const routes: RouteObject[] = [
 > **注意**
 >
 > - 使用 `hydrateFallbackElement` + JSX 元素时，扩展名必须为 `.config.tsx` 或 `.config.jsx`；使用 `HydrateFallback` + 组件引用时，扩展名可为 `.config.ts` 或 `.config.js`
-> - fallback 组件（如 `Loading`）的 import 会自动收集并去重后注入到生成的路由文件
+> - fallback 组件（如 `Loading`）的 import 会自动收集并去重后注入到生成的路由代码
 > - 不要使用小写 `hydrateFallback`（React Router v7 中不存在此字段名，只识别大写 `HydrateFallback` 和 `hydrateFallbackElement`）
 
 ### Vue 项目
@@ -394,7 +394,7 @@ src/
 
 ```typescript
 // src/views/user/index.meta.ts
-import { defineConfig } from '../../router/autoRouter'
+import { defineConfig } from 'virtual:onoxm-auto-router/vue'
 
 export default defineConfig({
   type: 'single'
@@ -404,12 +404,12 @@ export default defineConfig({
 生成的路由结构：
 
 ```typescript
-// src/router/autoRouter.ts
+// virtual:onoxm-auto-router/vue
 import type { RouteRecordRaw } from 'vue-router'
-import Views404 from './../views/404.vue'
-import ViewsHome from './../views/home/index.vue'
-import ViewsUser from './../views/user/index.vue'
-import ViewsUserId from './../views/user/[id]/index.vue'
+import Views404 from './views/404.vue'
+import ViewsHome from './views/home/index.vue'
+import ViewsUser from './views/user/index.vue'
+import ViewsUserId from './views/user/[id]/index.vue'
 
 type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
@@ -466,7 +466,7 @@ export const routes: RouteRecordRaw[] = [
 
 ```typescript
 // src/views/user/index.meta.ts
-import { defineConfig } from '../../router/autoRouter'
+import { defineConfig } from 'virtual:onoxm-auto-router/vue'
 
 export default defineConfig({
   type: 'wrap'
@@ -476,12 +476,12 @@ export default defineConfig({
 生成的路由结构：
 
 ```typescript
-// src/router/autoRouter.ts
+// virtual:onoxm-auto-router/vue
 import type { RouteRecordRaw } from 'vue-router'
-import Views404 from './../views/404.vue'
-import ViewsHome from './../views/home/index.vue'
-import ViewsUser from './../views/user/index.vue'
-import ViewsUserId from './../views/user/[id]/index.vue'
+import Views404 from './views/404.vue'
+import ViewsHome from './views/home/index.vue'
+import ViewsUser from './views/user/index.vue'
+import ViewsUserId from './views/user/[id]/index.vue'
 
 type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
@@ -533,21 +533,21 @@ export const routes: RouteRecordRaw[] = [
 
 ### 插件配置
 
-| 选项            | 类型                                             | 默认值                         | 说明                                                                                                |
-| --------------- | ------------------------------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`                               | `'react'`                      | 框架类型                                                                                            |
-| `pagesDir`      | `string`                                         | `'./src/pages'`                | 页面目录                                                                                            |
-| `routesFile`    | `string`                                         | `undefined`                    | ⚠️ **已弃用**，将在 v1.0.0 移除。生成的路由文件路径（`virtualModule: true` 时失效）                 |
-| `keepHome`      | `boolean`                                        | `false`                        | 是否保留 `home` 页面                                                                                |
-| `keepRoot`      | `boolean`                                        | `false`                        | 是否保留 `__root__` 页面                                                                            |
-| `lazy`          | `boolean`                                        | `true`                         | 是否启用懒加载                                                                                      |
-| `hmr`           | `boolean`                                        | `true`                         | ⚠️ **已弃用**，将在 v1.0.0 移除。HMR 现已默认启用，无需手动配置                                     |
-| `hmrDebounceMs` | `number`                                         | `200`                          | ⚠️ **已弃用**，将在 v1.0.0 移除。HMR 防抖延迟（毫秒）（`virtualModule: true` 时失效）               |
-| `configPattern` | `string`                                         | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                                        |
-| `log`           | `false \| 'tree'`                                | `false`                        | 控制台输出路由树形预览，与是否写盘无关                                                              |
-| `dryRun`        | `boolean`                                        | `false`                        | ⚠️ **已弃用**，将在 v1.0.0 移除。仅控制是否跳过文件写入，不影响打印（`virtualModule: true` 时失效） |
-| `onGenerated`   | `(filePaths: string[]) => Promise<void> \| void` | `undefined`                    | ⚠️ **已弃用**，将在 v1.0.0 移除。生成路由后调用的回调函数（`virtualModule: true` 时失效）           |
-| `virtualModule` | `boolean`                                        | `false`                        | 启用虚拟模块模式，路由代码通过 `virtual:onoxm-auto-router/{react\|vue}` 提供，不写盘                |
+| 选项            | 类型                                             | 默认值                               | 说明                                                                                                      |
+| --------------- | ------------------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`                               | `'react'`                            | 框架类型                                                                                                  |
+| `pagesDir`      | `string`                                         | `'./src/pages'`                      | 页面目录                                                                                                  |
+| `routesFile`    | `string`                                         | `'./src/router/autoRouter.{tsx,ts}'` | ⚠️ **已弃用**，将在 v1.0.0 移除。生成的路由文件路径（`virtualModule: true` 时失效）                       |
+| `keepHome`      | `boolean`                                        | `false`                              | 是否保留 `home` 页面                                                                                      |
+| `keepRoot`      | `boolean`                                        | `false`                              | 是否保留 `__root__` 页面                                                                                  |
+| `lazy`          | `boolean`                                        | `true`                               | 是否启用懒加载                                                                                            |
+| `hmr`           | `boolean`                                        | `true`                               | ⚠️ **已弃用**，将在 v1.0.0 移除。HMR 现已默认启用，无需手动配置                                           |
+| `hmrDebounceMs` | `number`                                         | `200`                                | ⚠️ **已弃用**，将在 v1.0.0 移除。HMR 防抖延迟（毫秒）（`virtualModule: true` 时失效）                     |
+| `configPattern` | `string`                                         | `/**/*.config.{js,ts,jsx,tsx}`       | 配置文件模式                                                                                              |
+| `log`           | `false \| 'tree'`                                | `false`                              | 控制台输出路由树形预览，与文件写入行为完全解耦                                                            |
+| `dryRun`        | `boolean`                                        | `false`                              | ⚠️ **已弃用**，将在 v1.0.0 移除。仅控制是否跳过文件写入，不影响控制台输出（`virtualModule: true` 时失效） |
+| `onGenerated`   | `(filePaths: string[]) => Promise<void> \| void` | `undefined`                          | ⚠️ **已弃用**，将在 v1.0.0 移除。生成路由后调用的回调函数（`virtualModule: true` 时失效）                 |
+| `virtualModule` | `boolean`                                        | `false`                              | 启用虚拟模块模式，路由代码通过 `virtual:onoxm-auto-router/{react\|vue}` 提供，零文件残留                  |
 
 > **已弃用参数汇总（将在 v1.0.0 移除）**
 >
@@ -561,13 +561,9 @@ export const routes: RouteRecordRaw[] = [
 > | `onGenerated`   | 虚拟模块没有"生成完成"语义，通过 Vite HMR 自动更新             | 移除该参数，如需监听更新用 Vite 插件钩子 |
 > | `dryRun`        | 虚拟模块本身就不写盘，如需预览改用 `log: 'tree'`               | 移除该参数，改用 `log: 'tree'`           |
 
-#### dryRun（已弃用）
-
-> ⚠️ **已弃用**，将在 v1.0.0 移除。如需在控制台预览路由树，请使用 `log: 'tree'` 替代。
-
 #### log 使用示例
 
-`log` 参数仅负责是否在控制台输出路由树形预览，与是否写盘完全无关。支持两个值：
+`log` 参数仅负责是否在控制台输出路由树形预览，与文件写入行为完全解耦。支持两个值：
 
 - `false`（默认）：不输出
 - `'tree'`：输出可读的路由树形结构、组件列表、配置导入及目标文件路径
@@ -585,6 +581,12 @@ autoRouter({
 ### 虚拟模块模式（virtualModule）
 
 启用 `virtualModule: true` 后，路由代码不再写入磁盘，而是通过 Vite 虚拟模块 `virtual:onoxm-auto-router/react`（或 `/vue`）在内存中提供，适用于对 Tree Shaking 友好、不希望产生生成产物的场景。
+
+> 🚨 **首次使用必读**
+>
+> 插件会在 Vite 启动后的 `configResolved` 钩子中，自动将 `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />` 注入到 `vite-env.d.ts`。如果你的构建脚本先跑 `tsc` 再跑 `vite build`（如 `tsc -b && vite build`），**第一次**构建可能会因为 `tsc` 无法解析 `virtual:onoxm-auto-router/*` 而失败。
+>
+> **解决方法：**先单独运行一次 `vite dev` 或 `vite build`，插件会自动创建 `vite-env.d.ts`，之后将该文件提交到版本控制。后续所有构建都能正常通过。
 
 ```typescript
 // vite.config.ts
@@ -653,10 +655,6 @@ export default defineConfig({
 | 都不存在                                  | 在 `src/` 下创建 `vite-env.d.ts`，写入 reference |
 | 任何异常                                  | 仅 warn，不抛错，不阻塞 Vite 启动                |
 
-> **首次使用提示**
->
-> 插件只能在 Vite 启动后的 `configResolved` 钩子里注入类型声明，无法影响独立的 `tsc` 进程。如果你的 build 脚本是 `tsc -b && vite build` 且项目里还没有 `vite-env.d.ts`，**第一次** build 会因为 `tsc` 先跑、找不到虚拟模块类型而失败。恢复方法：先单独运行一次 `vite dev` 或 `vite build`，插件会自动创建 `vite-env.d.ts`，之后所有 `tsc` 都能通过。这也是 `vite-plugin-pages`、`unplugin-vue-router` 等社区插件的通用做法。
-
 ### 页面配置
 
 | 选项   | 类型                 | 默认值      | 说明                                                  |
@@ -671,7 +669,7 @@ export default defineConfig({
 
 ```typescript
 // src/pages/user/index.config.ts
-import { defineConfig } from '../../router/autoRouter'
+import { defineConfig } from 'virtual:onoxm-auto-router/react'
 
 export default defineConfig({
   // 将 /user 替换为 /users/v2
