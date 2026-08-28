@@ -71,13 +71,37 @@ importers:
         version: 8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0)
       vite-bundle-visualizer:
         specifier: ^1.2.1
-        version: 1.2.1(rolldown@1.0.3)(rollup@4.60.4)
+        version: 1.2.1(rolldown@1.0.3)(rollup@4.60.4)(supports-color@7.2.0)
       vite-plugin-vue-setup-extend:
         specifier: ^0.4.0
         version: 0.4.0(vite@8.0.16(@types/node@24.12.0)(jiti@2.6.1)(terser@5.48.0))
       vue-tsc:
         specifier: ^3.1.4
         version: 3.2.6(typescript@6.0.3)
+
+  apps/react-js-test:
+    devDependencies:
+      '@onoxm/vite-plugin-auto-router':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+
+  apps/react-test:
+    devDependencies:
+      '@onoxm/vite-plugin-auto-router':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+
+  apps/vue-js-test:
+    devDependencies:
+      '@onoxm/vite-plugin-auto-router':
+        specifier: workspace:*
+        version: link:../../packages/plugin
+
+  apps/vue-test:
+    devDependencies:
+      '@onoxm/vite-plugin-auto-router':
+        specifier: workspace:*
+        version: link:../../packages/plugin
 
   packages/plugin:
     devDependencies:
@@ -89,21 +113,9 @@ importers:
         version: 5.48.0
       vite-plugin-dts:
         specifier: ^5.0.2
-        version: 5.0.2(esbuild@0.25.0)(rolldown@1.0.3)(rollup@4.60.4)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0))
+        version: 5.0.2(esbuild@0.25.0)(rolldown@1.0.3)(rollup@4.60.4)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0))
 
   packages/react-core: {}
-
-  packages/react-js-test:
-    devDependencies:
-      '@onoxm/vite-plugin-auto-router':
-        specifier: workspace:*
-        version: link:../plugin
-
-  packages/react-test:
-    devDependencies:
-      '@onoxm/vite-plugin-auto-router':
-        specifier: workspace:*
-        version: link:../plugin
 
   packages/test:
     devDependencies:
@@ -112,21 +124,9 @@ importers:
         version: link:../plugin
       vitest:
         specifier: ^3.0.0
-        version: 3.0.0(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.48.0)
+        version: 3.0.0(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(supports-color@7.2.0)(terser@5.48.0)
 
   packages/vue-core: {}
-
-  packages/vue-js-test:
-    devDependencies:
-      '@onoxm/vite-plugin-auto-router':
-        specifier: workspace:*
-        version: link:../plugin
-
-  packages/vue-test:
-    devDependencies:
-      '@onoxm/vite-plugin-auto-router':
-        specifier: workspace:*
-        version: link:../plugin
 
 packages:
 
@@ -971,6 +971,11 @@ packages:
 
   '@volar/typescript@2.4.28':
     resolution: {integrity: sha512-Ja6yvWrbis2QtN4ClAKreeUZPVYMARDYZl9LMEv1iQ1QdepB6wn0jTRxA9MftYmYa4DQ4k/DaSZpFPUfxl8giw==}
+    peerDependencies:
+      typescript: '*'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
   '@vue/compiler-core@3.5.31':
     resolution: {integrity: sha512-k/ueL14aNIEy5Onf0OVzR8kiqF/WThgLdFhxwa4e/KF/0qe38IwIdofoSWBTvvxQOesaz6riAFAUaYjoF9fLLQ==}
@@ -1370,6 +1375,7 @@ packages:
   git-raw-commits@5.0.1:
     resolution: {integrity: sha512-Y+csSm2GD/PCSh6Isd/WiMjNAydu0VBiG9J7EdQsNA5P9uXvLayqjmTsNlK5Gs9IhblFZqOU0yid5Il5JPoLiQ==}
     engines: {node: '>=18'}
+    deprecated: Deprecated and no longer maintained. Use @conventional-changelog/git-client instead.
     hasBin: true
 
   glob@13.0.6:
@@ -2873,11 +2879,13 @@ snapshots:
 
   '@volar/source-map@2.4.28': {}
 
-  '@volar/typescript@2.4.28':
+  '@volar/typescript@2.4.28(typescript@6.0.3)':
     dependencies:
       '@volar/language-core': 2.4.28
       path-browserify: 1.0.1
       vscode-uri: 3.1.0
+    optionalDependencies:
+      typescript: 6.0.3
 
   '@vue/compiler-core@3.5.31':
     dependencies:
@@ -3158,9 +3166,11 @@ snapshots:
 
   cz-git@1.12.0: {}
 
-  debug@4.4.3:
+  debug@4.4.3(supports-color@7.2.0):
     dependencies:
       ms: 2.1.3
+    optionalDependencies:
+      supports-color: 7.2.0
 
   dedent@0.7.0: {}
 
@@ -3357,9 +3367,9 @@ snapshots:
       parent-module: 1.0.1
       resolve-from: 4.0.0
 
-  import-from-esm@1.3.4:
+  import-from-esm@1.3.4(supports-color@7.2.0):
     dependencies:
-      debug: 4.4.3
+      debug: 4.4.3(supports-color@7.2.0)
       import-meta-resolve: 4.2.0
     transitivePeerDependencies:
       - supports-color
@@ -3921,12 +3931,12 @@ snapshots:
 
   universalify@2.0.1: {}
 
-  unplugin-dts@1.0.2(esbuild@0.25.0)(rolldown@1.0.3)(rollup@4.60.4)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0)):
+  unplugin-dts@1.0.2(esbuild@0.25.0)(rolldown@1.0.3)(rollup@4.60.4)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0)):
     dependencies:
       '@rollup/pluginutils': 5.4.0(rollup@4.60.4)
-      '@volar/typescript': 2.4.28
+      '@volar/typescript': 2.4.28(typescript@6.0.3)
       compare-versions: 6.1.1
-      debug: 4.4.3
+      debug: 4.4.3(supports-color@7.2.0)
       kolorist: 1.8.0
       local-pkg: 1.2.1
       magic-string: 0.30.21
@@ -3948,10 +3958,10 @@ snapshots:
 
   util-deprecate@1.0.2: {}
 
-  vite-bundle-visualizer@1.2.1(rolldown@1.0.3)(rollup@4.60.4):
+  vite-bundle-visualizer@1.2.1(rolldown@1.0.3)(rollup@4.60.4)(supports-color@7.2.0):
     dependencies:
       cac: 6.7.14
-      import-from-esm: 1.3.4
+      import-from-esm: 1.3.4(supports-color@7.2.0)
       rollup-plugin-visualizer: 5.14.0(rolldown@1.0.3)(rollup@4.60.4)
       tmp: 0.2.5
     transitivePeerDependencies:
@@ -3959,10 +3969,10 @@ snapshots:
       - rollup
       - supports-color
 
-  vite-node@3.0.0(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.48.0):
+  vite-node@3.0.0(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(supports-color@7.2.0)(terser@5.48.0):
     dependencies:
       cac: 6.7.14
-      debug: 4.4.3
+      debug: 4.4.3(supports-color@7.2.0)
       es-module-lexer: 1.5.4
       pathe: 2.0.3
       vite: 6.4.2(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.48.0)
@@ -3980,9 +3990,9 @@ snapshots:
       - tsx
       - yaml
 
-  vite-plugin-dts@5.0.2(esbuild@0.25.0)(rolldown@1.0.3)(rollup@4.60.4)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0)):
+  vite-plugin-dts@5.0.2(esbuild@0.25.0)(rolldown@1.0.3)(rollup@4.60.4)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0)):
     dependencies:
-      unplugin-dts: 1.0.2(esbuild@0.25.0)(rolldown@1.0.3)(rollup@4.60.4)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0))
+      unplugin-dts: 1.0.2(esbuild@0.25.0)(rolldown@1.0.3)(rollup@4.60.4)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0))
     optionalDependencies:
       rollup: 4.60.4
       vite: 8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0)
@@ -4030,7 +4040,7 @@ snapshots:
       jiti: 2.6.1
       terser: 5.48.0
 
-  vitest@3.0.0(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.48.0):
+  vitest@3.0.0(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(supports-color@7.2.0)(terser@5.48.0):
     dependencies:
       '@vitest/expect': 3.0.0
       '@vitest/mocker': 3.0.0(vite@6.4.2(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.48.0))
@@ -4040,7 +4050,7 @@ snapshots:
       '@vitest/spy': 3.0.0
       '@vitest/utils': 3.0.0
       chai: 5.1.2
-      debug: 4.4.3
+      debug: 4.4.3(supports-color@7.2.0)
       expect-type: 1.3.0
       magic-string: 0.30.21
       pathe: 2.0.3
@@ -4050,7 +4060,7 @@ snapshots:
       tinypool: 1.0.2
       tinyrainbow: 2.0.0
       vite: 6.4.2(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.48.0)
-      vite-node: 3.0.0(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.48.0)
+      vite-node: 3.0.0(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(supports-color@7.2.0)(terser@5.48.0)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 24.12.0
@@ -4077,7 +4087,7 @@ snapshots:
 
   vue-tsc@3.2.6(typescript@6.0.3):
     dependencies:
-      '@volar/typescript': 2.4.28
+      '@volar/typescript': 2.4.28(typescript@6.0.3)
       '@vue/language-core': 3.2.6
       typescript: 6.0.3
 

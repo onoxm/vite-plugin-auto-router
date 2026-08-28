@@ -4,7 +4,7 @@ import { describe, it } from 'vitest'
 import { parseConfigContent } from '../../../plugin/src/parser'
 
 describe('调试：多配置文件 import 合并', () => {
-  const projectRoot = path.resolve(__dirname, '../../../react-test')
+  const projectRoot = path.resolve(__dirname, '../../../../apps/react-test')
   const srcDir = path.resolve(projectRoot, 'src')
 
   it('解析 lib/[id].config.ts 的 import', () => {

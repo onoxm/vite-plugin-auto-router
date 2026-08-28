@@ -1,7 +1,7 @@
 /**
- * log:'tree' 路由预览
- * @description 将 RouteObject[] 渲染为可读的树形摘要字符串，
- *              供 log: 'tree' 模式下在控制台输出路由树形结构。
+ * log:'tree' | 'json' 路由预览
+ * @description 将 RouteObject[] 渲染为可读的树形摘要字符串（'tree'）
+ *              或机器可读的 JSON（'json'），供 log 参数在控制台输出。
  *              与是否写盘无关，仅由 log 参数控制是否打印。
  *              纯函数实现：所有数据通过参数传入，无 fs/path 依赖。
  */
@@ -133,4 +133,92 @@ export function formatRoutesPreview(
 
 export function logRoutesPreview(formatted: string): void {
   log(formatted)
+}
+
+// ============================================================
+// log: 'json' 机器可读输出
+// ============================================================
+
+export interface RoutesJsonRoute {
+  path: string
+  index?: boolean
+  component?: string
+  children?: RoutesJsonRoute[]
+}
+
+export interface RoutesJsonOutput {
+  framework: 'react' | 'vue'
+  routesFile: string
+  routeCount: number
+  componentCount: number
+  routes: RoutesJsonRoute[]
+  components: { name: string; path: string }[]
+  configImports: { name: string; source: string; kind: string }[]
+}
+
+function serializeRoute(
+  route: RouteObject,
+  config: GeneratorConfig,
+  ctx: PreviewContext,
+  isChild: boolean
+): RoutesJsonRoute {
+  const entry: RoutesJsonRoute = {
+    path: route.path ?? ''
+  }
+
+  if (isIndexRoute(route, config, isChild)) {
+    entry.index = true
+  }
+
+  const compName = resolveComponentName(route, config, ctx)
+  if (compName) {
+    entry.component = compName
+  }
+
+  const children = route.children ?? []
+  if (children.length > 0) {
+    entry.children = children.map(child =>
+      serializeRoute(child, config, ctx, true)
+    )
+  }
+
+  return entry
+}
+
+/**
+ * 将路由数据序列化为格式化的 JSON 字符串
+ * @description 供 log: 'json' 模式输出，内容包含解析后的组件名、路由树、
+ *              配置导入、框架与路由文件路径。以 2 空格缩进多行输出，
+ *              控制台直接可读，同时仍是合法 JSON，可被工具解析。
+ */
+export function formatRoutesJson(
+  routes: RouteObject[],
+  config: GeneratorConfig,
+  ctx: PreviewContext
+): string {
+  const output: RoutesJsonOutput = {
+    framework: config.framework,
+    routesFile: ctx.routesPath,
+    routeCount: countRoutes(routes),
+    componentCount: ctx.cachedRoutes.size,
+    routes: routes.map(route => serializeRoute(route, config, ctx, false)),
+    components: Array.from(ctx.cachedRoutes.values()).map(c => ({
+      name: c.componentName,
+      path: c.path
+    })),
+    configImports: Array.from(ctx.cachedConfigImports.values()).map(imp => ({
+      name: imp.name,
+      source: imp.source,
+      kind: imp.kind
+    }))
+  }
+  return JSON.stringify(output, null, 2)
+}
+
+/**
+ * 输出 JSON 到控制台
+ * @description 不加 [onoxm-auto-router] 前缀，保证输出为纯 JSON。
+ */
+export function logRoutesJson(json: string): void {
+  console.log(json)
 }

@@ -4,6 +4,7 @@ import {
   vueAdapter
 } from '../../../plugin/src/core/framework-adapters'
 import {
+  formatRoutesJson,
   formatRoutesPreview,
   type PreviewContext
 } from '../../../plugin/src/core/preview'
@@ -316,6 +317,219 @@ describe('core/preview', () => {
       const result = formatRoutesPreview(routes, reactAdapter, ctx)
       expect(result).toContain('Routes preview (0 routes, 0 components)')
       expect(result).toContain('Routes:')
+    })
+  })
+
+  describe('formatRoutesJson - 结构与可解析性', () => {
+    it('should output pretty-printed JSON parseable by JSON.parse', () => {
+      const routes: RouteObject[] = [{ path: '/' }, { path: '/about' }]
+      const ctx = makeCtx()
+      const result = formatRoutesJson(routes, reactAdapter, ctx)
+      expect(result).toContain('\n')
+      expect(result).toContain('  "framework"')
+      expect(() => JSON.parse(result)).not.toThrow()
+    })
+
+    it('should include framework and routes file path', () => {
+      const routes: RouteObject[] = [{ path: '/' }]
+      const ctx = makeCtx({ routesPath: 'src/autoRouter.tsx' })
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.framework).toBe('react')
+      expect(parsed.routesFile).toBe('src/autoRouter.tsx')
+    })
+
+    it('should include framework vue for vueAdapter', () => {
+      const routes: RouteObject[] = [{ path: '/' }]
+      const ctx = makeCtx()
+      const parsed = JSON.parse(formatRoutesJson(routes, vueAdapter, ctx))
+      expect(parsed.framework).toBe('vue')
+    })
+
+    it('should include route and component counts', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/',
+          children: [{ path: '/about' }, { path: '/users' }]
+        }
+      ]
+      const ctx = makeCtx({
+        cachedRoutes: new Map([
+          ['element(./home.tsx)', { path: './home.tsx', componentName: 'Home' }]
+        ])
+      })
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.routeCount).toBe(3)
+      expect(parsed.componentCount).toBe(1)
+    })
+  })
+
+  describe('formatRoutesJson - 路由树序列化', () => {
+    it('should serialize nested routes with children arrays', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/',
+          element: 'element(./root.tsx)',
+          children: [
+            { path: '/about', element: 'element(./about.tsx)' },
+            {
+              path: '/users',
+              children: [{ path: ':id', element: 'element(./user.tsx)' }]
+            }
+          ]
+        }
+      ]
+      const ctx = makeCtx({
+        cachedRoutes: new Map([
+          [
+            'element(./root.tsx)',
+            { path: './root.tsx', componentName: 'Root' }
+          ],
+          [
+            'element(./about.tsx)',
+            { path: './about.tsx', componentName: 'About' }
+          ],
+          ['element(./user.tsx)', { path: './user.tsx', componentName: 'User' }]
+        ])
+      })
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.routes).toHaveLength(1)
+      expect(parsed.routes[0].path).toBe('/')
+      expect(parsed.routes[0].component).toBe('Root')
+      expect(parsed.routes[0].children).toHaveLength(2)
+      expect(parsed.routes[0].children[0].component).toBe('About')
+      expect(parsed.routes[0].children[1].children[0].path).toBe(':id')
+      expect(parsed.routes[0].children[1].children[0].component).toBe('User')
+    })
+
+    it('should mark React index routes with index flag', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/',
+          children: [
+            { index: true, element: 'element(./home.tsx)' } as RouteObject
+          ]
+        }
+      ]
+      const ctx = makeCtx({
+        cachedRoutes: new Map([
+          ['element(./home.tsx)', { path: './home.tsx', componentName: 'Home' }]
+        ])
+      })
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.routes[0].children[0].index).toBe(true)
+      expect(parsed.routes[0].children[0].component).toBe('Home')
+    })
+
+    it('should mark Vue index routes (path="") with index flag', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/',
+          children: [{ path: '', component: 'component(./home.vue)' }]
+        }
+      ]
+      const ctx = makeCtx({
+        cachedRoutes: new Map([
+          [
+            'component(./home.vue)',
+            { path: './home.vue', componentName: 'Home' }
+          ]
+        ])
+      })
+      const parsed = JSON.parse(formatRoutesJson(routes, vueAdapter, ctx))
+      expect(parsed.routes[0].children[0].index).toBe(true)
+    })
+
+    it('should omit component field when key not in cachedRoutes', () => {
+      const routes: RouteObject[] = [
+        { path: '/home', element: 'element(./home.tsx)' }
+      ]
+      const ctx = makeCtx()
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.routes[0].component).toBeUndefined()
+    })
+
+    it('should omit children field when route has no children', () => {
+      const routes: RouteObject[] = [{ path: '/about' }]
+      const ctx = makeCtx()
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.routes[0].children).toBeUndefined()
+    })
+
+    it('should keep raw path value without (index) decoration', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/',
+          children: [{ path: '', component: 'component(./home.vue)' }]
+        }
+      ]
+      const ctx = makeCtx()
+      const result = formatRoutesJson(routes, vueAdapter, ctx)
+      expect(result).not.toContain('(index)')
+    })
+  })
+
+  describe('formatRoutesJson - 组件与配置导入', () => {
+    it('should list resolved components with name and path', () => {
+      const routes: RouteObject[] = [{ path: '/' }]
+      const ctx = makeCtx({
+        cachedRoutes: new Map([
+          [
+            'element(./home.tsx)',
+            { path: './home.tsx', componentName: 'Home' }
+          ],
+          [
+            'element(./about.tsx)',
+            { path: './about.tsx', componentName: 'About' }
+          ]
+        ])
+      })
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.components).toHaveLength(2)
+      expect(parsed.components).toContainEqual({
+        name: 'Home',
+        path: './home.tsx'
+      })
+      expect(parsed.components).toContainEqual({
+        name: 'About',
+        path: './about.tsx'
+      })
+    })
+
+    it('should list config imports with name, source and kind', () => {
+      const routes: RouteObject[] = [{ path: '/' }]
+      const ctx = makeCtx({
+        cachedConfigImports: new Map([
+          [
+            './home.config:default:Loading',
+            { name: 'Loading', source: './home.config', kind: 'default' }
+          ],
+          [
+            './user.config:named:getUser',
+            { name: 'getUser', source: './user.config', kind: 'named' }
+          ]
+        ])
+      })
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.configImports).toHaveLength(2)
+      expect(parsed.configImports).toContainEqual({
+        name: 'Loading',
+        source: './home.config',
+        kind: 'default'
+      })
+      expect(parsed.configImports).toContainEqual({
+        name: 'getUser',
+        source: './user.config',
+        kind: 'named'
+      })
+    })
+
+    it('should output empty arrays for empty components and imports', () => {
+      const routes: RouteObject[] = []
+      const ctx = makeCtx()
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.components).toEqual([])
+      expect(parsed.configImports).toEqual([])
+      expect(parsed.routes).toEqual([])
     })
   })
 })

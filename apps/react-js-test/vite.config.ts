@@ -1,32 +1,19 @@
-import autoRoutes from '@onoxm/vite-plugin-auto-router/react'
+import onoVitePluginAutoRoutes from '@onoxm/vite-plugin-auto-router/react'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { exec } from 'node:child_process'
 import path from 'node:path'
-import { promisify } from 'node:util'
 import { defineConfig } from 'vite'
-
-const execAsync = promisify(exec)
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    autoRoutes({
+    onoVitePluginAutoRoutes({
       lazy: false,
-      virtualModule: true,
-      // 格式化示例（可选）
-      onGenerated: filePaths => {
-        for (const filePath of filePaths) {
-          try {
-            execAsync(`npx oxfmt "${filePath}"`)
-            console.log(`Formatted: ${filePath}`)
-          } catch (error) {
-            console.warn(`Failed to format: ${filePath}`)
-          }
-        }
-      }
+      configPattern: '**/*.meta.{js,jsx}',
+      virtualModule: true
+      // hmr: true
     })
   ],
   build: {

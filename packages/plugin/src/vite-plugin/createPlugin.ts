@@ -26,8 +26,8 @@ import {
   useTs,
   warn
 } from '../utils'
-import { createHmrController } from './hmr-controller'
 import { ensureVirtualModuleTypes } from './ensure-virtual-types'
+import { createHmrController } from './hmr-controller'
 import type { OnoVitePluginOptionsBase } from './types'
 
 export function createVitePlugin(framework: 'react' | 'vue') {
@@ -35,6 +35,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     let generationParams: GenerateRoutesTemplateParams | null = null
     let virtualCode: string | null = null
     let resolvedRoutesPath: string | null = null
+    let devServer: any = null
+    let isHmrUpdating = false
 
     const {
       pagesDir = DEFAULT_PAGES_DIR,
@@ -59,15 +61,10 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         warn('routesFile is ignored when virtualModule is enabled')
       if (userOpts.onGenerated)
         warn('onGenerated is ignored when virtualModule is enabled')
-      if (userOpts.dryRun)
-        warn(
-          'dryRun is ignored when virtualModule is enabled, please use log: "tree" instead'
-        )
       if (userOpts.hmrDebounceMs !== undefined)
         warn('hmrDebounceMs is ignored when virtualModule is enabled')
     }
 
-    const effectiveDryRun = virtualModule ? false : dryRun
     const effectiveHmrDebounceMs = virtualModule
       ? HMR_DEBOUNCE_MS
       : hmrDebounceMs
@@ -78,7 +75,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       configPattern,
       hmr,
       hmrDebounceMs: effectiveHmrDebounceMs,
-      logHmr,
+      logHmr: logHmr || (dryRun && 'tree'),
       getResolvedParams: () => generationParams,
       generate: generateRoutesTemplate,
       invalidateCache: invalidateFileCache,
@@ -91,7 +88,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         const projectRoot = resolvedConfig.root
         const formattedPagesDir = formatPagesDir(pagesDir)
 
-        setLoggerOptions({ verbose: logHmr === 'tree' })
+        setLoggerOptions({ verbose: logHmr === 'tree' || dryRun })
 
         const isTs = useTs(projectRoot)
         resolvedRoutesPath = normalizePath(
@@ -114,11 +111,24 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           lazy,
           configPattern,
           onGenerated,
-          log: logHmr,
-          dryRun: effectiveDryRun,
+          log: logHmr || (dryRun && 'tree'),
           virtualModule,
           onCodeGenerated: (code: string) => {
             virtualCode = code
+            // 虚拟模块模式下，HMR 更新完成后触发模块重载
+            if (
+              virtualModule &&
+              isHmrUpdating &&
+              devServer &&
+              resolvedRoutesPath
+            ) {
+              isHmrUpdating = false
+              const mod =
+                devServer.moduleGraph.getModuleById(resolvedRoutesPath)
+              if (mod) {
+                devServer.reloadModule(mod)
+              }
+            }
           }
         }
 
@@ -148,9 +158,20 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         }
       },
       configureServer(server) {
-        controller.setup(server)
+        devServer = server
+        // virtualModule 为 true 时不再通过 controller.setup 启动 watcher，
+        // 改为使用 handleHotUpdate 实现 HMR
+        if (!virtualModule) {
+          controller.setup(server)
+          warn(
+            'WARN: [onoxm-auto-router] The file-writing mode (virtualModule: false) is deprecated and will be removed in v0.10.0. Please migrate to virtual module mode by setting `virtualModule: true`. See the migration guide in the README for details.'
+          )
+        }
         return () => {
-          controller.teardown()
+          if (!virtualModule) {
+            controller.teardown()
+          }
+          devServer = null
           if (generationParams) {
             clearRoutesCache(generationParams.projectRoot)
           }
@@ -158,7 +179,16 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         }
       },
       handleHotUpdate(ctx) {
-        if (controller.scheduleRebuild(ctx.file)) return []
+        if (virtualModule) {
+          // 虚拟模块模式：通过 handleHotUpdate 实现 HMR
+          if (controller.scheduleRebuild(ctx.file)) {
+            isHmrUpdating = true
+            return []
+          }
+        } else {
+          // 非虚拟模块模式：保持原有逻辑不变
+          if (controller.scheduleRebuild(ctx.file)) return []
+        }
       }
     } satisfies Plugin
   }

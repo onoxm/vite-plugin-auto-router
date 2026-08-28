@@ -16,7 +16,12 @@ import {
 } from '../utils'
 import { code } from '../utils/code-fragment'
 import type { GeneratorConfig } from './framework-adapters'
-import { formatRoutesPreview, logRoutesPreview } from './preview'
+import {
+  formatRoutesJson,
+  formatRoutesPreview,
+  logRoutesJson,
+  logRoutesPreview
+} from './preview'
 import {
   createBaseRoutes,
   formatRoutes,
@@ -41,10 +46,8 @@ export interface GenerateRoutesParams {
   incremental?: boolean
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
-  /** 输出路由树形结构到控制台，与是否写盘无关 */
-  log?: false | 'tree'
-  /** 仅控制是否写盘：true 表示跳过文件写入，不影响打印 */
-  dryRun?: boolean
+  /** 输出路由树形结构（'tree'）或机器可读 JSON（'json'）到控制台，与是否写盘无关 */
+  log?: false | 'tree' | 'json'
   /** 虚拟模块模式：不写盘，通过回调返回生成的代码 */
   virtualModule?: boolean
   /** 虚拟模块模式下，生成代码的回调 */
@@ -70,7 +73,6 @@ export async function generateRoutes({
   incremental = false,
   changedFiles = [],
   log = false,
-  dryRun = false,
   virtualModule = false,
   onCodeGenerated
 }: GenerateRoutesParams) {
@@ -166,10 +168,13 @@ export async function generateRoutes({
       routesPath
     })
     logRoutesPreview(preview)
-  }
-
-  if (dryRun) {
-    return
+  } else if (log === 'json') {
+    const json = formatRoutesJson(processedRoutes, config, {
+      cachedRoutes,
+      cachedConfigImports,
+      routesPath
+    })
+    logRoutesJson(json)
   }
 
   const importList = config.generateImportList(lazy, cachedRoutes)
@@ -198,7 +203,8 @@ export async function generateRoutes({
     await writeFile(routesPath, temp)
   }
 
-  if (log) {
+  // json 模式下跳过耗时日志，避免非 JSON 行混入输出
+  if (log && log !== 'json') {
     logWithTime(
       `Route generation completed (${cachedRoutes.size} routes)`,
       totalStart

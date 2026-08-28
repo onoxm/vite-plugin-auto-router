@@ -37,10 +37,8 @@ export interface GenerateRoutesTemplateParams {
   incremental?: boolean
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
-  /** 输出路由树形结构到控制台，与是否写盘无关 */
-  log?: false | 'tree'
-  /** 仅控制是否写盘：true 表示跳过文件写入，不影响打印 */
-  dryRun?: boolean
+  /** 输出路由树形结构（'tree'）或机器可读 JSON（'json'）到控制台，与是否写盘无关 */
+  log?: false | 'tree' | 'json'
   /** 虚拟模块模式：不写盘，通过回调返回生成的代码 */
   virtualModule?: boolean
   /** 虚拟模块模式下，生成代码的回调 */
@@ -60,7 +58,6 @@ export const generateRoutesTemplate = async ({
   incremental = false,
   changedFiles = [],
   log = false,
-  dryRun = false,
   virtualModule = false,
   onCodeGenerated
 }: GenerateRoutesTemplateParams) => {
@@ -89,7 +86,7 @@ export const generateRoutesTemplate = async ({
   const parsedRoutesPath = path.parse(formattedRoutesFile)
   const routesDir = path.join(parsedRoutesPath.dir, parsedRoutesPath.name)
 
-  if (!incremental && !dryRun && !virtualModule) {
+  if (!incremental && !virtualModule) {
     deleteRoutesFile(routesDir)
   }
 
@@ -106,12 +103,11 @@ export const generateRoutesTemplate = async ({
     incremental,
     changedFiles,
     log,
-    dryRun,
     virtualModule,
     onCodeGenerated
   })
 
-  if (!dryRun && !virtualModule) {
+  if (!virtualModule) {
     await onGenerated?.([formattedRoutesFile])
   }
 }

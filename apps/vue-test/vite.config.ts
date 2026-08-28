@@ -12,9 +12,11 @@ export default defineConfig({
     VueSetupExtend(),
     tailwindcss(),
     onoVitePluginAutoRoutes({
-      pagesDir: 'src/views',
-      lazy: false
-      // hmr: true
+      pagesDir: './src/views',
+      lazy: false,
+      configPattern: '**/*.meta.ts',
+      virtualModule: true
+      // hmr: false
     })
   ],
   resolve: {

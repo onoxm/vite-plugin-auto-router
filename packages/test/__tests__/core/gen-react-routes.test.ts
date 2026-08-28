@@ -5,27 +5,39 @@ import path from 'node:path'
 import fs from 'node:fs'
 
 it('实际生成 react-test 的 autoRouter.tsx 验证', async () => {
-  const projectRoot = path.resolve(__dirname, '../../../react-test')
-  const routesPath = path.resolve(projectRoot, 'src/router/autoRouter.tsx')
+  const projectRoot = path.resolve(__dirname, '../../../../apps/react-test')
+  const outDir = fs.mkdtempSync(
+    path.join(__dirname, '../.tmp-gen-react-routes-')
+  )
+  const routesPath = path.join(outDir, 'autoRouter.tsx')
   const resolvedPagesDir = path.resolve(projectRoot, 'src/pages')
 
-  await generateRoutes({
-    routesPath,
-    lazy: false,
-    isTs: true,
-    keepHome: false,
-    keepRoot: false,
-    config: reactAdapter,
-    configPattern: '**/*config.{ts,js}',
-    resolvedPagesDir,
-    projectRoot
-  })
+  try {
+    await generateRoutes({
+      routesPath,
+      lazy: false,
+      isTs: true,
+      keepHome: false,
+      keepRoot: false,
+      config: reactAdapter,
+      configPattern: '**/*config.{ts,js}',
+      resolvedPagesDir,
+      projectRoot
+    })
 
-  const content = fs.readFileSync(routesPath, 'utf-8')
+    const content = fs.readFileSync(routesPath, 'utf-8')
+    const expectedUtilsImport = path
+      .relative(outDir, path.resolve(projectRoot, 'src/utils'))
+      .replace(/\\/g, '/')
 
-  expect(content).toContain("import { myAction, myLoader } from '../utils'")
-  expect(content).toContain('myAction()')
-  expect(content).toContain('myLoader()')
-  expect(content).not.toContain('<start>')
-  expect(content).not.toContain('</end>')
+    expect(content).toContain(
+      `import { myAction, myLoader } from '${expectedUtilsImport}'`
+    )
+    expect(content).toContain('myAction()')
+    expect(content).toContain('myLoader()')
+    expect(content).not.toContain('<start>')
+    expect(content).not.toContain('</end>')
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true })
+  }
 })
