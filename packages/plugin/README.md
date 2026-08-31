@@ -554,14 +554,16 @@ export const routes: RouteRecordRaw[] = [
 
 > **Deprecated options summary (will be removed in v0.10.0)**
 >
-> The following options are no longer needed due to the virtual module mechanism and will be fully removed in v0.10.0. After migrating to `virtualModule: true`, they are no longer required:
+> The following options are no longer needed due to the virtual module mechanism and will be fully removed in v0.10.0. Please remove them directly from your configuration; no replacement is needed:
 >
 > | Option          | Deprecated reason                                                           | Migration                                              |
 > | --------------- | --------------------------------------------------------------------------- | ------------------------------------------------------ |
-> | `routesFile`    | Virtual module doesn't write to disk, no file path needed                   | Remove it, use `virtualModule: true`                   |
+> | `routesFile`    | Virtual module doesn't write to disk, no file path needed                   | Remove it directly                                     |
 > | `hmr`           | HMR is now enabled by default, no manual config needed                      | Remove it                                              |
 > | `hmrDebounceMs` | Virtual module updates via `moduleGraph.invalidateModule`, no debounce      | Remove it                                              |
+> | `dryRun`        | Virtual module already doesn't write to disk, use `log` for preview         | Remove it, use `log: 'tree'` or `log: 'json'` instead  |
 > | `onGenerated`   | Virtual module has no "generation complete" semantics, updates via Vite HMR | Remove it, use Vite plugin hooks to listen for updates |
+> | `virtualModule` | Will become the only output format in v0.10.0, enabled by default           | Remove it directly                                     |
 
 #### log Usage Example
 
@@ -647,8 +649,10 @@ Virtual module mode works in both `vite dev` and `vite build`, including SSR bui
 The following options are ignored when `virtualModule: true`, and the plugin emits a warning:
 
 - `routesFile`: virtual module doesn't write to disk, no file path needed
-- `onGenerated`: virtual module has no "generation complete" semantics, updates via Vite HMR
+- `hmr`: HMR is now enabled by default, no manual config needed
 - `hmrDebounceMs`: virtual module updates via Vite's `moduleGraph.invalidateModule`, no debounce needed
+- `dryRun`: virtual module already doesn't write to disk, use `log` for preview instead
+- `onGenerated`: virtual module has no "generation complete" semantics, updates via Vite HMR
 
 **TypeScript type declaration auto-injection**
 
