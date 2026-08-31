@@ -592,7 +592,11 @@ autoRouter({
 
 > **弃用通知**
 >
-> `virtualModule` 参数已弃用，将在 v0.10.0 移除。从 v0.10.0 开始，插件将**始终**以虚拟模块（`virtual:onoxm-auto-router/{react|vue}`）的形式输出路由代码。该模式将默认开启且不再可配置。你现在就可以安全地从配置中移除 `virtualModule: true` —— 在最新版本中此行为已经是默认行为。
+> `virtualModule` 参数已弃用，将在 v0.10.0 移除。从 v0.10.0 开始，插件将**始终**以虚拟模块（`virtual:onoxm-auto-router/{react|vue}`）的形式输出路由代码，该模式将强制启用且不再可配置。
+>
+> **当前版本（0.9.x）**：仍需显式设置 `virtualModule: true` 才能使用虚拟模块。
+>
+> **迁移建议**：现在就开始使用 `virtualModule: true`，并同时移除其他已弃用参数（`routesFile`、`hmr`、`dryRun` 等）。待到 v0.10.0 发布后，你可以再移除 `virtualModule: true` 这一行。
 
 启用 `virtualModule: true` 后，路由代码不再写入磁盘，而是通过 Vite 虚拟模块 `virtual:onoxm-auto-router/react`（或 `/vue`）在内存中提供，适用于对 Tree Shaking 友好、不希望产生生成产物的场景。
 

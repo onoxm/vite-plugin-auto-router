@@ -592,7 +592,11 @@ autoRouter({
 
 > **Deprecation Notice**
 >
-> The `virtualModule` option is deprecated and will be removed in v0.10.0. Starting from v0.10.0, the plugin will **always** emit routes as a virtual module (`virtual:onoxm-auto-router/{react|vue}`). This mode will be enabled by default and will no longer be configurable. You can safely remove `virtualModule: true` from your configuration now — the behavior is already the default in recent versions.
+> The `virtualModule` option is deprecated and will be removed in v0.10.0. Starting from v0.10.0, the plugin will **always** emit routes as a virtual module (`virtual:onoxm-auto-router/{react|vue}`). This mode will be enforced by default and no longer configurable.
+>
+> **Current version (0.9.x)**: You still need to explicitly set `virtualModule: true` to enable virtual module mode.
+>
+> **Migration advice**: Start using `virtualModule: true` now, and remove other deprecated options (`routesFile`, `hmr`, `dryRun`, etc.) at the same time. Once v0.10.0 is released, you can then remove the `virtualModule: true` line.
 
 Enable `virtualModule: true` to serve route code in-memory via the Vite virtual module `virtual:onoxm-auto-router/react` (or `/vue`) instead of writing to disk. Ideal for tree-shaking-friendly setups that prefer zero generated artifacts.
 

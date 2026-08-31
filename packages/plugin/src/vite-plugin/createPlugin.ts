@@ -164,7 +164,10 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         if (!virtualModule) {
           controller.setup(server)
           warn(
-            'WARN: [onoxm-auto-router] The file-writing mode (virtualModule: false) is deprecated and will be removed in v0.10.0. Please migrate to virtual module mode by setting `virtualModule: true`. See the migration guide in the README for details.'
+            `virtualModule is not enabled. 
+File-writing mode is deprecated and will be removed in v0.10.0.
+Please set virtualModule: true and remove deprecated options (routesFile, hmr, dryRun, etc.).
+See: https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router`
           )
         }
         return () => {
