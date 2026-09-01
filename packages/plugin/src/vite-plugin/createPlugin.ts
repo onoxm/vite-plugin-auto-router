@@ -30,6 +30,28 @@ import { ensureVirtualModuleTypes } from './ensure-virtual-types'
 import { createHmrController } from './hmr-controller'
 import type { OnoVitePluginOptionsBase } from './types'
 
+/**
+ * 判断导入 id 是否指向虚拟路由文件路径
+ * @description 兼容三种差异来源：
+ *              1. 分隔符差异（Windows 反斜杠）
+ *              2. 非 ASCII 路径被 URL 编码（如中文目录名）
+ *              3. Windows 盘符大小写差异（D:/ 与 d:/）
+ */
+const isSameFilePath = (id: string, resolvedPath: string): boolean => {
+  let normalized = normalizePath(id)
+  if (normalized === resolvedPath) return true
+  try {
+    normalized = normalizePath(decodeURIComponent(normalized))
+  } catch {
+    // 保留原始值进行比较
+  }
+  if (normalized === resolvedPath) return true
+  return (
+    process.platform === 'win32' &&
+    normalized.toLowerCase() === resolvedPath.toLowerCase()
+  )
+}
+
 export function createVitePlugin(framework: 'react' | 'vue') {
   return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptionsBase) {
     let generationParams: GenerateRoutesTemplateParams | null = null
@@ -84,6 +106,17 @@ export function createVitePlugin(framework: 'react' | 'vue') {
 
     return {
       name: 'onoxm-vite-plugin-auto-router',
+      config() {
+        if (!virtualModule) return
+        // 依赖扫描器（rolldown scan）只调用插件容器的 resolveId，不调用 load，
+        // 虚拟模块映射到的磁盘路径不存在会导致扫描失败（UNLOADABLE_DEPENDENCY）。
+        // 按虚拟模块插件的惯例将虚拟 id 排除出依赖预构建扫描。
+        return {
+          optimizeDeps: {
+            exclude: [virtualId]
+          }
+        }
+      },
       configResolved(resolvedConfig: ResolvedConfig) {
         const projectRoot = resolvedConfig.root
         const formattedPagesDir = formatPagesDir(pagesDir)
@@ -148,13 +181,28 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         }
       },
       resolveId(id) {
-        if (virtualModule && id === virtualId && resolvedRoutesPath) {
+        if (!virtualModule || !resolvedRoutesPath) return
+        if (id === virtualId) {
           return resolvedRoutesPath
+        }
+        // plugin-react 的 Fast Refresh 会向包含 JSX 的模块注入对自身绝对路径的
+        // 自导入（__vite_react_currentExports）。虚拟模块在磁盘上没有对应文件，
+        // 必须在这里接住自引用，否则 import-analysis 解析时报 "Does the file exist?"。
+        // id 可能携带查询参数（?v=xxx / ?import），也可能被 URL 编码（中文目录名），
+        // 先剥离 query 再做归一化比较，命中后把 query 拼回去。
+        const [cleanId, query] = id.split('?')
+        if (isSameFilePath(cleanId, resolvedRoutesPath)) {
+          return query ? `${resolvedRoutesPath}?${query}` : resolvedRoutesPath
         }
       },
       load(id) {
-        if (virtualModule && resolvedRoutesPath && id === resolvedRoutesPath) {
-          return virtualCode ?? '// routes not ready yet'
+        if (virtualModule && resolvedRoutesPath) {
+          // 与 resolveId 对齐：剥离 query 后再比较，
+          // 保证 resolveId 返回的带 query id 也能命中虚拟代码
+          const cleanId = id.split('?')[0]
+          if (cleanId === resolvedRoutesPath) {
+            return virtualCode ?? '// routes not ready yet'
+          }
         }
       },
       configureServer(server) {
