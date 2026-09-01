@@ -14,7 +14,7 @@
 - `__root__` 页面作为根路由容器，包裹所有其他路由（可配置）
 - 零配置热更新
 - 支持页面级配置文件
-- 虚拟模块：通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供路由代码，零文件残留
+- **强制虚拟模块**：路由代码**始终**通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供，项目中不会残留任何生成产物
 - 自动注入 `vite-env.d.ts` 类型声明，TypeScript 类型安全开箱即用
 - 完整的 IDE 智能提示：所有插件选项附带英文 JSDoc 注释（含默认值），随发布的类型声明一起输出，悬停即可查看
 - TypeScript 类型安全
@@ -23,6 +23,37 @@
 
 ```bash
 npm install -D @onoxm/vite-plugin-auto-router
+```
+
+## 🔄 从 v0.9.x 迁移
+
+v0.10.0 是一次清理版本，以下选项已移除，请直接从 `vite.config.ts` 中删除：
+
+| 移除选项        | 迁移方式                                     |
+| --------------- | -------------------------------------------- |
+| `virtualModule` | 不再需要，虚拟模块现在是唯一模式             |
+| `routesFile`    | 不再需要，路由不再写入磁盘                   |
+| `hmr`           | 不再需要，HMR 默认启用                       |
+| `hmrDebounceMs` | 不再需要                                     |
+| `dryRun`        | 使用 `log: 'tree'` 或 `log: 'json'` 预览替代 |
+| `onGenerated`   | 不再需要                                     |
+
+**v0.9.x 之前：**
+
+```typescript
+autoRouter({
+  virtualModule: true,
+  hmr: true,
+  dryRun: false
+})
+```
+
+**v0.10.0 之后：**
+
+```typescript
+autoRouter() // 如果不需要其他选项
+// 或
+autoRouter({ log: 'tree' }) // 如果需要预览
 ```
 
 ## 📖 使用指南
@@ -530,7 +561,7 @@ export const routes: RouteRecordRaw[] = [
 
 | 选项            | 类型                        | 默认值                         | 说明                                                                                    |
 | --------------- | --------------------------- | ------------------------------ | --------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                      | 框架类型                                                                                |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                        |
 | `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录                                                                                |
 | `keepHome`      | `boolean`                   | `false`                        | 是否保留 `home` 页面                                                                    |
 | `keepRoot`      | `boolean`                   | `false`                        | 是否保留 `__root__` 页面                                                                |
@@ -559,7 +590,7 @@ autoRouter({
 
 ### 虚拟模块
 
-路由代码不再写入磁盘，而是通过 Vite 虚拟模块 `virtual:onoxm-auto-router/react`（或 `/vue`）在内存中提供，项目中不会残留任何生成产物。
+路由代码**始终**通过 Vite 虚拟模块 `virtual:onoxm-auto-router/react`（或 `/vue`）在内存中提供，**不会写入磁盘**，项目中不会残留任何生成产物。
 
 > 🚨 **首次使用必读**
 >

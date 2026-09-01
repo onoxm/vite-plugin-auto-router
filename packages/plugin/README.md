@@ -14,7 +14,7 @@ English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
 - `__root__` page as root route container, wrapping all other routes (configurable)
 - Zero-config hot module replacement
 - Supports page-level configuration files
-- Virtual module: route code served in-memory via `virtual:onoxm-auto-router/{react|vue}`, zero file-system writes
+- **Virtual module only**: route code is **always** served in-memory via `virtual:onoxm-auto-router/{react|vue}`, zero file-system writes
 - Auto-injects `vite-env.d.ts` type declarations, out-of-the-box TypeScript support
 - Full IntelliSense: every plugin option ships with English JSDoc (including defaults) in the published type declarations — just hover in your IDE
 - TypeScript type safety
@@ -23,6 +23,37 @@ English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
 
 ```bash
 npm install -D @onoxm/vite-plugin-auto-router
+```
+
+## 🔄 Migrating from v0.9.x
+
+v0.10.0 is a cleanup release. The following options have been removed — please delete them from your `vite.config.ts`:
+
+| Removed option  | What to do                                                    |
+| --------------- | ------------------------------------------------------------- |
+| `virtualModule` | No longer needed. Virtual module is now the only output mode. |
+| `routesFile`    | No longer needed. Routes are never written to disk.           |
+| `hmr`           | No longer needed. HMR is enabled by default.                  |
+| `hmrDebounceMs` | No longer needed.                                             |
+| `dryRun`        | Use `log: 'tree'` or `log: 'json'` for preview instead.       |
+| `onGenerated`   | No longer needed.                                             |
+
+**Before (v0.9.x):**
+
+```typescript
+autoRouter({
+  virtualModule: true,
+  hmr: true,
+  dryRun: false
+})
+```
+
+**After (v0.10.0):**
+
+```typescript
+autoRouter() // If you don't need other options
+// Or
+autoRouter({ log: 'tree' }) // If you want a preview
 ```
 
 ## 📖 Usage Guide
@@ -528,15 +559,15 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option          | Type                        | Default                        | Description                                                                                                         |
-| --------------- | --------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                      | Framework type                                                                                                      |
-| `pagesDir`      | `string`                    | `'./src/pages'`                | Pages directory                                                                                                     |
-| `keepHome`      | `boolean`                   | `false`                        | Whether to keep `home` page path                                                                                    |
-| `keepRoot`      | `boolean`                   | `false`                        | Whether to keep `__root__` page path                                                                                |
-| `lazy`          | `boolean`                   | `true`                         | Whether to enable lazy loading                                                                                      |
-| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | Config file format                                                                                                  |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                        | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON |
+| Option          | Type                        | Default                          | Description                                                                                                         |
+| --------------- | --------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                        | Framework type (usually determined by the import path; no need to set manually)                                     |
+| `pagesDir`      | `string`                    | `'./src/pages'`                  | Pages directory                                                                                                     |
+| `keepHome`      | `boolean`                   | `false`                          | Whether to keep `home` page path                                                                                    |
+| `keepRoot`      | `boolean`                   | `false`                          | Whether to keep `__root__` page path                                                                                |
+| `lazy`          | `boolean`                   | `true`                           | Whether to enable lazy loading                                                                                      |
+| `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                  |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON |
 
 #### log Usage Example
 
@@ -559,7 +590,7 @@ autoRouter({
 
 ### Virtual Module
 
-Route code is served in-memory via the Vite virtual module `virtual:onoxm-auto-router/react` (or `/vue`) instead of being written to disk — no generated artifacts are left in your project.
+Route code is **always** served in-memory via the Vite virtual module `virtual:onoxm-auto-router/react` (or `/vue`). It is **never** written to disk — no generated artifacts are left in your project.
 
 > 🚨 **First-time Setup Required**
 >
