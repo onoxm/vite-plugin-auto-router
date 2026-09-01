@@ -16,8 +16,8 @@
     "publish:lib": "pnpm --filter @onoxm/vite-plugin-auto-router publish",
     "test": "pnpm --filter @ono-auto-router/test test",
     "test:ui": "pnpm --filter @ono-auto-router/test test:ui",
-    "commit": "git-cz",
-    "prepare": "husky"
+    "prepare": "husky",
+    "commit": "git-cz"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
