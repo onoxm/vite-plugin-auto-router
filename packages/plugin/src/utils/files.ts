@@ -26,24 +26,6 @@ export function invalidateFileCache(filePath: string): void {
   fileContentCache.delete(normalized)
 }
 
-export const deleteFile = (filePath: string) => {
-  try {
-    if (!fs.existsSync(filePath)) return
-    fs.unlinkSync(filePath)
-  } catch (err) {
-    logError(`Failed to delete file:`, err)
-  }
-}
-
-export async function writeFile(
-  filePath: string,
-  content: string
-): Promise<void> {
-  const dir = path.dirname(filePath)
-  await fs.promises.mkdir(dir, { recursive: true })
-  await fs.promises.writeFile(filePath, content, 'utf-8')
-}
-
 const IGNORED_DIRECTORIES = new Set([
   'node_modules',
   '.git',

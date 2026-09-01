@@ -1,6 +1,6 @@
 /**
  * 虚拟模块类型声明自动注入
- * @description 当启用 virtualModule 模式时，自动在项目的 vite-env.d.ts 中
+ * @description 自动在项目的 vite-env.d.ts 中
  *              追加 `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />`，
  *              让 TypeScript 能识别 `virtual:onoxm-auto-router/{react|vue}` 模块的命名导出。
  *
@@ -47,7 +47,7 @@ function appendReference(content: string): string {
 
 /**
  * 确保项目里 vite-env.d.ts 包含虚拟模块类型声明 reference。
- * 仅在 virtualModule 模式且为 TS 项目时由插件调用。
+ * TS 项目时由插件在 configResolved 中调用。
  *
  * @param projectRoot Vite resolvedConfig.root（项目根目录）
  */

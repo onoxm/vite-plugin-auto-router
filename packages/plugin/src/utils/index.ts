@@ -1,24 +1,20 @@
 export { stringifyWithCode } from './code-fragment'
 export {
   DEFAULT_CONFIG_PATTERN,
-  DEFAULT_HMR,
   DEFAULT_KEEP_HOME,
   DEFAULT_KEEP_ROOT,
   DEFAULT_LAZY,
   DEFAULT_PAGES_DIR,
   HMR_DEBOUNCE_MS,
-  HMR_IGNORE_PATTERNS,
-  ROUTER_FILE_EXTENSIONS
+  HMR_IGNORE_PATTERNS
 } from './constants'
 export {
   clearFileCache,
-  deleteFile,
   extractConfigExtsFromPattern,
   extractIdentifier,
   globMulti,
   invalidateFileCache,
-  parsePattern,
-  writeFile
+  parsePattern
 } from './files'
 export {
   formatFunction,

@@ -1,11 +1,12 @@
 export const DEFAULT_PAGES_DIR = './src/pages'
 export const DEFAULT_CONFIG_PATTERN = '/**/*.config.{js,ts,jsx,tsx}'
 export const DEFAULT_LAZY = true
-export const DEFAULT_HMR = true
 export const DEFAULT_KEEP_HOME = false
 export const DEFAULT_KEEP_ROOT = false
 
-export const HMR_DEBOUNCE_MS = 200
+/** HMR 重建防抖间隔（内部固定值，不再作为用户选项暴露） */
+export const HMR_DEBOUNCE_MS = 100
+
 export const HMR_IGNORE_PATTERNS: ReadonlyArray<RegExp> = [
   /node_modules/,
   /\.git/,
@@ -23,4 +24,3 @@ export const SOURCE_FILE_EXTENSIONS = [
   '.tsx',
   '.vue'
 ] as const
-export const ROUTER_FILE_EXTENSIONS = ['.js', '.ts', '.jsx', '.tsx'] as const

@@ -1,6 +1,6 @@
 /**
  * 路由生成器主流程
- * @description 执行完整的路由生成流程：扫描 → 解析 → 构建 → 写入
+ * @description 执行完整的路由生成流程：扫描 → 解析 → 构建 → 输出（通过回调返回生成代码）
  *              模板格式化逻辑在 ./template-formatter.ts 中
  *              路由缓存在 ./routes-cache.ts 中
  *              框架适配器在 ./framework-adapters.ts 中
@@ -11,8 +11,7 @@ import {
   debug,
   extractIdentifier,
   logWithTime,
-  normalizePathWithWindows,
-  writeFile
+  normalizePathWithWindows
 } from '../utils'
 import { code } from '../utils/code-fragment'
 import type { GeneratorConfig } from './framework-adapters'
@@ -46,17 +45,15 @@ export interface GenerateRoutesParams {
   incremental?: boolean
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
-  /** 输出路由树形结构（'tree'）或机器可读 JSON（'json'）到控制台，与是否写盘无关 */
+  /** 输出路由树形结构（'tree'）或机器可读 JSON（'json'）到控制台 */
   log?: false | 'tree' | 'json'
-  /** 虚拟模块模式：不写盘，通过回调返回生成的代码 */
-  virtualModule?: boolean
-  /** 虚拟模块模式下，生成代码的回调 */
+  /** 生成代码的回调 */
   onCodeGenerated?: (code: string) => void
 }
 
 /**
  * 生成路由文件核心函数
- * @description 执行完整的路由生成流程：扫描 → 解析 → 构建 → 写入
+ * @description 执行完整的路由生成流程：扫描 → 解析 → 构建 → 输出
  *              传入 pages 目录的绝对路径（resolvedPagesDir）和项目根目录，
  *              相对路径在内部自动派生
  */
@@ -73,7 +70,6 @@ export async function generateRoutes({
   incremental = false,
   changedFiles = [],
   log = false,
-  virtualModule = false,
   onCodeGenerated
 }: GenerateRoutesParams) {
   const totalStart = Date.now()
@@ -153,6 +149,13 @@ export async function generateRoutes({
 
   const formattedRoutes = replacePaths(formatRoutes(baseRoutes, config))
 
+  // lazyMode 是单轮生成的临时标记，先清除上一轮残留：
+  // 增量重建时组件条目从缓存复用，若用户已移除 hydrateFallback 配置，
+  // 残留的 'router' 标记会让 import/component 列表漏掉该组件，导致生成代码引用未定义标识符
+  for (const cached of cachedRoutes.values()) {
+    delete cached.lazyMode
+  }
+
   // 后处理：对配置了 hydrateFallback/hydrateFallbackElement 的路由，
   // 将 element 替换为 React Router 的 lazy 属性，并标记 cachedRoutes
   const processedRoutes = applyRouterLazyMode(
@@ -197,11 +200,7 @@ export async function generateRoutes({
     lazy
   )
 
-  if (virtualModule) {
-    onCodeGenerated?.(temp)
-  } else {
-    await writeFile(routesPath, temp)
-  }
+  onCodeGenerated?.(temp)
 
   // json 模式下跳过耗时日志，避免非 JSON 行混入输出
   if (log && log !== 'json') {

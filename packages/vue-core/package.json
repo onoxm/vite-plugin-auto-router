@@ -8,5 +8,8 @@
     "build": "vue-tsc -b && vite build",
     "analyzer": "vite-bundle-visualizer",
     "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@ono-auto-router/ts-config": "workspace:*"
   }
 }

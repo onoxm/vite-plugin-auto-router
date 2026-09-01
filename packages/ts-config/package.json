@@ -1,0 +1,11 @@
+{
+  "name": "@ono-auto-router/ts-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./node": "./tsconfig.node.json",
+    "./react": "./tsconfig.react.json",
+    "./vue": "./tsconfig.vue.json"
+  }
+}

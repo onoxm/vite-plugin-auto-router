@@ -4,13 +4,14 @@ import { reactAdapter } from '../../../plugin/src/core/framework-adapters'
 import path from 'node:path'
 import fs from 'node:fs'
 
-it('实际生成 react-test 的 autoRouter.tsx 验证', async () => {
+it('实际生成 react-test 的路由代码验证', async () => {
   const projectRoot = path.resolve(__dirname, '../../../../apps/react-test')
   const outDir = fs.mkdtempSync(
     path.join(__dirname, '../.tmp-gen-react-routes-')
   )
   const routesPath = path.join(outDir, 'autoRouter.tsx')
   const resolvedPagesDir = path.resolve(projectRoot, 'src/pages')
+  let content = ''
 
   try {
     await generateRoutes({
@@ -22,10 +23,12 @@ it('实际生成 react-test 的 autoRouter.tsx 验证', async () => {
       config: reactAdapter,
       configPattern: '**/*config.{ts,js}',
       resolvedPagesDir,
-      projectRoot
+      projectRoot,
+      onCodeGenerated: code => {
+        content = code
+      }
     })
 
-    const content = fs.readFileSync(routesPath, 'utf-8')
     const expectedUtilsImport = path
       .relative(outDir, path.resolve(projectRoot, 'src/utils'))
       .replace(/\\/g, '/')

@@ -87,6 +87,9 @@ importers:
 
   apps/react-test:
     devDependencies:
+      '@ono-auto-router/ts-config':
+        specifier: workspace:*
+        version: link:../../packages/ts-config
       '@onoxm/vite-plugin-auto-router':
         specifier: workspace:*
         version: link:../../packages/plugin
@@ -99,6 +102,9 @@ importers:
 
   apps/vue-test:
     devDependencies:
+      '@ono-auto-router/ts-config':
+        specifier: workspace:*
+        version: link:../../packages/ts-config
       '@onoxm/vite-plugin-auto-router':
         specifier: workspace:*
         version: link:../../packages/plugin
@@ -115,7 +121,11 @@ importers:
         specifier: ^5.0.2
         version: 5.0.2(esbuild@0.25.0)(rolldown@1.0.3)(rollup@4.60.4)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(esbuild@0.25.0)(jiti@2.6.1)(terser@5.48.0))
 
-  packages/react-core: {}
+  packages/react-core:
+    devDependencies:
+      '@ono-auto-router/ts-config':
+        specifier: workspace:*
+        version: link:../ts-config
 
   packages/test:
     devDependencies:
@@ -126,7 +136,13 @@ importers:
         specifier: ^3.0.0
         version: 3.0.0(@types/node@24.12.0)(jiti@2.6.1)(lightningcss@1.32.0)(supports-color@7.2.0)(terser@5.48.0)
 
-  packages/vue-core: {}
+  packages/ts-config: {}
+
+  packages/vue-core:
+    devDependencies:
+      '@ono-auto-router/ts-config':
+        specifier: workspace:*
+        version: link:../ts-config
 
 packages:
 

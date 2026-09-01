@@ -11,7 +11,10 @@ import os from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
 import { generateRoutes } from '../../../plugin/src/core/generator'
 import { reactAdapter } from '../../../plugin/src/core/framework-adapters'
-import { DEFAULT_CONFIG_PATTERN } from '../../../plugin/src/utils'
+import {
+  DEFAULT_CONFIG_PATTERN,
+  invalidateFileCache
+} from '../../../plugin/src/utils'
 import { parseConfigContent } from '../../../plugin/src/parser'
 
 function isCodeFragment(v: unknown): v is { __code: true; source: string } {
@@ -134,6 +137,7 @@ describe('hydrateFallbackElement 端到端生成', () => {
   it('使用 .config.tsx 扩展名生成 hydrateFallbackElement（触发 router lazy 模式）', async () => {
     setupProject('tsx')
     const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
+    let content = ''
 
     await generateRoutes({
       routesPath,
@@ -144,10 +148,11 @@ describe('hydrateFallbackElement 端到端生成', () => {
       config: reactAdapter,
       configPattern: DEFAULT_CONFIG_PATTERN,
       resolvedPagesDir: path.join(tmpDir, 'src/pages'),
-      projectRoot: tmpDir
+      projectRoot: tmpDir,
+      onCodeGenerated: code => {
+        content = code
+      }
     })
-
-    const content = fs.readFileSync(routesPath, 'utf-8')
 
     // JSX 值正确输出到路由文件
     expect(content).toContain('hydrateFallbackElement: <Loading />')
@@ -170,6 +175,7 @@ describe('hydrateFallbackElement 端到端生成', () => {
   it('使用 .config.ts 扩展名生成 hydrateFallbackElement（兼容性）', async () => {
     setupProject('ts')
     const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
+    let content = ''
 
     await generateRoutes({
       routesPath,
@@ -180,10 +186,11 @@ describe('hydrateFallbackElement 端到端生成', () => {
       config: reactAdapter,
       configPattern: DEFAULT_CONFIG_PATTERN,
       resolvedPagesDir: path.join(tmpDir, 'src/pages'),
-      projectRoot: tmpDir
+      projectRoot: tmpDir,
+      onCodeGenerated: code => {
+        content = code
+      }
     })
-
-    const content = fs.readFileSync(routesPath, 'utf-8')
     expect(content).toContain('hydrateFallbackElement: <Loading />')
     expect(content).toContain("import Loading from '../components/Loading'")
     expect(content).toContain(
@@ -217,6 +224,8 @@ describe('hydrateFallbackElement 端到端生成', () => {
     // about 没有配置文件 → 全局 lazy:true 控制 → React.lazy
 
     const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
+    let content = ''
+
     await generateRoutes({
       routesPath,
       lazy: true,
@@ -226,10 +235,11 @@ describe('hydrateFallbackElement 端到端生成', () => {
       config: reactAdapter,
       configPattern: DEFAULT_CONFIG_PATTERN,
       resolvedPagesDir: path.join(tmpDir, 'src/pages'),
-      projectRoot: tmpDir
+      projectRoot: tmpDir,
+      onCodeGenerated: code => {
+        content = code
+      }
     })
-
-    const content = fs.readFileSync(routesPath, 'utf-8')
 
     // index 路由：router lazy 模式（lazy 属性 + hydrateFallbackElement）
     expect(content).toContain('hydrateFallbackElement: <Loading />')
@@ -272,6 +282,8 @@ describe('hydrateFallbackElement 端到端生成', () => {
     )
 
     const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
+    let content = ''
+
     await generateRoutes({
       routesPath,
       lazy: true,
@@ -281,10 +293,11 @@ describe('hydrateFallbackElement 端到端生成', () => {
       config: reactAdapter,
       configPattern: DEFAULT_CONFIG_PATTERN,
       resolvedPagesDir: path.join(tmpDir, 'src/pages'),
-      projectRoot: tmpDir
+      projectRoot: tmpDir,
+      onCodeGenerated: code => {
+        content = code
+      }
     })
-
-    const content = fs.readFileSync(routesPath, 'utf-8')
 
     // 所有路由都是 router lazy → 不需要 react 的 lazy/Suspense
     expect(content).not.toMatch(/from\s*'react'/)
@@ -318,6 +331,8 @@ describe('hydrateFallbackElement 端到端生成', () => {
     )
 
     const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
+    let content = ''
+
     await generateRoutes({
       routesPath,
       lazy: false,
@@ -327,10 +342,12 @@ describe('hydrateFallbackElement 端到端生成', () => {
       config: reactAdapter,
       configPattern: DEFAULT_CONFIG_PATTERN,
       resolvedPagesDir: path.join(tmpDir, 'src/pages'),
-      projectRoot: tmpDir
+      projectRoot: tmpDir,
+      onCodeGenerated: code => {
+        content = code
+      }
     })
 
-    const content = fs.readFileSync(routesPath, 'utf-8')
     // 大写 HydrateFallback 也应触发 router lazy 模式
     expect(content).toContain('HydrateFallback: Loading')
     expect(content).toContain(
@@ -338,5 +355,52 @@ describe('hydrateFallbackElement 端到端生成', () => {
     )
     // 不应生成 element 字段
     expect(content).not.toMatch(/element:\s*<Pages/)
+  })
+
+  it('增量重建：移除 hydrateFallbackElement 后恢复同步 import（lazyMode 残留回归）', async () => {
+    setupProject('tsx')
+    const configPath = path.join(tmpDir, 'src/pages/index.config.tsx')
+    const routesPath = path.join(tmpDir, 'src/router/autoRouter.tsx')
+    let content = ''
+
+    const runGenerate = (incremental = false) =>
+      generateRoutes({
+        routesPath,
+        lazy: false,
+        isTs: true,
+        keepHome: false,
+        keepRoot: false,
+        config: reactAdapter,
+        configPattern: DEFAULT_CONFIG_PATTERN,
+        resolvedPagesDir: path.join(tmpDir, 'src/pages'),
+        projectRoot: tmpDir,
+        incremental,
+        changedFiles: incremental ? [configPath] : undefined,
+        onCodeGenerated: code => {
+          content = code
+        }
+      })
+
+    // 第一次生成：配置 hydrateFallbackElement → router lazy 模式，无同步 import
+    await runGenerate()
+    expect(content).toContain(
+      "lazy: () => import('../pages/index.tsx').then(m => ({ Component: m.default }))"
+    )
+    expect(content).not.toMatch(/import\s+Pages\s+from/)
+
+    // 模拟 HMR：仅该配置文件变更，移除 hydrateFallbackElement
+    fs.writeFileSync(configPath, `export default { type: 'single' }\n`)
+    // 显式推进 mtime，确保增量扫描判定为已变更
+    const later = new Date(Date.now() + 10_000)
+    fs.utimesSync(configPath, later, later)
+    // 与 HMR 控制器行为一致：变更文件先失效内容缓存再增量重建
+    invalidateFileCache(configPath)
+
+    await runGenerate(true)
+
+    // lazyMode 不应残留：恢复 element 与同步 import
+    expect(content).toMatch(/element:\s*<Pages\s*\/>/)
+    expect(content).toMatch(/import\s+Pages\s+from/)
+    expect(content).not.toContain("lazy: () => import('../pages/index.tsx')")
   })
 })

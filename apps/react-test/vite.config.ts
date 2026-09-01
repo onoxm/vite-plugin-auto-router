@@ -10,8 +10,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     autoRoutes({
-      lazy: false,
-      virtualModule: true
+      lazy: false
     })
   ],
   build: {

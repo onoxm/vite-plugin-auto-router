@@ -18,7 +18,7 @@ const PATH_REPLACEMENTS: Record<string, string> = {
 
 /**
  * 配置文件可能使用的扩展名（不含前导点）
- * 支持 ts/tsx/js/jsx，与 ROUTER_FILE_EXTENSIONS 对应
+ * 支持 ts/tsx/js/jsx
  */
 const CONFIG_EXTS = ['tsx', 'jsx', 'ts', 'js']
 

@@ -14,9 +14,9 @@ English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
 - `__root__` page as root route container, wrapping all other routes (configurable)
 - Zero-config hot module replacement
 - Supports page-level configuration files
-- Virtual module mode: serves route code in-memory via `virtual:onoxm-auto-router/{react|vue}`, zero file-system writes
-- Auto-injects `vite-env.d.ts` type declarations in virtual module mode, out-of-the-box TypeScript support
-- Full IntelliSense: every plugin option ships with English JSDoc (defaults & migration notes) in the published type declarations — just hover in your IDE
+- Virtual module: route code served in-memory via `virtual:onoxm-auto-router/{react|vue}`, zero file-system writes
+- Auto-injects `vite-env.d.ts` type declarations, out-of-the-box TypeScript support
+- Full IntelliSense: every plugin option ships with English JSDoc (including defaults) in the published type declarations — just hover in your IDE
 - TypeScript type safety
 
 ## 🚀 Installation
@@ -60,13 +60,7 @@ import react from '@vitejs/plugin-react'
 import autoRouter from '@onoxm/vite-plugin-auto-router/react'
 
 export default defineConfig({
-  plugins: [
-    react(),
-    autoRouter({
-      // virtualModule will be the default in v0.10.0 and this option will be removed
-      virtualModule: true
-    })
-  ]
+  plugins: [react(), autoRouter()]
 })
 ```
 
@@ -350,9 +344,7 @@ export default defineConfig({
     vue(),
     autoRouter({
       pagesDir: './src/views',
-      configPattern: '/**/*.meta.ts',
-      // virtualModule will be the default in v0.10.0 and this option will be removed
-      virtualModule: true
+      configPattern: '/**/*.meta.ts'
     })
   ]
 })
@@ -536,38 +528,19 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option          | Type                                             | Default                                                         | Description                                                                                                                                                                                                                                       |
-| --------------- | ------------------------------------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`                               | `'react'`                                                       | Framework type                                                                                                                                                                                                                                    |
-| `pagesDir`      | `string`                                         | `'./src/pages'`                                                 | Pages directory                                                                                                                                                                                                                                   |
-| `routesFile`    | `string`                                         | `'src/router/autoRouter.{tsx,jsx}'` (React) / `'{ts,js}'` (Vue) | ⚠️ **Deprecated**, will be removed in v0.10.0. Generated route file path, resolved by framework and project language (ignored when `virtualModule: true`)                                                                                         |
-| `keepHome`      | `boolean`                                        | `false`                                                         | Whether to keep `home` page path                                                                                                                                                                                                                  |
-| `keepRoot`      | `boolean`                                        | `false`                                                         | Whether to keep `__root__` page path                                                                                                                                                                                                              |
-| `lazy`          | `boolean`                                        | `true`                                                          | Whether to enable lazy loading                                                                                                                                                                                                                    |
-| `hmr`           | `boolean`                                        | `true`                                                          | ⚠️ **Deprecated**, will be removed in v0.10.0. HMR is now enabled by default, no manual config needed                                                                                                                                             |
-| `hmrDebounceMs` | `number`                                         | `200`                                                           | ⚠️ **Deprecated**, will be removed in v0.10.0. HMR debounce delay in ms (ignored when `virtualModule: true`)                                                                                                                                      |
-| `configPattern` | `string`                                         | `/**/*.config.{js,ts,jsx,tsx}`                                  | Config file format                                                                                                                                                                                                                                |
-| `log`           | `false \| 'tree' \| 'json'`                      | `false`                                                         | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON (independent of file writing)                                                                                                 |
-| `dryRun`        | `boolean`                                        | `false`                                                         | ⚠️ **Deprecated**, will be removed in v0.10.0. Only controls whether to skip file writes, does not affect console output (ignored when `virtualModule: true`)                                                                                     |
-| `onGenerated`   | `(filePaths: string[]) => Promise<void> \| void` | `undefined`                                                     | ⚠️ **Deprecated**, will be removed in v0.10.0. Callback after routes generated (ignored when `virtualModule: true`)                                                                                                                               |
-| `virtualModule` | `boolean`                                        | `false`                                                         | ⚠️ **Deprecated.** Will be removed in v0.10.0. Virtual module mode will become the default (and only) output format — enabled by default and no longer configurable. Please remove this option from your configuration; no replacement is needed. |
-
-> **Deprecated options summary (will be removed in v0.10.0)**
->
-> The following options are no longer needed due to the virtual module mechanism and will be fully removed in v0.10.0. Please remove them directly from your configuration; no replacement is needed:
->
-> | Option          | Deprecated reason                                                           | Migration                                              |
-> | --------------- | --------------------------------------------------------------------------- | ------------------------------------------------------ |
-> | `routesFile`    | Virtual module doesn't write to disk, no file path needed                   | Remove it directly                                     |
-> | `hmr`           | HMR is now enabled by default, no manual config needed                      | Remove it                                              |
-> | `hmrDebounceMs` | Virtual module updates via `moduleGraph.invalidateModule`, no debounce      | Remove it                                              |
-> | `dryRun`        | Virtual module already doesn't write to disk, use `log` for preview         | Remove it, use `log: 'tree'` or `log: 'json'` instead  |
-> | `onGenerated`   | Virtual module has no "generation complete" semantics, updates via Vite HMR | Remove it, use Vite plugin hooks to listen for updates |
-> | `virtualModule` | Will become the only output format in v0.10.0, enabled by default           | Remove it directly                                     |
+| Option          | Type                        | Default                        | Description                                                                                                         |
+| --------------- | --------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                      | Framework type                                                                                                      |
+| `pagesDir`      | `string`                    | `'./src/pages'`                | Pages directory                                                                                                     |
+| `keepHome`      | `boolean`                   | `false`                        | Whether to keep `home` page path                                                                                    |
+| `keepRoot`      | `boolean`                   | `false`                        | Whether to keep `__root__` page path                                                                                |
+| `lazy`          | `boolean`                   | `true`                         | Whether to enable lazy loading                                                                                      |
+| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | Config file format                                                                                                  |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                        | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON |
 
 #### log Usage Example
 
-The `log` option only controls whether the route tree preview is printed to the console, completely independent of file writing behavior. Supports three values:
+The `log` option only controls whether the route tree preview is printed to the console. Supports three values:
 
 - `false` (default): no output
 - `'tree'`: outputs a readable route tree structure, component list, config imports, and target file path
@@ -584,44 +557,15 @@ autoRouter({
 })
 ```
 
-> **Note**
->
-> `log` controls printing, `virtualModule` controls file writing — the two are orthogonal. You can use `log: 'tree'` or `log: 'json'` alone to preview during normal route generation.
+### Virtual Module
 
-### Virtual Module Mode (virtualModule)
-
-> **Deprecation Notice**
->
-> The `virtualModule` option is deprecated and will be removed in v0.10.0. Starting from v0.10.0, the plugin will **always** emit routes as a virtual module (`virtual:onoxm-auto-router/{react|vue}`). This mode will be enforced by default and no longer configurable.
->
-> **Current version (0.9.x)**: You still need to explicitly set `virtualModule: true` to enable virtual module mode.
->
-> **Migration advice**: Start using `virtualModule: true` now, and remove other deprecated options (`routesFile`, `hmr`, `dryRun`, etc.) at the same time. Once v0.10.0 is released, you can then remove the `virtualModule: true` line.
-
-Enable `virtualModule: true` to serve route code in-memory via the Vite virtual module `virtual:onoxm-auto-router/react` (or `/vue`) instead of writing to disk. Ideal for tree-shaking-friendly setups that prefer zero generated artifacts.
+Route code is served in-memory via the Vite virtual module `virtual:onoxm-auto-router/react` (or `/vue`) instead of being written to disk — no generated artifacts are left in your project.
 
 > 🚨 **First-time Setup Required**
 >
 > The plugin auto-injects `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />` into `vite-env.d.ts` during Vite startup. If your build script runs `tsc` before `vite build` (e.g., `tsc -b && vite build`), the **first** build may fail because `tsc` cannot resolve `virtual:onoxm-auto-router/*` yet.
 >
 > **Fix:** Run `vite dev` or `vite build` once to let the plugin create `vite-env.d.ts`, then commit that file to your version control. All subsequent builds will work.
-
-```typescript
-// vite.config.ts
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import autoRouter from '@onoxm/vite-plugin-auto-router/react'
-
-export default defineConfig({
-  plugins: [
-    react(),
-    autoRouter({
-      // virtualModule will be the default in v0.10.0 and this option will be removed
-      virtualModule: true
-    })
-  ]
-})
-```
 
 Import directly from the virtual module in your app code:
 
@@ -646,23 +590,13 @@ export default defineConfig({
 
 **Build & SSR compatibility**
 
-Virtual module mode works in both `vite dev` and `vite build`, including SSR builds. The virtual module is resolved during the build phase just like regular source files. The generated route code is pure data (no browser API dependencies), so it is compatible with server-side rendering environments. However, the plugin does not provide SSR-specific entry points — for React SSR, users need to use `createStaticRouter` instead of `createBrowserRouter` in their server entry.
-
-**Options ignored in virtual module mode**
-
-The following options are ignored when `virtualModule: true`, and the plugin emits a warning:
-
-- `routesFile`: virtual module doesn't write to disk, no file path needed
-- `hmr`: HMR is now enabled by default, no manual config needed
-- `hmrDebounceMs`: virtual module updates via Vite's `moduleGraph.invalidateModule`, no debounce needed
-- `dryRun`: virtual module already doesn't write to disk, use `log` for preview instead
-- `onGenerated`: virtual module has no "generation complete" semantics, updates via Vite HMR
+The virtual module works in both `vite dev` and `vite build`, including SSR builds. The virtual module is resolved during the build phase just like regular source files. The generated route code is pure data (no browser API dependencies), so it is compatible with server-side rendering environments. However, the plugin does not provide SSR-specific entry points — for React SSR, users need to use `createStaticRouter` instead of `createBrowserRouter` in their server entry.
 
 **TypeScript type declaration auto-injection**
 
 The virtual module `virtual:onoxm-auto-router/{react|vue}` is an in-memory module with no physical file on disk, so TypeScript cannot resolve its named exports (`routes`, `defineConfig`) by default. To pass TS type checks, the module's type declarations must be added to the project's `vite-env.d.ts`.
 
-The plugin package exposes the type declarations via the `./virtual` subpath (`@onoxm/vite-plugin-auto-router/virtual`). When `virtualModule: true` is set and the project is a TypeScript project (i.e., `tsconfig.json` exists), the plugin **silently auto-injects** the following into `vite-env.d.ts` during Vite's `configResolved` hook (triggered by both dev and build):
+The plugin package exposes the type declarations via the `./virtual` subpath (`@onoxm/vite-plugin-auto-router/virtual`). When the project is a TypeScript project (i.e., `tsconfig.json` exists), the plugin **silently auto-injects** the following into `vite-env.d.ts` during Vite's `configResolved` hook (triggered by both dev and build):
 
 ```typescript
 /// <reference types="@onoxm/vite-plugin-auto-router/virtual" />

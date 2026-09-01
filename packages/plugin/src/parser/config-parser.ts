@@ -29,7 +29,6 @@ function parseConfigContentInternal(src: string): {
       scan: {
         exportDefaultPos: -1,
         topLevelVars: new Map(),
-        exportDefaultRefName: null,
         imports: new Map(),
         hasNamedExport: false,
         topLevelDefs: []

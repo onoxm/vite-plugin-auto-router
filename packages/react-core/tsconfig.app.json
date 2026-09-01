@@ -1,5 +1,5 @@
 {
-  "extends": "../../tsconfig.app.react.json",
+  "extends": "@ono-auto-router/ts-config/react",
   "compilerOptions": {
     "paths": {
       "@/*": ["./src/*"],

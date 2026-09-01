@@ -1,4 +1,4 @@
 {
-  "extends": ["../../tsconfig.node.json"],
+  "extends": "@ono-auto-router/ts-config/node",
   "include": ["vite.config.ts"]
 }

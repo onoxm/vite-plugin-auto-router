@@ -150,21 +150,11 @@ export const useTs = (projectRoot: string) => {
 export const formatRoutesFile = (
   framework: 'react' | 'vue',
   projectRoot: string,
-  routesFile?: string,
   isTs?: boolean
 ) => {
-  let resultRoutesFile = routesFile
-  if (!resultRoutesFile) {
-    const ts =
-      isTs !== undefined
-        ? isTs
-        : fs.existsSync(path.resolve(projectRoot, 'tsconfig.json'))
-    resultRoutesFile = path.resolve(
-      projectRoot,
-      ROUTER_FILE_MAP[framework][ts ? 'ts' : 'js']
-    )
-  } else {
-    resultRoutesFile = path.resolve(projectRoot, resultRoutesFile)
-  }
-  return resultRoutesFile
+  const ts =
+    isTs !== undefined
+      ? isTs
+      : fs.existsSync(path.resolve(projectRoot, 'tsconfig.json'))
+  return path.resolve(projectRoot, ROUTER_FILE_MAP[framework][ts ? 'ts' : 'js'])
 }

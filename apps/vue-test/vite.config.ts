@@ -14,9 +14,7 @@ export default defineConfig({
     onoVitePluginAutoRoutes({
       pagesDir: './src/views',
       lazy: false,
-      configPattern: '**/*.meta.ts',
-      virtualModule: true
-      // hmr: false
+      configPattern: '**/*.meta.ts'
     })
   ],
   resolve: {

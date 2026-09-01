@@ -24,7 +24,6 @@ export interface TopLevelDef {
 export interface TopLevelScan {
   exportDefaultPos: number
   topLevelVars: Map<string, number>
-  exportDefaultRefName: string | null
   imports: Map<string, ImportInfo>
   hasNamedExport: boolean
   topLevelDefs: TopLevelDef[]
@@ -195,11 +194,6 @@ function handleExportDefault(
   result.exportDefaultPos = valStart
 
   const ref = readIdentifier(src, valStart)
-  if (ref) {
-    if (ref.name !== 'function' && ref.name !== 'class') {
-      result.exportDefaultRefName = ref.name
-    }
-  }
 
   if (ref && src[skipSpaces(src, ref.end)] === '(') {
     const parenStart = skipSpaces(src, ref.end)
@@ -234,7 +228,6 @@ function handleExportNamedBlock(
     if (/as\s+default\b/.test(inside)) {
       const m = inside.match(/(\w+)\s+as\s+default/)
       if (m) {
-        result.exportDefaultRefName = m[1]
         const varPos = result.topLevelVars.get(m[1])
         result.exportDefaultPos = varPos !== undefined ? varPos : braceEnd + 1
       }
@@ -454,7 +447,6 @@ export function scanTopLevel(src: string): TopLevelScan {
   const result: TopLevelScan = {
     exportDefaultPos: -1,
     topLevelVars: new Map(),
-    exportDefaultRefName: null,
     imports: new Map(),
     hasNamedExport: false,
     topLevelDefs: []
