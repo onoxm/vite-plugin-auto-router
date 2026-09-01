@@ -11,7 +11,6 @@ import {
   getRelativeProjectPath,
   globMulti,
   hasDefaultExport,
-  log,
   normalizePathWithWindows,
   parsePattern,
   scanWithState,
@@ -519,7 +518,7 @@ export async function scanAllFiles(
       pagesConfig[configKey] = configData
       ctx.cachedConfigs.set(relativeProjectPath, configData)
     } else {
-      log(
+      warn(
         `${filePath} does not conform to configuration file requirements, skipping.`
       )
     }

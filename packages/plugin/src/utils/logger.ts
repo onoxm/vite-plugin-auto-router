@@ -1,9 +1,21 @@
+/**
+ * 插件日志工具
+ * @description stdout 纯度契约的唯一维护点：
+ *              `log: 'json'` 模式下 stdout 只允许出现 JSON 载荷（preview.ts 的 logRoutesJson），
+ *              诊断输出（log / debug / logWithTime）仅在 tree 模式打印，
+ *              false 与 json 模式下直接丢弃；
+ *              warn / logError 走 stderr，任何模式都不影响 stdout。
+ *              模式由 createPlugin 在 configResolved 通过 setLoggerOptions 注入。
+ */
+
+export type LogMode = false | 'tree' | 'json'
+
 export interface LoggerOptions {
-  verbose?: boolean
+  mode?: LogMode
 }
 
 const DEFAULT_OPTIONS: LoggerOptions = {
-  verbose: false
+  mode: false
 }
 
 let options = { ...DEFAULT_OPTIONS }
@@ -32,6 +44,7 @@ function formatMessage(
 }
 
 export function log(message: string): void {
+  if (options.mode !== 'tree') return
   console.log(`[onoxm-auto-router] ${message}`)
 }
 
@@ -44,11 +57,12 @@ export function logError(message: string, error?: unknown): void {
 }
 
 export function debug(message: string): void {
-  if (!options.verbose) return
+  if (options.mode !== 'tree') return
   console.debug(`[onoxm-auto-router] DEBUG: ${message}`)
 }
 
 export function logWithTime(message: string, startTime: number): void {
+  if (options.mode !== 'tree') return
   const duration = Date.now() - startTime
   console.log(`[onoxm-auto-router] ${message} (${duration}ms)`)
 }

@@ -56,7 +56,6 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       framework,
       pagesDir,
       configPattern,
-      logHmr,
       getResolvedParams: () => generationParams,
       generate: generateRoutesTemplate,
       invalidateCache: invalidateFileCache
@@ -75,7 +74,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         const projectRoot = resolvedConfig.root
         const formattedPagesDir = formatPagesDir(pagesDir)
 
-        setLoggerOptions({ verbose: logHmr === 'tree' })
+        setLoggerOptions({ mode: logHmr })
 
         const isTs = useTs(projectRoot)
         resolvedRoutesPath = normalizePath(

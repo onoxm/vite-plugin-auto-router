@@ -1,6 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_CONFIG_PATTERN, formatRoutesFile, useTs } from '../utils'
+import {
+  DEFAULT_CONFIG_PATTERN,
+  formatRoutesFile,
+  type LogMode,
+  useTs
+} from '../utils'
 import { reactAdapter, vueAdapter } from './framework-adapters'
 import { generateRoutes } from './generator'
 
@@ -22,7 +27,7 @@ export interface GenerateRoutesTemplateParams {
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
   /** 输出路由树形结构（'tree'）或机器可读 JSON（'json'）到控制台 */
-  log?: false | 'tree' | 'json'
+  log?: LogMode
   /** 生成代码的回调（虚拟模块模式） */
   onCodeGenerated?: (code: string) => void
 }

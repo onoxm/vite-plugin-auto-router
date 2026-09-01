@@ -10,6 +10,7 @@ import path from 'node:path'
 import {
   debug,
   extractIdentifier,
+  type LogMode,
   logWithTime,
   normalizePathWithWindows
 } from '../utils'
@@ -46,7 +47,7 @@ export interface GenerateRoutesParams {
   /** 变更文件列表：增量模式下需要处理的文件 */
   changedFiles?: string[]
   /** 输出路由树形结构（'tree'）或机器可读 JSON（'json'）到控制台 */
-  log?: false | 'tree' | 'json'
+  log?: LogMode
   /** 生成代码的回调 */
   onCodeGenerated?: (code: string) => void
 }
@@ -202,13 +203,10 @@ export async function generateRoutes({
 
   onCodeGenerated?.(temp)
 
-  // json 模式下跳过耗时日志，避免非 JSON 行混入输出
-  if (log && log !== 'json') {
-    logWithTime(
-      `Route generation completed (${cachedRoutes.size} routes)`,
-      totalStart
-    )
-  }
+  logWithTime(
+    `Route generation completed (${cachedRoutes.size} routes)`,
+    totalStart
+  )
 }
 
 /**

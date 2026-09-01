@@ -30,7 +30,6 @@ export interface HmrControllerOptions {
   framework: 'react' | 'vue'
   pagesDir: string
   configPattern: string
-  logHmr: false | 'tree' | 'json'
   /** 惰性获取生成参数（configResolved 后才可用） */
   getResolvedParams: () => GenerateRoutesTemplateParams | null
   /** 注入生成函数，便于未来 mock 测试 */
@@ -53,7 +52,6 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
     framework,
     pagesDir,
     configPattern,
-    logHmr,
     getResolvedParams,
     generate,
     invalidateCache
@@ -126,10 +124,7 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
         invalidateCache(file)
       }
 
-      // json 模式不打印此提示，保证 HMR 重生成时 stdout 仍为纯 JSON
-      if (logHmr === 'tree') {
-        log('Route file changes detected, regenerating...')
-      }
+      log('Route file changes detected, regenerating...')
 
       runGeneration(changedFiles)
     }, HMR_DEBOUNCE_MS)

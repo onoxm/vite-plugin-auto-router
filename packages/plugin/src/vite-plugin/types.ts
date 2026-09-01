@@ -3,6 +3,8 @@
  * @description 定义自动路由插件的可配置项
  */
 
+import type { LogMode } from '../utils'
+
 /**
  * 通用配置选项（不含 framework，用于框架特定入口）
  */
@@ -45,7 +47,7 @@ export interface OnoVitePluginOptionsBase {
    *   in the console and parseable by tools
    * @default false
    */
-  log?: false | 'tree' | 'json'
+  log?: LogMode
 }
 
 /**

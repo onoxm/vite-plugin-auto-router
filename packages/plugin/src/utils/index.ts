@@ -31,6 +31,7 @@ export {
   debug,
   log,
   logError,
+  type LogMode,
   logWithTime,
   setLoggerOptions,
   warn
