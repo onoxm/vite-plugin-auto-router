@@ -42,7 +42,7 @@ ono-auto-router/
 
 - 约定式路由：页面目录的层级直接映射路由层级，无需手写路由表
 - 动态路由：`[id]` 文件名自动转换为 `:id` 路径参数
-- 特殊页面：`home` 映射为 `/`，`__root__` 作为包裹所有路由的根容器，`404` / `notfound` 映射为通配路由
+- 特殊页面：`home` 映射为 `/`，`__root__` 作为包裹所有路由的根容器，`404` / `notfound` 映射为通配路由（当 `__root__` 生效为根容器时（默认），它嵌套为根路由的最后一个子路由，404 页因此复用根布局；其余情况（无 `__root__` 页面或 `keepRoot: true`）独立位于路由表顶层，不嵌套于任何父路由）
 - 页面级配置：配置文件 `export default` 一个对象，字段继承自 React Router `RouteObject` 或 Vue Router `RouteRecordRaw`（移除组件与 children 相关字段），新增 `type: 'single' | 'wrap'` 控制独立路由或父容器，`path` 支持 `[currentPath]` 占位符
 - 三种加载模式：同步 `import` + `element`、`React.lazy` + `Suspense`、React Router `lazy`（配置含 `hydrateFallbackElement` / `HydrateFallback` 时自动切换，页面级配置优先于全局 `lazy` 选项）
 - 虚拟模块输出：路由代码只通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供，磁盘零残留（v0.10.0 起唯一模式，无开关）
@@ -72,6 +72,7 @@ ono-auto-router/
         │
         ▼
 路由树构建（routes-builder.ts：formatRoutes → route-tree.ts 挂入 children，分流 root / home / 404，
+           404 作为 root 的末位子路由嵌套（root 未生效时独立于路由表顶层，不嵌套于任何父路由），
            route-transforms.ts 清理 isRoot、移除空 children）
         │
         ▼
@@ -173,6 +174,7 @@ react-core 与 vue-core 的价值在于对照：它们用 `import.meta.glob` 手
 
 ## 当前状态与注意事项
 
+- 404 路由嵌套进 root：`handleRootRoute`（route-tree.ts）将 notFound 路由追加为 root children 的最后一项（React 为 `{ path: '/*' }`，Vue 为 `{ path: '/:pathMatch(.*)*' }`，均为框架原生支持的嵌套通配形式，匹配优先级不变），root 未生效（无 `__root__` 页面或 `keepRoot: true`）时 404 独立于路由表顶层、不嵌套于任何父路由；react-core / vue-core 参考实现已同步该行为（vue-core 侧因 root children 统一为相对路径，404 子路由去掉前导斜杠），单测见 `packages/test/__tests__/core/routes.test.ts` 的 formatRoutes 用例
 - 所有插件选项在 `packages/plugin/src/vite-plugin/types.ts` 中带英文 JSDoc（含 `@default` 默认值），随发布类型声明一起输出，用户在 IDE 中悬停即可查看；源码内其余注释（中文为主）保持原样，仅在打包产物中清除
 - v0.10.0 已完成选项收敛：`routesFile` / `hmr` / `hmrDebounceMs` / `onGenerated` / `virtualModule` / `dryRun` 全部移除，虚拟模块成为唯一输出模式，`log: 'tree' | 'json'` 取代 `dryRun` 的预览能力
 - HMR 基于 Vite `hotUpdate` 钩子实现（该钩子自 Vite 6 引入，官方计划在未来 major 移除 `handleHotUpdate`）；`package.json` 已声明 `peerDependencies`（`vite: ^6.0.0 || ^7.0.0 || ^8.0.0`，react-router / vue-router 为可选 peer），此前 `peerDependenciesMeta` 因缺少对应的 `peerDependencies` 而不生效

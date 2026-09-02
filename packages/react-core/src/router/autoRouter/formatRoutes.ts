@@ -35,16 +35,15 @@ const handleRootRoute = (routes: (MyRouteObject & { isRoot?: boolean })[]) => {
 
   const children = [
     homeRoute && { ...homeRoute, index: true },
-    ...processRoutes(filteredRoutes)
+    ...processRoutes(filteredRoutes),
+    notFoundRoute && cleanIsRoot(notFoundRoute)
   ].filter((route): route is NonNullable<typeof route> => Boolean(route))
 
   const result: MyRouteObject[] = []
 
   if (rootRoute) {
     result.push(cleanIsRoot({ ...rootRoute, children }))
-  }
-
-  if (notFoundRoute) {
+  } else if (notFoundRoute) {
     result.push(cleanIsRoot(notFoundRoute))
   }
 

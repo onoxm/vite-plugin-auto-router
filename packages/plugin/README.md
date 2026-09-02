@@ -114,7 +114,7 @@ src/
 
 - **`home` page**: Path automatically converted to `/`, used as home route
 - **`__root__` page**: Used as root route container, wrapping all other routes
-- **`404` or `notfound` page**: Path automatically converted to `/*`, used as 404 route
+- **`404` or `notfound` page**: Path automatically converted to `/*`, used as the 404 route; when `__root__` is active as the root container (the default), it is nested as the last child route of the root route, so the 404 page reuses the root layout; otherwise (no `__root__` page, or `keepRoot: true`), it is a standalone top-level route, not nested under any parent
 
 #### Page Configuration
 
@@ -189,12 +189,12 @@ export const routes: RouteObject[] = [
             ]
           }
         ]
+      },
+      {
+        path: '/*',
+        element: <Pages404 />
       }
     ]
-  },
-  {
-    path: '/*',
-    element: <Pages404 />
   }
 ]
 ```
@@ -257,12 +257,12 @@ export const routes: RouteObject[] = [
             ]
           }
         ]
+      },
+      {
+        path: '/*',
+        element: <Pages404 />
       }
     ]
-  },
-  {
-    path: '/*',
-    element: <Pages404 />
   }
 ]
 ```
@@ -401,7 +401,7 @@ src/
 
 - **`home` page**: Path automatically converted to `/`, used as home route
 - **`__root__` page**: Used as root route container, wrapping all other routes
-- **`404` or `notfound` page**: Path automatically converted to `/:pathMatch(.*)*`, used as 404 route
+- **`404` or `notfound` page**: Path automatically converted to `/:pathMatch(.*)*`, used as the 404 route; when `__root__` is active as the root container (the default), it is nested as the last child route of the root route, so the 404 page reuses the root layout; otherwise (no `__root__` page, or `keepRoot: true`), it is a standalone top-level route, not nested under any parent
 
 #### Page Configuration
 

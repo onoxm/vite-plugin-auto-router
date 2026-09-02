@@ -927,6 +927,76 @@ describe('core/routes', () => {
       expect(root).toBeDefined()
     })
 
+    it('should nest 404 route inside root route children (React)', () => {
+      const baseRoutes: (RouteObject & { isRoot?: boolean })[] = [
+        { path: '/', element: 'Root', isRoot: true },
+        { path: '/', element: 'Home' },
+        { path: '/about', element: 'About' },
+        { path: '/*', element: 'NotFound' }
+      ]
+      const formatted = formatRoutes(
+        baseRoutes,
+        reactAdapter as FrameworkConfig
+      )
+
+      expect(formatted.length).toBe(1)
+      expect(formatted[0].element).toBe('Root')
+      const children = formatted[0].children!
+      const notFound = children.find(child => child.path === '/*')
+      expect(notFound).toBeDefined()
+      expect(notFound!.element).toBe('NotFound')
+      expect(children[children.length - 1].path).toBe('/*')
+      expect(children[0].index).toBe(true)
+    })
+
+    it('should nest 404 route inside root route children without home (React)', () => {
+      const baseRoutes: (RouteObject & { isRoot?: boolean })[] = [
+        { path: '/', element: 'Root', isRoot: true },
+        { path: '/*', element: 'NotFound' }
+      ]
+      const formatted = formatRoutes(
+        baseRoutes,
+        reactAdapter as FrameworkConfig
+      )
+
+      expect(formatted.length).toBe(1)
+      const children = formatted[0].children!
+      expect(children.some(child => child.path === '/*')).toBe(true)
+    })
+
+    it('should nest 404 route inside root route children (Vue)', () => {
+      const baseRoutes: (RouteObject & { isRoot?: boolean })[] = [
+        { path: '/', component: 'Root', isRoot: true },
+        { path: '/', component: 'Home' },
+        { path: '/about', component: 'About' },
+        { path: '/:pathMatch(.*)*', component: 'NotFound' }
+      ]
+      const formatted = formatRoutes(baseRoutes, vueAdapter as FrameworkConfig)
+
+      expect(formatted.length).toBe(1)
+      expect(formatted[0].component).toBe('Root')
+      const children = formatted[0].children!
+      const notFound = children.find(child => child.path === '/:pathMatch(.*)*')
+      expect(notFound).toBeDefined()
+      expect(notFound!.component).toBe('NotFound')
+      expect(children[0].path).toBe('')
+      expect(children[0].component).toBe('Home')
+    })
+
+    it('should keep 404 route at top level when no root route exists', () => {
+      const baseRoutes: (RouteObject & { isRoot?: boolean })[] = [
+        { path: '/', element: 'Home' },
+        { path: '/*', element: 'NotFound' }
+      ]
+      const formatted = formatRoutes(
+        baseRoutes,
+        reactAdapter as FrameworkConfig
+      )
+
+      const notFound = formatted.find(route => route.path === '/*')
+      expect(notFound).toBeDefined()
+    })
+
     it('should work with Vue adapter', () => {
       const baseRoutes: (RouteObject & { isRoot?: boolean })[] = [
         { path: '/', component: 'Home' },

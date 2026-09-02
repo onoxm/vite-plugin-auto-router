@@ -191,12 +191,16 @@ const handleRootRoute = (
   if (rootRoute) {
     const children = [
       homeRoute && { ...homeRoute, path: '' },
-      ...processRoutes(filteredRoutes, true)
+      ...processRoutes(filteredRoutes, true),
+      notFoundRoute && {
+        ...notFoundRoute,
+        path: notFoundRoute.path.slice(1)
+      }
     ].filter(Boolean) as MyRouteObject[]
     processedRoutes.push({ ...rootRoute, path: '/', children })
+  } else if (notFoundRoute) {
+    processedRoutes.push(notFoundRoute)
   }
-
-  if (notFoundRoute) processedRoutes.push(notFoundRoute)
 
   return processedRoutes.map(cleanIsRoot)
 }

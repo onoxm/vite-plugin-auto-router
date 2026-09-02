@@ -156,16 +156,15 @@ export const handleRootRoute = (
   const indexValue = config.indexValue
   const children = [
     homeRoute && { ...homeRoute, [indexKey]: indexValue },
-    ...processRoutes(filteredRoutes, config)
+    ...processRoutes(filteredRoutes, config),
+    notFoundRoute && cleanIsRoot(notFoundRoute)
   ].filter((route): route is NonNullable<typeof route> => Boolean(route))
 
   const result: RouteObject[] = []
 
   if (rootRoute) {
     result.push(cleanIsRoot({ ...rootRoute, children }))
-  }
-
-  if (notFoundRoute) {
+  } else if (notFoundRoute) {
     result.push(cleanIsRoot(notFoundRoute))
   }
 
