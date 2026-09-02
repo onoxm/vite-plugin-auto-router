@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest",
-    "related": "vitest run",
+    "test:run": "vitest run",
     "test:ui": "vitest --ui"
   },
   "devDependencies": {
