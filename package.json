@@ -15,6 +15,7 @@
     "build:lib": "pnpm --filter @onoxm/vite-plugin-auto-router build",
     "publish:lib": "pnpm --filter @onoxm/vite-plugin-auto-router publish",
     "test": "pnpm --filter @ono-auto-router/test test",
+    "test:run": "pnpm --filter @ono-auto-router/test test:run",
     "test:ui": "pnpm --filter @ono-auto-router/test test:ui",
     "prepare": "husky",
     "commit": "git-cz"
