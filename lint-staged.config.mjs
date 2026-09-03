@@ -6,6 +6,7 @@ export default {
   'packages/**/*.{md,json}': 'oxfmt',
   'packages/**/*.{js,ts,vue,jsx,tsx}': [
     'oxfmt',
-    'pnpm --filter @ono-auto-router/test test:run'
+    'pnpm --filter @ono-auto-router/test test:run',
+    'pnpm --filter @onoxm/vite-plugin-auto-router build'
   ]
 }
