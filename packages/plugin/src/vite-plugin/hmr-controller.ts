@@ -41,8 +41,6 @@ export interface HmrControllerOptions {
 export interface HmrController {
   /** 在 configResolved 时调用，解析 pagesDir/exts */
   resolvePaths(projectRoot: string): void
-  /** 在 configureServer 返回的清理函数中调用，清理待执行的防抖任务 */
-  teardown(): void
   /** 在 hotUpdate 钩子中调用，返回 true 表示已调度重建 */
   scheduleRebuild(filePath: string): boolean
 }
@@ -137,13 +135,5 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
     configExts = extractConfigExtsFromPattern(configPattern)
   }
 
-  const teardown = () => {
-    if (hmrTimer) {
-      clearTimeout(hmrTimer)
-      hmrTimer = null
-    }
-    changedFilesSet.clear()
-  }
-
-  return { resolvePaths, teardown, scheduleRebuild }
+  return { resolvePaths, scheduleRebuild }
 }

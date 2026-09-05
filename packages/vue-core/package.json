@@ -9,6 +9,10 @@
     "analyzer": "vite-bundle-visualizer",
     "preview": "vite preview"
   },
+  "dependencies": {
+    "vue": "catalog:",
+    "vue-router": "catalog:"
+  },
   "devDependencies": {
     "@ono-auto-router/ts-config": "workspace:*"
   }

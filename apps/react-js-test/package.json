@@ -9,7 +9,14 @@
     "build": "vite build",
     "preview": "vite preview"
   },
+  "dependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-router": "catalog:"
+  },
   "devDependencies": {
-    "@onoxm/vite-plugin-auto-router": "workspace:*"
+    "@onoxm/vite-plugin-auto-router": "workspace:*",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:"
   }
 }

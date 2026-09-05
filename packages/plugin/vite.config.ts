@@ -6,9 +6,13 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
+
+const resolvePath = (filePath: string) =>
+  fileURLToPath(new URL(filePath, import.meta.url))
 
 /**
  * 递归收集目录下所有 .d.ts 文件
@@ -90,7 +94,7 @@ function normalizeDts(text: string): string {
  * 其余 .d.ts 文件中的注释全部移除
  */
 function stripNonOptionDtsComments(): void {
-  for (const file of collectDtsFiles(resolve(__dirname, 'dist'))) {
+  for (const file of collectDtsFiles(resolvePath('./dist'))) {
     const content = readFileSync(file, 'utf-8')
     if (/interface\s+OnoVitePluginOptionsBase/.test(content)) continue
     const stripped = normalizeDts(stripComments(content))
@@ -103,9 +107,9 @@ export default defineConfig({
     outDir: 'dist',
     lib: {
       entry: {
-        index: resolve(__dirname, 'src/index.ts'), // 主入口
-        react: resolve(__dirname, 'src/react.ts'), // React 入口
-        vue: resolve(__dirname, 'src/vue.ts') // Vue 入口
+        index: resolvePath('./src/index.ts'), // 主入口
+        react: resolvePath('./src/react.ts'), // React 入口
+        vue: resolvePath('./src/vue.ts') // Vue 入口
       },
       formats: ['es']
     },
@@ -148,9 +152,11 @@ export default defineConfig({
       },
       afterBuild() {
         // vite-plugin-dts 只从 .ts 生成 .d.ts，不拷贝已有的声明文件
-        const src = resolve(__dirname, 'src/virtual.d.ts')
-        const dest = resolve(__dirname, 'dist/src/virtual.d.ts')
-        mkdirSync(resolve(__dirname, 'dist/src'), { recursive: true })
+        const src = resolvePath('./src/virtual.d.ts')
+        const dest = resolvePath('./dist/src/virtual.d.ts')
+        mkdirSync(resolvePath('./dist/src'), {
+          recursive: true
+        })
         copyFileSync(src, dest)
 
         stripNonOptionDtsComments()

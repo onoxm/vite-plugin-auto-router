@@ -57,7 +57,7 @@ ono-auto-router/
 
 | 层             | 职责                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `vite-plugin/` | 插件生命周期接入：`configResolved` 解析参数并注入类型声明、`buildStart` 首次生成、`resolveId` / `load` 提供虚拟模块、`configureServer` 捕获 dev server、`hotUpdate` 钩子调度重建（覆盖 create/update/delete，不拦截默认 HMR）；`ensure-virtual-types.ts` 负责类型声明注入，`hmr-controller.ts` 负责 HMR 调度（文件过滤、防抖、重入保护）                                                         |
+| `vite-plugin/` | 插件生命周期接入：`configResolved` 解析参数并注入类型声明、`buildStart` 首次生成、`resolveId` / `load` 提供虚拟模块、`configureServer` 捕获 dev server（不返回 post hook，见下文注意事项）、`hotUpdate` 钩子调度重建（覆盖 create/update/delete，不拦截默认 HMR）；`ensure-virtual-types.ts` 负责类型声明注入，`hmr-controller.ts` 负责 HMR 调度（文件过滤、防抖、重入保护）                     |
 | `core/`        | 生成管线：入口参数校验（`generate-routes-file.ts`）、主编排（`generator.ts`）、扫描（`scanner.ts`）、扁平路由构建（`routes-builder.ts`）、路径工具（`route-paths.ts`）、路径变换（`route-transforms.ts`）、路由树构建（`route-tree.ts`）、路由缓存（`routes-cache.ts`）、模板与格式化（`templates.ts` / `template-formatter.ts`）、框架适配（`framework-adapters.ts`）、预览输出（`preview.ts`） |
 | `parser/`      | 手写配置文件解析器：`top-level-scanner.ts`（顶层 import/export/变量扫描）、`config-parser.ts`（default export 定位与求值）、`object-parser.ts`（递归下降解析对象/数组/函数/JSX）、`tokenizer.ts`（字符级读取工具）。不依赖 AST 工具，不执行用户代码                                                                                                                                              |
 | `utils/`       | 基础设施：文件缓存与多组 glob（`files.ts`）、组件命名与工具（`helpers.ts`）、日志（`logger.ts`）、LRU 缓存（`lru-map.ts`）、函数压缩（`minify-function.ts`）、路径归一化（`path.ts`）、带状态扫描（`scan-state.ts`）、字符串扫描（`string-scanner.ts`）、代码片段序列化（`code-fragment.ts`）、默认常量（`constants.ts`）                                                                        |
@@ -90,7 +90,7 @@ ono-auto-router/
 几个值得注意的设计：
 
 - 解析器（`parser/`）通过手写 tokenizer + 递归下降解析提取 `export default` 后的对象字面量，支持函数属性、嵌套对象、数组、JSX 元素与 `defineConfig` 包装（含 `export default <varName>` 与 `export { x as default }` 间接引用），运行时零 AST 依赖；配置文件中的 import 会被收集、去重后注入生成的路由代码
-- 路由缓存（`routes-cache.ts`）按项目根目录隔离，基于 `LruMap` 淘汰（上限 10 个项目），保存组件路由、组件名、配置 import、顶层函数定义、文件内容缓存与文件修改时间，HMR 增量重建时复用未变更部分；另有文件内容缓存（上限 100）与占位符正则缓存（上限 50）
+- 路由缓存（`routes-cache.ts`）按项目根目录隔离，基于 `LruMap` 淘汰（上限 10 个项目），保存组件路由、组件名、配置 import（含归属索引）、顶层函数定义、文件内容缓存与文件修改时间，HMR 增量重建时复用未变更部分；另有文件内容缓存（上限 100）与占位符正则缓存（上限 50）
 - `minify-function.ts` 将配置中的函数源码压缩为箭头函数形式（含 ASI 分号补全与泛型消歧义），配合 `CodeFragment` 机制在序列化流程中保留原始代码片段
 
 ## 虚拟模块机制
@@ -99,6 +99,8 @@ v0.10.0 起虚拟模块是唯一的输出模式（`virtualModule` 等开关选�
 
 - `resolveId` 把 `virtual:onoxm-auto-router/{react|vue}` 映射到内部路径（如 `src/router/autoRouter.tsx`，该路径同时是生成代码中相对 import 的基准），`load` 返回内存中的生成代码
 - `buildStart` 首次生成；文件变更通过 Vite `hotUpdate` 钩子调度重建（`type` 为 `create` / `update` / `delete` 三类事件全覆盖，页面文件新增/删除因此对插件可见）：200ms 防抖（内部固定值 `HMR_DEBOUNCE_MS`，不作为用户选项暴露）→ 失效对应文件内容缓存 → 增量重生成 → 仅当生成代码与上一轮不同时才通过 `devServer.reloadModule` 重载虚拟模块；生成期间的再次变更会被排队，待当前生成结束后合并处理
+- 增量删除处理：文件从磁盘消失后，扫描器会从缓存移除其路由条目与组件名；配置文件删除/重解析时，通过 import 归属索引（`configImportOwners`，记录每个 import 被哪些配置文件引用）清理不再被任何文件引用的 import 条目，仍被其他配置文件引用的 import 保留
+- `configureServer` 只捕获 dev server 引用，**不返回任何函数**：Vite 会在中间件安装完成后立即调用 `configureServer` 返回的 post hook（其设计用途是注册自定义中间件，而非 server 关闭清理），若在其中置空 `devServer` 或执行清理，启动后 HMR 将完全失效（曾因此引发 `devServer` 始终为 null、虚拟模块永不重载的 bug）
 - 组件内容编辑通常不改变路由表（生成代码逐字节相同），此时 `hotUpdate` 不返回过滤结果、不拦截 Vite 默认 HMR 流程，React/Vue 组件的 Fast Refresh 正常生效、不触发整页刷新；注意 `server.hmr: false` 时 Vite 不派发 `hotUpdate`，dev 期间路由变更需重启 dev server
 - TS 项目会在 `configResolved` 阶段向 `vite-env.d.ts` 注入 `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />`（优先 `src/vite-env.d.ts`，文件不存在则创建，操作幂等，异常只告警不阻塞启动），让虚拟模块的命名导入通过类型检查
 - dev 与 build 均支持，生成代码为纯数据，不依赖浏览器 API

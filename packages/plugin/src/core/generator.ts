@@ -82,6 +82,7 @@ export async function generateRoutes({
   const componentNames = cache.componentNames
   const cachedFunctions = cache.cachedFunctions
   const cachedConfigImports = cache.cachedConfigImports
+  const configImportOwners = cache.configImportOwners
   const cachedTopLevelDefs = cache.cachedTopLevelDefs
   const fileModTimes = cache.fileModTimes
 
@@ -90,6 +91,7 @@ export async function generateRoutes({
     componentNames.clear()
     cachedFunctions.clear()
     cachedConfigImports.clear()
+    configImportOwners.clear()
     cachedTopLevelDefs.clear()
     fileModTimes.clear()
     cache.cachedConfigs.clear()
@@ -115,6 +117,7 @@ export async function generateRoutes({
     componentNames,
     cachedFunctions,
     cachedConfigImports,
+    configImportOwners,
     cachedTopLevelDefs,
     fileModTimes,
     cachedConfigs: cache.cachedConfigs,

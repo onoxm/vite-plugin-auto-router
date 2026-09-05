@@ -1,6 +1,7 @@
 {
   "name": "@onoxm/vite-plugin-auto-router",
   "version": "0.10.0",
+  "private": false,
   "description": "a vite plugin for automatically generating react or vue route files",
   "keywords": [
     "auto-router",
@@ -41,9 +42,11 @@
     "build": "rimraf dist && vite build"
   },
   "devDependencies": {
+    "react-router": "catalog:",
     "rimraf": "^6.1.3",
     "terser": "^5.46.1",
-    "vite-plugin-dts": "^5.0.2"
+    "vite-plugin-dts": "^5.0.2",
+    "vue-router": "catalog:"
   },
   "peerDependenciesMeta": {
     "vue-router": {

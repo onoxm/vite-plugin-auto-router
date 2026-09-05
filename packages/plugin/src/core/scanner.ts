@@ -68,6 +68,9 @@ export interface SharedScanContext {
   fileModTimes: Map<string, number>
   // 配置文件缓存：key = 配置文件相对项目路径，用于增量恢复
   cachedConfigs: Map<string, PageConfigBase>
+  // import 归属索引：key 与 cachedConfigImports 相同，value 为引用它的配置文件相对路径集合；
+  // 配置文件删除/重解析时据此清理不再被任何文件引用的 import 条目
+  configImportOwners?: Map<string, Set<string>>
   // 增量模式：true 表示只处理变更文件
   incremental?: boolean
   // 变更文件列表：增量模式下需要处理的文件
@@ -77,11 +80,13 @@ export interface SharedScanContext {
 /**
  * 统一的 import 添加函数：处理路径别名、规范化、去重
  * 避免了在多个地方重复实现去重逻辑
+ * @param ownerFile 归属的配置文件相对项目路径（可选，用于删除/重解析时的归属追踪）
  */
 export function addConfigImport(
   ctx: SharedScanContext,
   imp: Omit<ConfigImport, 'source'> & { source: string },
-  configDir: string
+  configDir: string,
+  ownerFile?: string
 ): void {
   // 跳过 defineConfig - 生成的路由文件本身已经定义了这个函数
   if (imp.name === 'defineConfig') return
@@ -115,6 +120,16 @@ export function addConfigImport(
       exported: imp.exported
     })
   }
+
+  // 记录 import 归属，供配置文件删除/重解析时清理无主 import
+  if (ctx.configImportOwners && ownerFile) {
+    let owners = ctx.configImportOwners.get(key)
+    if (!owners) {
+      owners = new Set()
+      ctx.configImportOwners.set(key, owners)
+    }
+    owners.add(ownerFile)
+  }
 }
 
 /** 清理指定配置文件在缓存中的所有旧条目，防止增量更新后陈旧的顶层定义残留 */
@@ -143,6 +158,37 @@ function clearConfigFileCache(
   }
   for (const defKey of funcsToRemove) {
     ctx.cachedFunctions.delete(defKey)
+  }
+
+  // 清理该文件名下的 import 归属；无其他文件引用时一并删除 import 条目，
+  // 否则残留的 import 语句会指向可能已不存在的模块
+  if (ctx.configImportOwners) {
+    const importKeysToRemove: string[] = []
+    for (const [key, owners] of ctx.configImportOwners) {
+      if (owners.delete(relativeProjectPath) && owners.size === 0) {
+        importKeysToRemove.push(key)
+      }
+    }
+    for (const key of importKeysToRemove) {
+      ctx.configImportOwners.delete(key)
+      ctx.cachedConfigImports.delete(key)
+    }
+  }
+}
+
+/** 从缓存移除组件文件的路由条目（文件被删除或不再匹配路由条件时调用） */
+function removeComponentFromCache(
+  ctx: SharedScanContext,
+  filePath: string
+): void {
+  const relativeTargetPath = normalizePathWithWindows(
+    getRelativePath(ctx.targetPath, filePath)
+  )
+  const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
+  const cached = ctx.cachedRoutes.get(key)
+  if (cached) {
+    ctx.componentNames.delete(cached.componentName)
+    ctx.cachedRoutes.delete(key)
   }
 }
 
@@ -397,6 +443,9 @@ export async function scanAllFiles(
           ctx.projectRoot
         )
         clearConfigFileCache(ctx, relativeProjectPath)
+        // cachedRoutes 残留会让 importList 生成指向已删除文件的 import，
+        // 导致虚拟模块 import-analysis 报 "Does the file exist?" 500 错误
+        removeComponentFromCache(ctx, filePath)
       }
     }
   }
@@ -499,7 +548,7 @@ export async function scanAllFiles(
       if (imports.length > 0) {
         const configDir = path.dirname(filePath)
         for (const imp of imports) {
-          addConfigImport(ctx, imp, configDir)
+          addConfigImport(ctx, imp, configDir, relativeProjectPath)
         }
       }
 

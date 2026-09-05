@@ -13,6 +13,7 @@ interface RoutesCache {
   componentNames: Set<string>
   cachedFunctions: Map<string, string>
   cachedConfigImports: Map<string, ConfigImport>
+  configImportOwners: Map<string, Set<string>>
   cachedTopLevelDefs: Set<string>
   fileModTimes: Map<string, number>
   cachedConfigs: Map<string, PageConfigBase>
@@ -29,6 +30,7 @@ export function getRoutesCache(projectRoot: string): RoutesCache {
       componentNames: new Set(),
       cachedFunctions: new Map(),
       cachedConfigImports: new Map(),
+      configImportOwners: new Map(),
       cachedTopLevelDefs: new Set(),
       fileModTimes: new Map(),
       cachedConfigs: new Map()

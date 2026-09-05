@@ -15,9 +15,7 @@ import {
   generateRoutesTemplate,
   type GenerateRoutesTemplateParams
 } from '../core/generate-routes-file'
-import { clearRoutesCache } from '../core/routes-cache'
 import {
-  clearFileCache,
   DEFAULT_CONFIG_PATTERN,
   DEFAULT_KEEP_HOME,
   DEFAULT_KEEP_ROOT,
@@ -140,16 +138,11 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           return virtualCode ?? '// routes not ready yet'
         }
       },
+      // 注意：这里绝不能返回“清理函数”。Vite 会在内部中间件安装完成后立即调用
+      // configureServer 返回的 post hook（用于注册自定义中间件，而非 server 关闭钩子），
+      // 若在其中置空 devServer，启动后 HMR 将永远失效
       configureServer(server) {
         devServer = server
-        return () => {
-          controller.teardown()
-          devServer = null
-          if (generationParams) {
-            clearRoutesCache(generationParams.projectRoot)
-          }
-          clearFileCache()
-        }
       },
       hotUpdate(options: HotUpdateOptions) {
         // 只调度路由重建，不返回过滤后的模块列表：
