@@ -15,9 +15,15 @@ export default defineConfig({
       allowExternal: true,
       // Windows 下 fileURLToPath 产生反斜杠，glob 匹配不到正斜杠路径，需统一为正斜杠
       include: [resolvePath('../plugin/src/**/*.{ts,tsx}').replace(/\\/g, '/')],
+      // 纯类型声明文件和纯 re-export 的 barrel 文件没有运行时代码（V8 覆盖率恒为 0%），排除掉
+      exclude: [
+        '**/*.d.ts',
+        '**/vite-plugin/types.ts',
+        '**/parser/index.ts',
+        '**/utils/index.ts',
+        '**/vite-plugin/index.ts'
+      ],
       clean: true // 清空之前输出
-      // 若需忽略工具类或入口，可用 exclude 补充
-      // exclude: ['**/node_modules/**', '**/dist/**']
     }
   }
 })
