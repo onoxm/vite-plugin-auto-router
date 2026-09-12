@@ -674,4 +674,4 @@ export default defineConfig({
 
 ## 📄 License
 
-MIT
+[MIT](./LICENSE) © 2026 onoxm

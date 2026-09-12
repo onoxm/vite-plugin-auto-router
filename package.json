@@ -2,7 +2,6 @@
   "name": "@ono-auto-router/workspace",
   "version": "0.0.0",
   "private": true,
-  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev:react-test": "pnpm --filter @ono-auto-router/react-test dev",
@@ -13,17 +12,16 @@
     "dev:vue-core": "pnpm --filter @ono-auto-router/vue-core dev",
     "fmt": "oxfmt",
     "build:lib": "pnpm --filter @onoxm/vite-plugin-auto-router build",
-    "publish:lib": "pnpm --filter @onoxm/vite-plugin-auto-router publish",
     "test": "pnpm --filter @ono-auto-router/test test",
     "test:watch": "pnpm --filter @ono-auto-router/test test:watch",
     "test:ui": "pnpm --filter @ono-auto-router/test test:ui",
     "test:coverage": "pnpm --filter @ono-auto-router/test test:coverage",
     "prepublish": "pnpm fmt && pnpm test:coverage && pnpm build:lib",
-    "prepare": "husky",
+    "commit": "git-cz",
     "changeset": "changeset",
     "version-package": "changeset version",
     "release": "changeset publish",
-    "commit": "git-cz"
+    "prepare": "husky"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
@@ -52,6 +50,5 @@
     "commitizen": {
       "path": "cz-git"
     }
-  },
-  "packageManager": "pnpm@11.24.0+sha512.bd27e345e976dcb0be0b7a1228217b049a817e21b1f355c90dbe7dc46671895a8bc1e6d06c24554505ea93ea0b45f489a27ec1bfbc8de6a9659fca0f16fa0000"
+  }
 }
