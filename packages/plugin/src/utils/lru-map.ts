@@ -1,17 +1,18 @@
 /**
- * LRU 缓存：基于 Map + 时间戳的最久未访问淘汰策略
+ * LRU 缓存：基于 Map 插入序的最久未使用淘汰策略
  * @description 统一替代 routes-cache / files / template-formatter 中重复的
  *              "满时 O(n) 扫描最小 timestamp 淘汰"逻辑。
- *              命中 get 时自动刷新访问时间；set 时若已满且 key 不存在，
- *              先淘汰最久未访问条目再写入。
+ *              Map 的迭代顺序即插入顺序，把「最近使用」定义为「移到尾部」：
+ *              命中 get 时 delete + set 将条目移到尾部；set 满且为新 key 时
+ *              删除头部（最久未使用）条目——淘汰为 O(1)，且不依赖时钟。
+ *
+ *              早期实现用 `Date.now()` 时间戳标记访问时间、满时全量扫描找最小值，
+ *              有两处问题：淘汰是 O(n)；同一毫秒内写入的条目时间戳相同，
+ *              淘汰顺序取决于 Map 迭代顺序而非真实访问先后（不确定）。
  */
-interface LruEntry<V> {
-  value: V
-  timestamp: number
-}
 
 export class LruMap<K, V> {
-  private readonly store = new Map<K, LruEntry<V>>()
+  private readonly store = new Map<K, V>()
   private readonly maxSize: number
 
   constructor(maxSize: number) {
@@ -21,34 +22,33 @@ export class LruMap<K, V> {
     this.maxSize = maxSize
   }
 
-  /** 读取并刷新访问时间；未命中返回 undefined */
+  /** 读取并移动到「最近使用」位置；未命中返回 undefined */
   get(key: K): V | undefined {
-    const entry = this.store.get(key)
-    if (entry === undefined) return undefined
-    entry.timestamp = Date.now()
-    return entry.value
+    if (!this.store.has(key)) return undefined
+    const value = this.store.get(key) as V
+    // 重新插入以移到 Map 尾部（最新）
+    this.store.delete(key)
+    this.store.set(key, value)
+    return value
   }
 
   has(key: K): boolean {
     return this.store.has(key)
   }
 
-  /** 写入条目；已满且为新 key 时先淘汰最久未访问条目 */
+  /** 写入条目（视为最近使用）；已满且为新 key 时先淘汰最久未使用条目 */
   set(key: K, value: V): void {
-    if (this.store.size >= this.maxSize && !this.store.has(key)) {
-      let oldestKey: K | undefined
-      let oldestTime = Infinity
-      for (const [k, entry] of this.store) {
-        if (entry.timestamp < oldestTime) {
-          oldestTime = entry.timestamp
-          oldestKey = k
-        }
-      }
+    if (this.store.has(key)) {
+      // 已存在：删除后重插，保证它位于末尾（最近使用）
+      this.store.delete(key)
+    } else if (this.store.size >= this.maxSize) {
+      // Map 头部即最久未使用
+      const oldestKey = this.store.keys().next().value
       if (oldestKey !== undefined) {
         this.store.delete(oldestKey)
       }
     }
-    this.store.set(key, { value, timestamp: Date.now() })
+    this.store.set(key, value)
   }
 
   delete(key: K): boolean {

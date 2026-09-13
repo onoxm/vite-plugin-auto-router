@@ -344,11 +344,9 @@ function handleVariableDeclaration(
   result: TopLevelScan,
   lastDefStart: number
 ): { pos: number; lastDefStart: number } {
-  const keywordLen = src.slice(pos).startsWith('const')
-    ? 5
-    : src.slice(pos).startsWith('let')
-      ? 3
-      : 3
+  // 调用方已保证此处是 const / let / var，只有 const 需要 5 个字符
+  // startsWith 带起始偏移可零拷贝，避免每次 slice(pos) 复制剩余整串
+  const keywordLen = src.startsWith('const', pos) ? 5 : 3
   pos = skipSpaces(src, pos + keywordLen)
 
   const varName = readIdentifier(src, pos)
@@ -412,7 +410,7 @@ function handleFunctionOrClassDeclaration(
   result: TopLevelScan,
   lastDefStart: number
 ): { pos: number; lastDefStart: number } {
-  const keywordLen = src.slice(pos).startsWith('function') ? 8 : 5
+  const keywordLen = src.startsWith('function', pos) ? 8 : 5
   const fnName = readIdentifier(src, skipSpaces(src, pos + keywordLen))
   let fnPos = fnName ? fnName.end : pos + keywordLen
   fnPos = skipSpaces(src, fnPos)
