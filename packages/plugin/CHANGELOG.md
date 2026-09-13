@@ -1,5 +1,11 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.10.1
+
+### Patch Changes
+
+- 生成完整的.d.ts文件，优化peerDependencies配置、警告提示以及路径解析
+
 ## 0.10.0
 
 ### Minor Changes
