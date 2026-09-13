@@ -1,5 +1,11 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.10.2
+
+### Patch Changes
+
+- 优化字符串替换规则及扫描器性能
+
 ## 0.10.1
 
 ### Patch Changes
