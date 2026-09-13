@@ -1,4 +1,0 @@
-{
-  "extends": "@ono-auto-router/ts-config/node",
-  "include": ["vite.config.ts"]
-}

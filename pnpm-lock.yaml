@@ -189,28 +189,6 @@ importers:
         specifier: 'catalog:'
         version: 4.6.4(vue@3.5.31(typescript@6.0.3))
 
-  packages/react-core:
-    dependencies:
-      react:
-        specifier: 'catalog:'
-        version: 19.2.4
-      react-dom:
-        specifier: 'catalog:'
-        version: 19.2.4(react@19.2.4)
-      react-router:
-        specifier: 'catalog:'
-        version: 7.18.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
-    devDependencies:
-      '@ono-auto-router/ts-config':
-        specifier: workspace:*
-        version: link:../ts-config
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.2.14
-      '@types/react-dom':
-        specifier: 'catalog:'
-        version: 19.2.3(@types/react@19.2.14)
-
   packages/test:
     devDependencies:
       '@onoxm/vite-plugin-auto-router':
@@ -224,19 +202,6 @@ importers:
         version: 5.0.0(@types/node@24.12.0)(@vitest/coverage-v8@5.0.0)(vite@8.0.16(@types/node@24.12.0)(jiti@2.6.1)(terser@5.48.0)(yaml@2.9.0))
 
   packages/ts-config: {}
-
-  packages/vue-core:
-    dependencies:
-      vue:
-        specifier: 'catalog:'
-        version: 3.5.31(typescript@6.0.3)
-      vue-router:
-        specifier: 'catalog:'
-        version: 4.6.4(vue@3.5.31(typescript@6.0.3))
-    devDependencies:
-      '@ono-auto-router/ts-config':
-        specifier: workspace:*
-        version: link:../ts-config
 
 packages:
 

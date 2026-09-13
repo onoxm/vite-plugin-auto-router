@@ -15,13 +15,14 @@
 - 输出：虚拟模块 `virtual:onoxm-auto-router/{react|vue}`，导出 `routes`（`RouteObject[]` / `RouteRecordRaw[]`）与 `defineConfig`
 - HMR 基于 Vite `hotUpdate`，增量重建、零写盘
 
-由此暴露的能力缺口，正是 0.11.x 与 0.12.x 的目标：
+由此暴露的能力缺口，正是 0.11.x ~ 0.13.x 的目标：
 
-| 缺口                                   | 表现                                                                                                                      |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 目录层级 == URL 层级，分组能力缺失     | 想把不同业务域放进同一个目录共享布局/权限时，只能在 URL 上硬塞一层                                                        |
-| 布局只能靠 `__root__` 或 `wrap` 父路由 | 前者全局唯一；后者要多占一个 URL 段，并且会把该目录的 **index 层一并吞掉** —— 缺少「不占 URL 段、又不牺牲页面配置的布局」 |
-| 导航全靠手写字符串                     | `navigate('/order/detial')` 拼错只能运行时暴露，路径参数无约束                                                            |
+| 缺口                                   | 表现                                                                                                                                                                          |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 目录层级 == URL 层级，分组能力缺失     | 想把不同业务域放进同一个目录共享布局/权限时，只能在 URL 上硬塞一层                                                                                                            |
+| 布局只能靠 `__root__` 或 `wrap` 父路由 | 前者全局唯一；后者要多占一个 URL 段，并且会把该目录的 **index 层一并吞掉** —— 缺少「不占 URL 段、又不牺牲页面配置的布局」                                                     |
+| 导航无类型安全                         | `navigate('/order/detial')` 拼错只能运行时暴露、路径参数无约束。Vue 侧 vue-router 有官方的「类型化路由」机制，但缺一个生成 `RouteNamedMap` 的人；React 侧上游则完全没有这条路 |
+| 产物完全不可见                         | 「零写盘」意味着路由树、分组剥离、布局嵌套、`path` 改名后的最终路径全都只能靠推断 —— 而 0.11.x 恰好集中改动这些                                                               |
 
 ---
 
@@ -251,6 +252,14 @@ Vue 侧：**不占段**的布局对应 `{ path: '', component: MarketingLayout, 
   - 分组内的 `404` / `notfound` 语义需明确（建议：仅顶层有意义，组内按普通页面处理并告警）
   - `keepRoot: true` 时分组 / 布局与 root 的交互
 
+### 顺带事项：归一「路由树序列化」（建议，非验收项）
+
+`core/preview.ts` 的 `log: 'tree' | 'json'` 与 `E:\desktop\devServer\` 的 `transform.ts` **各自实现了一份路由树序列化**，且有三个同名同责函数（`isIndexRoute` / `resolveComponentName` / `countRoutes`）。
+
+本版本正在改路径解析（分组段剥离、布局节点合成、`path` 改名），两份实现必然漂移。建议在本版本内顺手归一：把序列化提取成共享模块，合并数据结构（`ExplorerData` 基本是 `RoutesJsonOutput` 的超集），让终端输出与浏览器端点吃同一份结果。
+
+改动量很小（合并结构 + 删掉重复函数），但它是 0.13.x 能低成本接入的前提 —— 否则届时要先重新对齐一批已变动过的内部 API。详见本文末 0.13.x 一节。
+
 ## 验收标准
 
 - 单测覆盖：分组路径剥离、嵌套分组、分组 + 布局、**普通目录布局（占段）**、**布局 + `path` 改名（含 `[currentPath]`）**、分组 + `type: 'wrap'`、无布局的分组、分组内叶子与深层子路由混合、上述各类冲突报错
@@ -284,102 +293,403 @@ Vue 侧：**不占段**的布局对应 `{ path: '', component: MarketingLayout, 
 
 ## 目标
 
-像 TanStack Router 那样，让「已定义的路由」在书写导航时直接出现在补全里，拼错的路径编译期报错。做法是插件在生成路由表的同时产出一份路由类型清单，并对外提供增强版的 `Link` 与 `useNavigate`。
+让「已定义的路由」在书写导航时直接出现在补全里，拼错的**路径**与**参数名**都编译期报错。
+
+**目标形态对齐 vue-router 的 `RouteLocationRaw`** —— 不是发明一套新写法，而是采用 vue-router 既有的那个联合：字符串、路径对象、命名对象三种形态并存，两种对象形态都带 `params` / `query` / `hash`。
+
+```ts
+type RouteLocationRaw =
+  | string // ① 字符串形态
+  | { path: string; params?; query?; hash? } // ② 路径对象
+  | { name: string; params?; query?; hash? } // ③ 命名对象（name 取值规则见「`to` 的三种形态」）
+```
 
 ```tsx
 import { Link, useNavigate } from '@onoxm/vite-plugin-auto-router/react/navigation'
 
-<Link to="/order/detail">          {/* 补全里能直接看到全部已定义路由 */}
-<Link to="/order/detial">          {/* ✗ 编译期报错 */}
-<Link to="/order/detail/42">       {/* 动态段由模板字面量类型约束 */}
+// ① 字符串形态：补全里能直接看到全部已定义路由
+<Link to="/order/list" />
+<Link to="/order/detial" /> {/* ✗ 路径拼错，编译期报错 */}
+<Link to="/order/detail/42" /> {/* 动态段由模板字面量类型约束 */}
+
+// ② 路径对象：path 有补全，params 的键由 path 推导 —— 参数级校验
+<Link to={{ path: '/order/detail/[id]', params: { id: '42' } }} />
+<Link to={{ path: '/order/detail/[id]', params: { idd: '42' } }} /> {/* ✗ 参数名错 */}
+<Link to={{ path: '/order/detail/[id]' }} /> {/* ✗ 缺必需参数 */}
 
 const navigate = useNavigate()
-navigate('/user/profile')          {/* 参数同样收窄 */}
+navigate('/user/profile')
+navigate({ path: '/user/[id]', params: { id } })
+navigate(-1) {/* 数字重载保留 */}
 ```
 
-定位是**独立大功能**：不进 0.11.x 的 minor，单独发版；与原生 `react-router` API 并存，用户可只迁移部分页面。
+定位是**独立大功能**：不进 0.11.x 的 minor，单独发版。与原生 API 并存 —— 原生字符串与 `{ pathname, search, hash }` 一律照旧透传，用户可只迁移部分页面，且「只加类型、不改写法」这条底线不变（TanStack 的 `$param` + 独立 `params` 仍是已排除路线）。
 
 ## 设计目标
 
-- 新增子入口（名字待定，候选：`./react/navigation`、`./vue/navigation`、`./typed-router`），导出：
-  - `Link`：对 react-router `Link` 的薄封装，`to` 收窄为已定义路径联合
-  - `useNavigate`：对 react-router `useNavigate` 的薄封装，形参类型同上
-  - 可选：`useParams`（按当前路由推导参数类型）、`navigate`（router 实例版）
-  - Vue 侧：`useRouter` / `RouterLink` 的增强形态（见下文「Vue 侧差异」）
-- 生成产物：一份**按项目生成到磁盘**的类型文件，向包内注册表注入具体路由联合。**不能用虚拟模块承载类型**，原因见「实现要点」首条
-- 运行时行为与原生完全一致，仅类型层面收窄；不强制迁移
+核心是**一份元信息、两侧不同落地** —— 两侧的 `to` 形态完全一致，但实现代价极不对称，根因在上游：
 
-## 两种方案
+|                | Vue 侧                                                                                    | React 侧                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 上游有无增强点 | **有** —— `TypesConfig.RouteNamedMap`（`RouteMap` 由它推导，进而决定 `RouteLocationRaw`） | **无** —— `To` 是 type alias（`string \| Partial<Path>`），类型别名不参与接口合并                     |
+| 落地方式       | **生成一份 `.d.ts` 做模块增强**，原生 `RouterLink` / `useRouter` **自动**收窄             | 必须**自带封装** `Link` / `useNavigate`，自己声明 `to` 的类型                                         |
+| 需要运行时逻辑 | **不需要** —— vue-router 原生就吃这三种形态                                               | **需要** —— vue-router 式对象形态（`{ path, params }`）不是 react-router 的原生形态，得先解析成字符串 |
+| 需要新子入口   | **不需要**                                                                                | 需要（`./react/navigation`，名字待定）                                                                |
 
-|             | 方案 A（低侵入，建议先做）                                             | 方案 B（TanStack 式，改动大）                   |
-| ----------- | ---------------------------------------------------------------------- | ----------------------------------------------- |
-| `to` 的形态 | 字面路径，动态段用 `${string}` 模板类型                                | `$param` 风格 + 独立的 `params` 属性            |
-| 类型产物    | `type RoutePath = '/' \| '/order/list' \| \`/order/detail/${string}\`` | 路由 ID + 参数映射类型联合                      |
-| 用户习惯    | 与 react-router 一致                                                   | 需学习新语法                                    |
-| 实现成本    | 生成期多产出一份字面量联合即可                                         | 需改生成器产出路由元信息 + 重写 Link props 类型 |
+因此：
 
-建议 0.12.0 落地方案 A，把方案 B 留作后续可选增强（或作为额外的 `params` 重载并存）。
+- **Vue 侧**：产出 `RouteNamedMap` 声明，对接 vue-router 官方的实验性「类型化路由」。用户继续 `import { RouterLink } from 'vue-router'`，三形态与补全自动到位。详见「Vue 侧差异」
+- **React 侧**：新增子入口（**同包新增 `exports` 子路径，不是新 npm 包**），导出：
+  - `Link`：`to` 收窄为三形态联合；运行时把对象形态经 `resolveTarget` 编译成字符串后交给 react-router 原组件
+  - `useNavigate`：同上，并保留 `(delta: number)` 重载
+  - 可选：`useParams`（按当前路由推导参数类型）
+- **共同产物**：一份**按项目生成到磁盘**的类型文件，内容是同源的「路由元信息」（最终路径模式 + 参数映射 + 路由名）。**不能用虚拟模块承载类型**，原因见「实现要点」首条
+- **为什么 React 侧必须是子路径、不能进根入口**：它在运行时要 `import react-router`，而后者在本包是**可选 `peerDependencies`**。静态重导出不可条件化，一旦放进 `.` 或 `./react`，没装 react-router 的使用者会在加载该入口时直接崩 —— 与 UnoCSS 把可选 peer 藏在 `unocss/astro` 子路径后面是同一个机制，详见「发布形态」节
+
+## `to` 的三种形态与类型安全的分层
+
+三形态的**补全来源是同一份类型产物**（路由元信息），所以「两种形态都有提示」并不意味着成本翻倍。
+
+| 形态       | 写法                                                  | 能得到什么                                        | 参数级安全                |
+| ---------- | ----------------------------------------------------- | ------------------------------------------------- | ------------------------- |
+| ① 字符串   | `to="/order/detail/42"`                               | 路径补全 + 动态段用 `` `${string}` `` 模板约束    | ✗ 只能到「前缀对 + 有值」 |
+| ② 路径对象 | `to={{ path: '/order/detail/[id]', params: { id } }}` | `path` 补全 + `params` 的**键与类型由 path 推导** | **✓**                     |
+| ③ 命名对象 | `to={{ name: '…', params: { id } }}`                  | 同上，且与 `path` 改名解耦                        | **✓**                     |
+
+**为什么必须有两种对象形态**：字符串形态下「参数级类型安全」有硬上限 —— 动态段只能靠模板字面量约束到 `` `/order/detail/${string}` ``，而大多数路由的参数没有固定取值域，给不出真实约束。要参数级收窄，就必须有一个能**单独承载 `params` 的结构** —— 这正是 vue-router 为什么把对象形态与 `params` 一起设计。
+
+**字符串形态也不必消灭**：它最省事，也是既有习惯。两者并存，用户按需在「便捷」与「严格」之间选，**都不改原生用法**。
+
+### ③ 命名形态的前提：本插件现在没有「路由名」
+
+vue-router 的命名形态依赖 `RouteNamedMap` 的 key（即路由名），而本插件生成的路由对象**只有 `path` 与组件，没有 name / id**（已核实 `core/` 下的生成逻辑）。所以命名形态需要先定义**路由名的生成规则**：
+
+- **A. 直接用最终路径当 name**（`{ name: '/order/detail/[id]' }`）—— unplugin-vue-router 就是这么做的；不引入新概念，`RouteNamedMap` 的 key 与 path 一一对应
+- **B. 由路径派生可读名**（`order-detail-id`）—— 更好读，但要引入命名规则与去重冲突处理
+- **C. 开放配置覆盖**（页面 `config.ts` 可写 `name`）—— 最灵活，也是对 A / B 的逃生口
+
+倾向 **A 起步 + C 作为覆盖**，B 作为可选；**这条需拍板**（见「待决策」）。
+
+命名形态的价值不止「多一种写法」：**name 与 path 改名解耦** —— `config.ts` 里写 `path: '/users/v2'` 时，`{ name: '/order/detail/[id]' }` 仍指向同一路由，这是纯路径字符串做不到的。
+
+### 联合越紧，越要留逃生口
+
+`to` 的联合越紧，越会把合法的非路由字符串拒掉：外部链接（`https://...`、`tel:`、`mailto:`）、模板拼接出的路径、来自后端的动态路径。联合里必须保留逃生口，而这会削弱拼写检查的严格度 —— 这个边界要在 0.12.0 定稿时写进 README，见「实现要点 · 保留原生 API」。
+
+> 需要参数级安全、又不想用对象形态的使用者，官方路径是 React Router framework mode 的 `href('/products/:id', { id })`。本功能**不替代也不阻止**它。
 
 ## 实现要点
 
-- **类型载体（本功能最难的一环）**：`src/virtual.d.ts` 是随包发布的**静态**环境声明，其中 `declare module 'virtual:onoxm-auto-router/react'` 是写死的文本，**不可能包含具体项目的路由联合类型**。所以「虚拟模块顺便导出 `RoutePath`」这条路走不通 —— 具体类型必须来自一份**按项目生成到磁盘的 `.d.ts`**。
+- **类型载体（本功能最难的一环）**：虚拟模块承载不了具体路由类型，必须**按项目生成一份 `.d.ts` 到磁盘**。根因是**插件运行在构建进程里，而 TS 类型检查是另一个进程** —— 前者能算出真实路由（`virtual:` 模块因此可用），后者不执行任何插件代码，只读文件系统与 `tsconfig`。本仓库自己就有这个二分的现成证据：`src/virtual.d.ts` 之所以必须随包发布，正因为连「虚拟模块存在」这件事都要靠静态文本告知 TS；而路由联合是**项目特定**的，静态文本不可能包含它。
+  - **不能靠语言服务插件（tsserver plugin）绕过落盘**：它确实能在编辑器里动态注入类型，但 `tsc` / `vue-tsc`（CI 里的类型检查）**不加载语言服务插件**，用户还得额外装包、改 `tsconfig`。落盘是唯一同时覆盖「编辑器补全」与「CI 检查」的载体。
+  - **生成件必须是「模块」形态** ⚠️：文件里要有顶层 `import`（vue-router 官方示例首行即 `import type { RouteRecordInfo } from 'vue-router'`）或一句 `export {}`。若生成的是无 `import` / `export` 的脚本，`declare module 'vue-router'` 会退化成**环境模块声明**而不是**模块增强** —— 整个 vue-router 的类型会被这份声明**遮蔽**，症状是「所有 vue-router 类型凭空消失」。这是本功能最容易踩、也最难诊断的坑，生成器要显式保证。
   - 这并不违背既有架构：README 的「不写盘」承诺限定于**路由代码**（「路由代码**始终**在内存中提供，不会写入磁盘」），而类型层面插件**本来就在写** `vite-env.d.ts`（`ensure-virtual-types.ts`，不存在时主动创建）。把类型生成挂到同一套注入机制上是既有设计的自然延伸。
-  - 推荐用**接口合并**而非裸全局类型，这样用户尚未生成时也不会出现 `Cannot find name`：
+  - **Vue 侧不需要自建注册表** —— vue-router 已经提供增强点，生成件直接写 `declare module 'vue-router' { interface TypesConfig { RouteNamedMap: ... } }`（官方文档化的写法，见「Vue 侧差异」）。**两侧方案不对称的根源就在这里**，也是 Vue 侧几乎零成本的原因。
+  - **React 侧没有这类增强点**（`To` 是 type alias），因此自建一个可合并的注册表接口，保证「尚未生成」时也不会 `Cannot find name`：
 
     ```ts
     // 包内（静态，随包发布）—— 安全兜底
     export interface RouteRegistry {
       paths: string
+      patterns: Record<string, Record<string, string>>
+      names: string
     }
 
     // 项目内（生成到磁盘，由 vite-env.d.ts 引用）—— 自动收窄
     declare module '@onoxm/vite-plugin-auto-router/registry' {
       interface RouteRegistry {
         paths: '/' | '/pricing' | `/order/detail/${string}`
+        patterns: { '/order/detail/[id]': { id: string } }
+        names: '/' | '/pricing' | '/order/detail/[id]'
       }
     }
     ```
 
-    增强版 `Link` 的 `to` 取 `RouteRegistry['paths']`：未生成时退化为 `string`（不报错、只是没补全），生成后自动收窄。接口合并让「未生成」与「已生成」两种状态都不需要额外配置。
+    增强版 `Link` 的 `to` 取 `RouteRegistry`：未生成时退化为宽类型（不报错、只是没补全），生成后自动收窄。接口合并让「未生成」与「已生成」两种状态都不需要额外配置。
 
   - 生成时机与 `ensure-virtual-types.ts` 一致（`configResolved` 内同步写），并需在 README 提示把生成文件纳入版本控制（「首次使用必读」一节已有同类说明可复用）。
+  - **引用方式别依赖 `tsconfig.include`**：靠 `include` 扫到生成目录，等于重演 P0-1 的类型链断裂（漏一个目录就静默失效）。改走 `vite-env.d.ts` 里加一行 `/// <reference path="..." />` —— 该文件一定在项目 `include` 范围内，且这条通道 `ensure-virtual-types.ts` 已经在用。
 
-- **生成期**：`generator.ts` 在产出 `routes` 的同时产出最终路径列表，交给上一步的 d.ts 生成。这份清单必须是**管道最末端的产物**：已剥掉 `(group)` 段、**已应用 `path` 改名（`replacePath`）**、已去重、已排除 404 通配。复用 0.11.x 定稿后的同一套解析逻辑，**不要另写一份**。
-  - ⚠️ **别漏掉 `path` 改名**：改名发生在 `replacePaths`，是整条管道的最后一步。若类型清单取自改名之前的中间结果，`user/index.config.ts` 里写了 `path: '/users/v2'` 的项目，补全里会显示 `/user` 而真实路由是 `/users/v2` —— 类型安全反而**引导用户写错的路径**。类型清单必须与运行时路由同源。
-- **封装实现**：运行时子入口是极薄的转发 + 路径拼装工具（`buildPath(to, params)`），不引入额外依赖，也不增加核心包体积（走 `exports` 子路径单独引入）。
-- **保留原生 API**：以下形态必须能透传，用泛型 + 重载处理——
-  - 外部链接（`https://...`、`tel:` 等）与非路由字符串
-  - 对象形式 `{ pathname, search, hash }`
-  - `navigate(-1)` 数字参数、`navigate(to, { replace, state })` 选项
-  - `<Link relative="path" />` 等剩余 props 原样透传
-- **打包**：`vite.config.ts` 多入口新增 `react/navigation`（或 `typed-router`）等；`package.json` 的 `exports` 增加对应子路径与 `types` 条件；`react-router` / `vue-router` 已在 peer 中，但**版本范围要收紧**（类型强耦合，建议限定到实际验证过的 major）。
+- **生成期**：`generator.ts` 在产出 `routes` 的同时产出**路由元信息**，交给类型文件生成。三形态都靠它，内容有三份：
+  - `paths`：最终路径联合（含动态段的模板字面量形式），供字符串形态与对象形态的 `path` 补全
+  - `patterns`：**路径模式 → 参数映射**（`{ '/order/detail/[id]': { id: string } }`），对象形态的 `params` 校验靠它 —— 这是「参数级安全」的全部来源
+  - `names`：路由名（取值规则见「命名形态」），供 Vue 的 `RouteNamedMap` key 与 React 的 `{ name }` 形态
+  - ⚠️ **这份元信息必须是管道最末端的产物**：已剥掉 `(group)` 段、**已应用 `path` 改名（`replacePath`）**、已去重、已排除 404 通配。若取自改名之前的中间结果，`user/index.config.ts` 里写了 `path: '/users/v2'` 的项目，补全里会显示 `/user` 而真实路由是 `/users/v2` —— 类型安全反而**引导用户写错的路径**。类型清单必须与运行时路由同源，并复用 0.11.x 定稿后的同一套解析逻辑，**不要另写一份**。
+  - ⚠️ **路径模式的语法要选一种并对齐**：插件对外是 `[id]`（`replaceBracketsWithColon` 转成 react-router 的 `:id`），vue-router 内部用 `:id`。建议**对外一律 `[id]`**（与目录名、README 一致），生成给 vue-router 的 `RouteRecordInfo.path` 时再转 `:id`，避免用户看到两套语法。
+- **为什么 React 侧必须自带封装（不能用模块增强替代）**：曾考虑「不导出新组件，直接 `declare module 'react-router'` 给 `to` 收窄」，核实 react-router 7.18.2 后**不可行** —— 与 Vue 侧刚好相反（vue-router 留了 `TypesConfig` 这个空 interface 作增强点）：
+  - `To` 是 **type alias**（`type To = string | Partial<Path>`）—— **类型别名不参与接口合并**，所以 `to` 的字符串分支根本收不窄
+  - `Path.pathname` 虽是 interface 属性，但同名不同类型的合并会直接报错
+  - `NavigateFunction` 是 interface，且官方**文档化了增强用法**（`useNavigate` 的 JSDoc 里有示例），但那是为了改**返回类型**（`void` 与 `Promise<void>` 的取舍）；接口合并的语义是**追加重载**，新增的 `(to: RoutePath, ...)` 会排在原有 `(to: To, ...)` 之后，而后者接受任意字符串 —— 结论仍是收不窄
+  - 所以**增强版 `Link` / `useNavigate` 是必需的，不是可选糖**：只有自己声明 `to` 的类型才可能收窄。**这条不对称由上游设计决定，不是本插件的取舍** —— 对接 react-router 时不能假设它像 vue-router 一样可增强
+- **封装实现（React 侧）**：类型层收窄 + 一层薄运行时的 `resolveTarget(to)`：
+  - 字符串与原生 `{ pathname, search, hash }` —— **原样透传**，零转换
+  - 插件式对象（`{ path, params }` / `{ name, params }`）—— 先解析成字符串再交给 react-router：按 `patterns` 把 `[id]` 段替换为 `params` 值（需 URL 编码），再拼 `query` / `hash`；`{ name }` 形态则经 `names → path` 映射找到模式后同样解析
+  - 这**推翻**了本方案早期的「不需要 `buildPath`」判断 —— 那是「只做字符串形态」时的结论；一旦接受对象形态，就必然有一层解析。好在这层逻辑只活在子入口里（按需加载），且可复用 `core/route-paths.ts` 既有的路径处理工具，不引入新依赖
+  - ⚠️ **解析器必须与生成期共用同一份 `patterns`**，否则会出现「类型说合法、运行时拼错」—— 这是本功能最隐蔽的失败模式（编译期通过、运行时 404）
+- **保留原生 API（这不是「顺手做」的兼容项，而是收窄正确性的前提）**：以下形态必须能透传，用泛型 + 重载处理——
+  - 外部链接（`https://...`、`tel:` 等）与非路由字符串 —— 联合类型里必须留逃生口，否则「用法不变」这句话就不成立；但逃生口也会削弱拼写检查的严格度，这个边界要在 0.12.0 定稿时写进 README
+  - 原生对象形式 `{ pathname, search, hash }` —— `to` 的原始类型是 `string | Partial<Path>`，**只收窄字符串会让原生对象形式失去检查甚至报错**；插件式对象与它是并列的两个分支，必须共存（字段名不同，`pathname` 与 `path` 不冲突）
+  - `navigate(-1)` 数字参数、`navigate(to, { replace, state })` 选项 —— `NavigateFunction` 是**带重载的函数**（`(to: To, options?: NavigateOptions)` 与 `(delta: number)`，已核实），重写签名时漏掉数字重载会让 `navigate(-1)` 直接断
+  - `<Link relative="path" />`、`replace` / `state` / `preventScrollReset` 等剩余 props 原样透传
+- **运行时数据也要一条通道（别只想到类型）**：`resolveTarget` 在**运行时**需要真实的 `patterns` / `names` 数据，而 `.d.ts` 只给 TS 看。所以生成物有两份形态且必须同源：**类型**走 `.d.ts`（`RouteRegistry` 接口），**运行时数据**走虚拟模块 `virtual:onoxm-auto-router/react` 的内存导出（与现有 `routes` 同一条通道）。若两者不同源，就是下一条失败模式的另一种触发方式。
+- **打包**：`vite.config.ts` 多入口新增 `react/navigation`（或 `typed-router`）；`package.json` 的 `exports` 增加对应子路径与 `types` 条件；**Vue 侧不新增任何入口**，它只是生成件的另一种输出。`react-router` / `vue-router` 已在 peer 中，但**版本范围要收紧**（类型强耦合：React 侧受 `Link` / `useNavigate` 签名变动影响，Vue 侧受实验性接口影响，建议都限定到实际验证过的 minor）。
 - **HMR**：路由变化不影响运行时行为，只影响类型文件；需明确「什么时候重新生成」——`configResolved` 只在 dev/build 启动时跑一次，编辑器里新增页面后 `tsc --watch` 未必刷新，否则用户会遇到「路由明明存在却标红」。
 
-## Vue 侧差异
+## Vue 侧差异：走官方增强点，不需要增强组件
 
-vue-router 的 `RouterLink` 是全局注册组件，无法用「导出替换」的方式增强。可选的落地方向：
+直觉上 React 侧更容易（组件可自由导出替换），Vue 侧因为 `RouterLink` 是全局注册组件而更难。核实 vue-router 4.6 的类型定义后，结论**恰好相反**：Vue 侧不但不分外难，而且**几乎不需要写代码**。
 
-- 导出增强 `useRouter`（收窄 `push` / `replace` / `resolve` 的形参类型），并复用与 React 侧同源的注册表类型供用户约束
-- 或提供组合式 `useNavigate()` 形态，与 React 侧 API 对齐
-- 组件层面通过类型声明增强（`declare module 'vue-router'`）为 `RouterLink` 的 `to` 收窄，但需评估与用户自身模块增强的冲突
+vue-router 4.4+ 自带**实验性**的「类型化路由」，机制正是本功能想做的事：
 
-这一块需要单独评估，不阻塞 React 侧先发。
+```ts
+// 官方文档给出的写法
+import type { RouteRecordInfo } from 'vue-router'
+
+declare module 'vue-router' {
+  interface TypesConfig {
+    RouteNamedMap: {
+      '/': RouteRecordInfo<
+        '/',
+        '/',
+        Record<never, never>,
+        Record<never, never>,
+        never
+      >
+      '/order/detail/[id]': RouteRecordInfo<
+        '/order/detail/[id]',
+        '/order/detail/:id',
+        { id: string | number }, // paramsRaw
+        { id: string }, // params
+        never // childrenNames
+      >
+    }
+  }
+}
+```
+
+`RouteMap` 是 type alias，但它从 `TypesConfig` 推导（`TypesConfig extends Record<'RouteNamedMap', infer M> ? M : RouteMapGeneric`），而 **`TypesConfig` 是空 interface** —— 于是「接口合并」这条能走通。收窄链条随即自动生效：
+
+```
+TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
+  → RouterLink 的 to / useRouter().push() / router.resolve()
+```
+
+**这意味着 Vue 侧三个形态全部白拿**：`RouteLocationAsString`、`RouteLocationAsPath`、`RouteLocationAsRelative`（带 `name` + `paramsRaw`）本来就是 `RouteLocationRaw` 的分支，收窄后自动获得补全与参数级校验 —— 用户继续 `import { RouterLink } from 'vue-router'`，**不改写法、不需要新组件、不需要子入口、零运行时**。
+
+需要落实的三点：
+
+- 生成件要为每条路由产出一个 `RouteRecordInfo<name, path, paramsRaw, params, childrenNames>` 五元组，其中 `path` 用 vue-router 的 `:id` 语法（转换规则见「实现要点 · 生成期」）
+- **`TypesConfig` 标着 `@internal` 与 "ONLY FOR INTERNAL USAGE"**，且官方把类型化路由标为**实验性（4.4.0+）** —— 版本变动可能破坏生成件。对策：把 `vue-router` 的 peer 范围收紧到实际验证过的 minor，生成件里带版本提示；**必须实测 `apps/vue-test` 后再定稿**
+- 官方文档自己给了 TIP：「这种方式繁琐且容易出错，强烈推荐用 unplugin-vue-router 自动生成」—— **本插件正是那个「生成方」**。一个约定式路由插件天然就是 `RouteNamedMap` 的生产者，这让 Vue 侧方案顺理成章，而不是绕路
+
+**仍未解决的**：模板补全依赖 Volar / `vue-tsc` 的类型检查（`<script setup>` 与模板都要在 TS 管辖内），纯 JS 项目（如 `apps/vue-js-test`）拿不到提示。这条要在 README 写清适用条件。
+
+**与 React 侧的对照**：两侧 `to` 形态完全一致，但 Vue 侧靠「官方增强点 + 生成声明」，React 侧靠「自带封装 + 运行时解析」—— 这就是「一份元信息、两侧落地不对称」的来源。React 侧是主要工作量所在，**不必等 Vue 侧**。
 
 ## 验收标准
 
-- **类型测试进 CI**：引入类型断言工具（`tsd` / `expect-type` 或 `vue-tsc` 用例），覆盖「合法路径通过 / 非法路径报错 / 动态段参数模板 / 外部链接与对象形式透传」
-- 单测覆盖类型清单生成正确性（含分组、动态段、`home` → `/`、404 排除、去重、**`path` 改名后的最终路径**）
+- **类型测试进 CI**：引入类型断言工具（`tsd` / `expect-type` 或 `vue-tsc` 用例），覆盖
+  - 三形态的正反例：字符串（合法路径通过 / 拼错报错）、路径对象（`params` 键名错、缺必需参数都要报错）、命名对象
+  - 原生形态透传：外部链接、`{ pathname, search, hash }`、`navigate(-1)`
+- **运行时与类型同源**：`resolveTarget` 的单测覆盖参数替换、URL 编码、`query` / `hash` 拼接、`{ name }` → 模式查找；断言它读的 `patterns` 与生成件取自同一份元信息
+- 单测覆盖元信息生成正确性（含分组、动态段、`home` → `/`、404 排除、去重、**`path` 改名后的最终路径**、**路由名生成与去重**）
 - **生成类型不陈旧**：dev 期间新增页面后，编辑器里的补全能在可接受延迟内跟上
-- `apps/react-test` 至少一个页面改用增强版 `Link` / `useNavigate` 作为参考实现
-- README 中英双语 + 迁移指南（说明可与原生并存、如何逐步迁移）
+- `apps/react-test` 至少一个页面改用增强版 `Link` / `useNavigate`；`apps/vue-test` 用生成的 `RouteNamedMap` 验证 `RouterLink` 补全与参数校验（**含 `vue-tsc` 通过**）
+- README 中英双语 + 迁移指南（说明可与原生并存、如何逐步迁移、逃生口的边界）
 
 ## 风险与依赖
 
 - **强依赖类型声明链修复**：`plugin-optimization.md` P0-1（dts `include` 漏 `core` / `parser` / `utils`，导致消费端符号退化为 `any`）必须先修，否则类型安全功能在消费端形同虚设。
+- **Vue 侧挂在上游的实验性接口上**：`TypesConfig` 标着 `@internal`，类型化路由官方标为实验性（4.4.0+）。生成件的稳定性取决于 vue-router 的版本策略 —— 收紧 peer 范围、生成件带版本提示、并在 CI 里用 `apps/vue-test` 锁住实际行为。
+- **Vue 侧依赖 Volar / `vue-tsc`**：模板补全只在 TS 管辖的项目里生效，纯 JS 项目拿不到。这是能力边界而非缺陷，需在 README 讲明。
+- **`resolveTarget` 与 `patterns` 漂移**：React 侧的运行时解析与生成期的类型产物必须同源。一旦漂移，症状是「编译期通过、运行时 404」—— 最隐蔽的失败模式。对策：解析器与生成期共用同一份元信息，并加「给定元信息 → 解析结果」的单测。
 - **测试成本**：类型测试需要引入新的工具链与断言写法，是本次的主要额外开销。
 - **生成类型可能陈旧**：类型文件只在 dev/build 启动时写一次，长驻编辑器 + 文件监听之间的时序需要设计，否则「路由存在却报错」的体感很差。
-- **已有同类实现可对比**：React Router 7 的 framework mode 自带 `+types` 代码生成与 `Link to` 补全（Next.js 也有 typed routes）。用户会直接横向比较，文档里需要讲清差异：本方案不要求 framework mode、单插件跨 React/Vue 统一、且可与原生 API 并存。
+- **与官方能力的确切差异（已核实，对外说明必须写准）**：两侧的官方现状完全不同，这是最容易讲错的一节。
+  - **Vue 侧 —— 官方已有这个能力**：vue-router 4.4+ 的「类型化路由」（实验性）。本插件不是发明者，而是 **`RouteNamedMap` 的生成方** —— 对接官方机制、不另造机制。对外必须这样表述，否则会被认为在重复造轮子。
+  - **React 侧 —— 官方没有**。React Router 7 的 framework mode 确有类型安全，但**不是**对 `Link to` 的路径字符串做校验：它的类型安全来自 `+types` 代码生成与 `href('/products/:id', { id })` 这个**「函数 + 参数对象」**写法。**`Link to="/typo"` 官方并不报错** —— 本地 `react-router@7.18.2` 的 `.d.ts` 印证了这点：`To` 是 type alias（`string | Partial<Path>`），无法收窄。
+  - RR7 给出的类型安全答案是**改用法**（`href()` + 参数对象），与本功能「保持既有写法、只加类型」的定位不同 —— 这恰好是 React 侧存在的理由，也是必须写进 README 的对比。
+  - 对外讲清三条：① 校验对象是 `Link to` / `useNavigate` 的**路径与 `params`**（RR7 不做）；② 不要求 framework mode（library / data mode 即可）；③ 同一份元信息同时供 React 与 Vue。
+  - 最接近的对照物是 **Next.js 的 typed routes**（它确实校验路径字符串）；TanStack Router 则是「补全体验接近、但用法需改写」。
 - **与 React Router 7 类型体系的耦合**：`Link` / `useNavigate` 的类型签名版本间可能变动，peer 范围与升级策略需要明确。
+
+## 待决策
+
+1. **路由名的生成规则**：A（最终路径当 name）/ B（派生可读名）/ C（`config.ts` 覆盖）。倾向 **A 起步 + C 作为覆盖**。这条同时决定 Vue 侧 `RouteNamedMap` 的 key，**改起来成本最高，建议最先定**
+2. **React 侧是否也支持 `{ name }` 命名形态**：Vue 侧因 `RouteNamedMap` 天然带 name，不做反而两侧不一致；React 侧实现它需要 `names → path` 映射与 `resolveTarget` 分支。倾向**做**，以换取「`path` 改名不断链」
+3. **逃生口的强度**：`to` 的联合里是否保留 `string` 宽分支。保留 → 外部链接、模板拼接都能过，但字符串形态的拼写检查会退化（只对字面量收窄）；收紧 → 拼写检查最强，但会拒掉合法用法。倾向**保留**（「只加类型、不改写法」优先），并在 README 写明代价
+4. **React 侧子入口名**：`./react/navigation` / `./typed-router` 等，待定
+5. **`useParams` 是否纳入 0.12.0**：它是 React 侧少数能做到「按当前路由推导参数类型」的入口，但需与页面配置、路由元信息打通，可作为 0.12.x 内的后续增量
+
+---
+
+# 0.13.x — 开发期可观测性：路由浏览器（`/_onoxm/routes`）
+
+## 来源与定位
+
+已有独立实现（当前放在本地 `E:\desktop\devServer\`，约 1050 行有效代码、零外部依赖）：在 dev 下注册一个只读端点 `/_onoxm/routes`，用浏览器查看完整的路由结构。
+
+**定位是「开发期可观测性」，不是面向运行时的功能** —— 不进任何 bundle、不影响产物、可独立发版。已确认纳入计划，但**不早于 0.13.x**。
+
+它与 0.11.x / 0.12.x 没有代码依赖，但排在后面有代价，见下文「与既有 `log: 'json'` 的关系」。
+
+## 目标
+
+- dev 下访问 `/_onoxm/routes`，看到完整路由树，含：
+  - 每层的组件名与来源文件路径
+  - 每个节点的最终 `path`（**`(group)` 剥离与 `path` 改名之后**的结果）
+  - 页面配置内容、生成的虚拟模块源码
+  - 布局 / 分组节点的标识（现有实现已内置「布局路由提示」：自身无组件的父路由标记为 layout，详情面板指向 index 子路由的组件）
+- 与 `log: 'tree'` 的输出保持同源，不出现两套结论
+
+## 为什么值得做
+
+插件的卖点是「约定式路由 + 零写盘」，代价是**产物完全不可见**。目录层级、`(group)` 剥离、`__layout__` 的 index 层、`path` 改名、`wrap` 的配置上提 —— 这些都没有物化产物可查，只能靠读代码推断，而 0.11.x 恰好集中改动这些。
+
+这个价值已经被印证过一次：现有实现里的「布局路由提示」逻辑，正是 `wrap` 与 `__layout__` 差异的所在。有它之后，这类差异可以直接在浏览器里看清，不必反复读 `route-tree.ts` 与 README 去推断。
+
+## 与既有 `log: 'json'` 的关系
+
+`core/preview.ts` 已有 `log: 'tree' | 'json'`，与 devServer 的数据结构是同一棵树，且两者**各自实现了一份序列化**、有三个同名同责函数（`isIndexRoute` / `resolveComponentName` / `countRoutes`）：
+
+|      | `RoutesJsonOutput`（现有）                                          | `ExplorerData`（devServer）                                                                |
+| ---- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 共有 | framework / routesFile / routeCount / componentCount / 树 / imports | 同左（`routesPath` ≈ `routesFile`）                                                        |
+| 独有 | —                                                                   | `virtualCode`、`generatedAt`、每节点的 `sourcePreview` / `pageConfig` / `depth` / `isRoot` |
+
+**`ExplorerData` 基本是 `RoutesJsonOutput` 的超集。** 这既是合并的主要成本，也是「必须先归一数据层」的理由 —— 两份实现只要并存，就会随 0.11.x 的路径解析改动漂移。
+
+分工：`log: 'json'` 面向终端与 CI（无浏览器场景）；`/_onoxm/routes` 面向浏览器（看树、点详情、看源码）。两者共用同一份序列化结果。
+
+## 实现要点
+
+- **数据层归一（前置条件）**：见 0.11.x 的「顺带事项」。序列化提取成共享模块后，本功能只剩「中间件 + 模板」。
+- **数据通道**：`generateRoutesTemplate`（`core/generate-routes-file.ts`）当前返回 `void`，`onCodeGenerated` 只回传 `code`；而快照还需要 `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`。需新增回调或让 `generateRoutes` 回传 —— 属真实改动，但不难。
+- **集成点**：`vite-plugin/createPlugin.ts` 的 `configureServer`（现只有 `devServer = server`，供 HMR 用）。快照的暂存挂到 `onCodeGenerated` 最自然。
+- **目录与依赖**：`types.ts` / `transform.ts` 用的是 `../core/...`、`../utils/...`，预期落在 `packages/plugin/src/devServer/`。纯字符串 HTML + 内联 CSS/JS、无 CDN，符合插件「零运行时 dependencies」的设计。
+
+## 落地时必须处理的三件事
+
+1. **删掉 `route-explorer.ts`（949 行）** —— 全目录零引用，是拆分前的遗留实现（`index.ts` 注释仍写着 `from './route-explorer'`），不要跟着拷进来。按有效代码算约 1050 行。
+2. **端点只注册在 dev**（`configureServer` 本身就只在 dev 触发 ✓），但 `vite dev --host` 时同网段可访问，会把完整的虚拟模块代码（含源码路径、页面配置内容）暴露在 HTTP 上 —— README 需提示。
+3. **讲清 586 行内联 CSS/JS 的维护定位**：无构建、无类型检查、无测试。dev-only 所以可接受，但要明确它是「一次性写就的模板」，不随主包类型体系演进。
+
+## 验收标准
+
+- `/_onoxm/routes` 在 `apps/react-test` 与 `apps/vue-test` 下均可打开，树结构与 `log: 'tree'` 一致
+- **0.11.x 的三项能力在页面上肉眼可验**：`(group)` 段已剥离、`__layout__` 的 index 层存在、`path` 改名后的最终路径正确 —— 这是它纳入计划的核心理由，应作为验收项而非附带
+- 数据层归一后 `log: 'json'` 输出不变（既有断言全绿）
+- README 中英双语各补一节：dev-only、`--host` 暴露提示、与 `log: 'json'` 的分工
+
+## 发布形态：同包内的功能增量入口
+
+**结论：「同包 + 独立入口 + 懒加载」** —— 既不是常驻主入口，也不是新 npm 包。
+
+先把「子包」这个词的三种含义分开，避免混谈：
+
+| 形态                 | 含义                                                   | 本功能适用？           |
+| -------------------- | ------------------------------------------------------ | ---------------------- |
+| 内置常驻             | 代码进主入口，随插件必然加载                           | ✗ 不访问端点也会被加载 |
+| **同包功能增量入口** | 同一个 npm 包，独立构建产物 / 可选子路径，按需加载     | ✅ **本方案**          |
+| 独立可复用包         | 另一个 npm 包，有独立的 `exports` / `peerDependencies` | ✗ 见下                 |
+
+### 为什么不是新包：它两端都没有可发布的接口
+
+一个包边界只有在**两端各有一个真实接口**时才划算。把两个候选放一起看就清楚了：
+
+|            | 0.12.x 类型增强                                              | 本功能（路由浏览器）                                                             |
+| ---------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| 用户侧接口 | 有 —— 用户 `import { Link } from '.../react/navigation'`     | **无** —— 用户只是打开一个 URL，不 import 任何东西                               |
+| 数据侧接口 | 有 —— 读取**磁盘上生成的类型文件**，这是与版本无关的文件契约 | **无** —— 数据来自插件实例闭包里的 `cachedRoutes` / `GeneratorConfig` 等内部对象 |
+
+结论直接落下来：
+
+1. **0.12.x 的做法是「同包新增 `exports` 子路径」**（`./react/navigation` 等），不是新 npm 包 —— roadmap 里已经这么写。两者应当保持一致：都是「给插件加功能的入口」，不是「可单独使用的包」。
+2. 本功能若真跨包会卡在数据上：**Vite 插件之间无法访问对方的内部状态**，另一个插件拿不到主插件的路由缓存与配置。三条出路各有代价：
+   - 子包**重新扫一遍用户的 `pagesDir`** —— 等于把整个扫描器复制一份，是「两套解析漂移」的最坏形态
+   - 主插件先长出**扩展 / 数据 API**（类似 Nuxt 的 module 体系）—— 是比这个功能本身大得多的设计承诺
+   - 子包做成**纯渲染器**（输入一份序列化快照，输出 HTML 与中间件），主插件负责取值并注入 —— 代价最小，但那份快照就成了**必须冻结的公开契约**
+3. 无论走哪条，「数据以什么形状过界」都要先定死；而这正是 0.11.x / 0.12.x 在改的东西。
+4. **不要走「optional peer + 检测到才启用」**：`plugin-optimization.md` 附录里的 `bundleTypes` 就是 optional peer，缺失时**打印一行提示后静默跳过**。可观测性工具最怕「静默不可用」—— 用户不知道有这个功能，也不知道它为什么没出现。
+
+### 同包内的具体做法
+
+- 代码落在 `packages/plugin/src/devServer/`，**代码分割**；由 `configureServer` 里 `await import()` 在端点被访问时加载 —— 不访问端点就完全不加载。这是「不常驻主入口」的实现方式
+- **`vite.config.ts` 的 dts `include` 必须把 `src/devServer/` 整个目录纳入** —— 否则重演 P0-1 的类型链断裂（产物 `.d.ts` 悬空引用），这是已经踩过的坑
+- **不新增 `exports` 子路径、不新增公开 API**：端点由中间件提供，用户不 import 任何东西。主插件与它共享一个内部模块（快照 store）传递数据即可 —— 同包内不需要把它公开
+- 若将来希望它能**单独开关**，仍然不需要新包：同包内加一个 `./explorer` 入口导出一个插件工厂即可，数据照样走内部共享模块
+- 体积影响可控：约 1050 行源码，产物只是服务端 chunk 里的几十 KB 文本，**不进用户 app bundle**
+
+### 什么时候才该跨包
+
+下面任一条成立时才值得重新评估：
+
+1. UI 演化到需要**框架组件**（React / Vue 面板），必须与用户 app 的框架版本匹配 —— 这正是 `@tanstack/router-devtools`、`@nuxt/devtools` 独立成包的真正原因
+2. 数据契约稳定（1.0 之后）且出现**第三方**想消费路由快照 —— 那时才值得为主插件设计扩展 API
+3. 包体积成为可感知问题 —— 按目前量级不会（`.d.ts` 已经把 dist 推到 74 KB 而没人抱怨）
+4. UI 迭代快到每次都要发插件版本 —— 真实动因，但可先由「独立 chunk + 懒加载」缓解
+
+并且还须**同时**满足一条前提：
+
+5. **先拆得出一个公开契约包** —— UnoCSS 之所以能这样拆，是因为有 `@unocss/core` 这个被所有子包硬依赖的公开类型包（见下节）。本功能的等价物是包内 `core/` 的内部类型，尚未公开且正在变动。没有这一层，跨包只是把「内部类型」换个地方漂移
+
+## 待决策
+
+1. **路由前缀 `/_onoxm/routes` 是否可配置**：固定值更简单；若可配置需评估与用户自身 dev 中间件的冲突。倾向固定。
+2. **是否提供关闭开关**：体积与开销都极小。倾向不提供（与 0.11.x 的倾向一致 —— 不再加回选项）。
+3. **快照刷新时机**：随每次重建同步刷新（开销摊在构建），还是请求时按需重算（每次请求重算整棵树）。
+4. **内联 CSS/JS 是否拆成独立文件**：现状是字符串内联（无需构建）；若长期维护负担显现，可改为 `?raw` 导入。
+
+> 原「发布形态」一条已定案并移入上节：同包 + 独立入口 + 懒加载，**不是新包，也不是「元包 + 子包重导出」**。
+
+---
+
+# 发布形态：分层与包边界（参照 UnoCSS）
+
+决定「要不要拆包」的不是包的大小，而是**重导出的方向与依赖的可选性**。UnoCSS 是最贴近本仓库的参照系，以下结论均按 `unocss@66.10.2` 的实际结构核实。
+
+## UnoCSS 的实际分层
+
+| 层     | 包                        | 与上层的关系                                         |
+| ------ | ------------------------- | ---------------------------------------------------- |
+| 基元层 | `@unocss/core`            | 公开的类型与基元，独立版本                           |
+| 功能层 | `@unocss/preset-wind4` 等 | **硬依赖** `@unocss/core`；纯值包（工厂函数 + 类型） |
+| 元包层 | `unocss`                  | **硬依赖** 上述全部，根入口重导出                    |
+
+根入口的实现方式是**静态 `import` + 一条具名 `export`**：`import presetWind4 from "@unocss/preset-wind4"`，再统一 `export { defineConfig, presetWind4, ... }`。`defineConfig` 由元包自己定义（纯透传函数），其余全部来自子包。
+
+## 纠正一处常见误读
+
+「只要装了 `@unocss/preset-wind4`，主包就能导出 `presetWind4`」——**因果是反的**。它能在根入口，是因为被 `unocss` 列进了 `dependencies`（与主包**锁定同一版本**），因此**必然安装**；重导出是无条件的、静态的。
+
+真正「可选」的是 `@unocss/astro` / `@unocss/postcss` / `@unocss/webpack` —— 只有它们是 `peerDependenciesMeta.optional`，且**都不在根入口**，各自占一个子路径（`unocss/astro` 等）。而这些子路径本身也是静态导入（`import AstroIntegrationPlugin from "@unocss/astro"`），**没有 `try/catch`、没有动态 `import`**：没装就解析失败。
+
+由此得到三条硬规则：
+
+1. **根入口里的符号，其来源包必须是硬依赖** —— 否则缺包会连坐整个入口
+2. **可选依赖只能藏在独立子路径后面**，用户不 `import` 就不进模块图 —— 「可选」是由这一点实现的
+3. **静态重导出不可条件化** —— 「装了才导出」这种写法不存在
+
+## 映射到本包
+
+| UnoCSS                                    | 本包对应                                | 说明                                                                         |
+| ----------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------- |
+| 根入口 `unocss`（配置值桶）               | **无等价物**                            | `.` / `./react` / `./vue` 都是**插件入口**，不是「配置值桶」                 |
+| `unocss/astro` 等（可选 peer 的独立入口） | `./react/navigation`（**仅 React 侧**） | 同形：带可选 peer 的能力必须独立入口                                         |
+| —（无对应）                               | 生成的 `RouteNamedMap` 声明             | Vue 侧走 vue-router 官方增强点，**只有类型、没有运行时代码**，因此不是子入口 |
+| `@unocss/core`（公开类型包）              | 包内 `core/` 内部类型，**未公开**       | 这正是 0.13.x 跨包的障碍所在                                                 |
+
+本包的 `react-router` / `vue-router` 是**可选 peer**，所以：
+
+- **React 侧不能进根入口。** 把 `Link` / `useNavigate` 放进 `.` 或 `./react`，会让没装 react-router 的使用者（Vue 用户）在加载该入口时直接崩 —— 与 `unocss/astro` 同样的坑。子路径是唯一正确位置。
+- **Vue 侧不需要任何入口。** 它只有一份生成到磁盘的 `.d.ts`（模块增强），**没有运行时代码、没有 `import`**，因此不存在「误加载可选 peer」的问题 —— 这正是「形态一致、落地不对称」在包边界上的体现。
+- 因此「像 `import { defineConfig, presetWind4 } from 'unocss'` 那样一句话拿到全部」在本包**不成立**，除非把 `react-router` 从可选 peer 升级为硬依赖，让 Vue 用户也安装它 —— 代价不可接受。
+
+## 结论
+
+- **不采用「元包 + 子包重导出」形态（已排除）**：它的前提是主包把子包列为**硬依赖** —— 使用者装主包就被动装上一堆子包，正如装 `unocss` 就必然带上全部 preset。为了一个可观测性工具或一组类型出口，让所有使用者多装东西，不划算。
+- **0.12.x**：React 侧走同包 + `./react/navigation` 子路径（理由：可选 peer 必须独立入口）；**Vue 侧不需要子路径**，只产出一份 `RouteNamedMap` 声明去对接 vue-router 官方机制。两条路线**都不需要任何额外安装** —— 所需的框架本就是使用者已装的 peer。
+- **0.13.x**：同包内实现（结论不变）；跨包的前置条件见上节新增的第 5 条。
 
 ---
 
@@ -387,14 +697,19 @@ vue-router 的 `RouterLink` 是全局注册组件，无法用「导出替换」�
 
 - 0.11.x 是 0.10.x 的增量，采用 `__layout__` 后**不改变任何现存行为**（`wrap` 原样保留），属向后兼容的 minor。只需在 CHANGELOG 点明两条边角变化：「`__layout__` 从普通页面变为保留名」「`(group)` 目录不再产生字面 URL 段」
 - `wrap` 的移除**不在 0.11.x**，放到 1.0 之后按使用情况评估
-- 0.12.x 依赖 0.11.x 定稿的最终路径计算逻辑（分组段剥离 + `path` 改名），类型清单必须复用同一套解析，避免两处逻辑漂移
-- `path` 改名链路（`replacePath` → `replacePaths`）在两版本间保持不变：0.11.x 让布局复用它，0.12.x 让类型清单读到它的**结果**，两处都不应各自实现一遍改名
+- 0.12.x 依赖 0.11.x 定稿的最终路径计算逻辑（分组段剥离 + `path` 改名），路由元信息必须复用同一套解析，避免两处逻辑漂移
+- `path` 改名链路（`replacePath` → `replacePaths`）在两版本间保持不变：0.11.x 让布局复用它，0.12.x 让路由元信息读到它的**结果**，两处都不应各自实现一遍改名
 - 两项都建议在动工前先完成 `plugin-optimization.md` 中的 **P0-1（类型声明链）** 与 **P0-2（`peerDependencies` 未声明）**
 - 0.12.x 是独立大功能，单独发版，不与 0.11.x 合并为一次 minor
+- 0.12.x 的 Vue 侧把 `vue-router` 的**类型化路由（实验性，4.4+）**作为硬前提，peer 范围需据此收紧；React 侧则相反 —— 上游**没有**增强点，只能自带封装
+- 0.13.x 是 dev-only 的可观测性能力，**同包内实现、不新增 `exports` 子路径与公开 API**，与 0.11.x / 0.12.x 无代码依赖，可独立发版
+- 0.13.x 能低成本接入的**前提**是 0.11.x 顺带完成的「路由树序列化归一」；若跳过，届时需先对齐一批已变动过的内部 API（`generateRoutesTemplate` 的返回值、`cachedRoutes` 结构、0.11.x 的路径解析入口）
 
 # 备忘
 
 - 相关文档：`docs/project-summary.md`（现状摘要）、`docs/plugin-optimization.md`（待修问题清单）
 - 新增功能需同步：`src/virtual.d.ts` 类型声明、`templates.ts` 的 `PageConfig`（如涉及）、README 中英双语、`packages/test` 用例、`apps/*` 示例
-- 0.12.x 额外需同步：新子入口的 `exports` 与 `types` 条件、生成的注册表类型文件（及其在 `.gitignore` / 版本控制中的定位）、`vite.config.ts` 多入口配置
+- 0.12.x 额外需同步：React 侧新子入口的 `exports` 与 `types` 条件、`vite.config.ts` 多入口配置、生成的类型文件（React 的注册表 + Vue 的 `RouteNamedMap`，可同一份产物、及其在 `.gitignore` / 版本控制中的定位）、`react-router` 与 `vue-router` 的 peer 范围收紧
+- 0.13.x 额外需同步：`log: 'tree' | 'json'` 与浏览器端点**共用同一份序列化结果**（不要各写一份）、README 的 dev-only 与 `--host` 提示
+- 包边界（是否拆包、符号放根入口还是放子路径）的判定规则见「发布形态：分层与包边界（参照 UnoCSS）」一节 —— 它同时约束 0.12.x 的子入口位置与 0.13.x 的发布形态
 - `docs/project-summary.md` 已有若干失实之处（测试文件数、`peerDependencies` 声明、HMR 防抖值），建议在本轮动工前先校订，避免后续文档越积越偏

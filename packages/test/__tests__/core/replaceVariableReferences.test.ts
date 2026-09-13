@@ -164,6 +164,68 @@ describe('replaceVariableReferences', () => {
       )
       expect(result).toBe("{ key: 'test\\'name\\'' }")
     })
+
+    it('单字符变量名不应改写单引号字符串文本', () => {
+      const source = "{ path: 'a/b/a' }"
+      const result = replaceVariableReferences(source, 'a', 'liba')
+      expect(result).toBe("{ path: 'a/b/a' }")
+    })
+
+    it('单字符变量名不应改写双引号字符串文本', () => {
+      const source = '{ path: "a/b" }'
+      const result = replaceVariableReferences(source, 'a', 'liba')
+      expect(result).toBe('{ path: "a/b" }')
+    })
+
+    it('单字符变量名不应改写模板字面量文本', () => {
+      const source = '{ path: `a/b` }'
+      const result = replaceVariableReferences(source, 'a', 'liba')
+      expect(result).toBe('{ path: `a/b` }')
+    })
+  })
+
+  describe('模板字面量插值表达式', () => {
+    it('应该替换插值中的单字符变量', () => {
+      const source = '{ path: `${a}/b` }'
+      const result = replaceVariableReferences(source, 'a', 'liba')
+      expect(result).toBe('{ path: `${liba}/b` }')
+    })
+
+    it('应该替换插值中的多字符变量', () => {
+      const source = '{ path: `/api/${name}` }'
+      const result = replaceVariableReferences(
+        source,
+        'name',
+        'libidconfigname'
+      )
+      expect(result).toBe('{ path: `/api/${libidconfigname}` }')
+    })
+
+    it('应该只替换插值部分而不动文本部分', () => {
+      const source = '{ path: `name/${name}` }'
+      const result = replaceVariableReferences(
+        source,
+        'name',
+        'libidconfigname'
+      )
+      expect(result).toBe('{ path: `name/${libidconfigname}` }')
+    })
+
+    it('应该处理插值中的对象简写', () => {
+      const source = '{ load: () => `${fn({ name })}` }'
+      const result = replaceVariableReferences(
+        source,
+        'name',
+        'libidconfigname'
+      )
+      expect(result).toBe('{ load: () => `${fn({ name: libidconfigname })}` }')
+    })
+
+    it('应该跳过转义插值中的变量', () => {
+      const source = '{ path: `\\${a}` }'
+      const result = replaceVariableReferences(source, 'a', 'liba')
+      expect(result).toBe('{ path: `\\${a}` }')
+    })
   })
 
   describe('数组中的变量', () => {

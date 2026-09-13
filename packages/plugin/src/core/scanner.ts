@@ -279,6 +279,29 @@ function replaceTopLevelRefs(
   return result
 }
 
+/**
+ * 在字符串字面量之外做整词替换
+ * @description 用于重命名顶层定义的**声明**自身（`const a = ...` → `const liba = ...`）。
+ *              与 `replaceVariableReferences` 的区别是不做对象简写展开——声明处的
+ *              标识符不会出现在对象键位置。不用 `RegExp` 是因为正则无法区分字符串内外，
+ *              `const a = '/a/b'` 会被改写成 `const liba = '/liba/b'`。
+ */
+function replaceIdentifierOutsideStrings(
+  source: string,
+  oldName: string,
+  newName: string
+): string {
+  let result = ''
+  scanWithState(source, (token, _pos, state) => {
+    if (!state.inString && token === oldName) {
+      result += newName
+      return
+    }
+    result += token
+  })
+  return result
+}
+
 export function replaceVariableReferences(
   source: string,
   oldName: string,
@@ -287,6 +310,14 @@ export function replaceVariableReferences(
   let result = ''
 
   scanWithState(source, (token, pos, state, src) => {
+    // 字符串字面量内部原样输出：否则顶层单字符变量名（如 `const a = ...`）
+    // 会把字符串文本里的同名内容一并改写。模板字面量的 `${...}` 插值按代码解析，
+    // 此时 inString 为 null，插值内的引用仍会正常替换。
+    if (state.inString) {
+      result += token
+      return
+    }
+
     if (/[a-zA-Z0-9_$]/.test(token)) {
       const word = token
 
@@ -515,26 +546,17 @@ export async function scanAllFiles(
       }
 
       const nameMap = new Map<string, string>()
-      const regexCache = new Map<string, RegExp>()
       if (topLevelDefs.length > 0) {
         for (let i = 0; i < topLevelDefs.length; i++) {
           const def = topLevelDefs[i]
           const newName = generateTopLevelDefName(relativeProjectPath, def.name)
           nameMap.set(def.name, newName)
 
-          let renamedSource = def.source
-          if (def.name) {
-            let regex = regexCache.get(def.name)
-            if (!regex) {
-              const escapedName = def.name.replace(
-                /[.*+?^${}()|[\]\\]/g,
-                '\\$&'
-              )
-              regex = new RegExp(`\\b${escapedName}\\b`, 'g')
-              regexCache.set(def.name, regex)
-            }
-            renamedSource = renamedSource.replace(regex, newName)
-          }
+          // 与引用改写共用字符串感知的替换逻辑：正则替换会把定义自身字符串
+          // 字面量里的同名内容一并改掉（`const a = '/a/b'` → `'/admina/b'`）
+          const renamedSource = def.name
+            ? replaceIdentifierOutsideStrings(def.source, def.name, newName)
+            : def.source
 
           const defKey = `${relativeProjectPath}-topLevel-${i}`
           ctx.cachedTopLevelDefs.add(defKey)

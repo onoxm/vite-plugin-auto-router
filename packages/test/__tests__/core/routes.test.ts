@@ -283,6 +283,46 @@ describe('core/routes', () => {
         )
       ).toBe('/about')
     })
+
+    it('should not strip a directory whose name merely starts with pagesDir', () => {
+      // 旧实现为 `'/pages-old'.replace('/pages', '')` → '-old'，必须按路径段边界匹配
+      expect(
+        getRawPathFromConfig(
+          '/pages-old/user.config.ts',
+          '/pages',
+          true,
+          '.config.'
+        )
+      ).toBe('/pages-old/user')
+    })
+
+    it('should keep boundary check for index config', () => {
+      expect(
+        getRawPathFromConfig(
+          '/src/pages-old/index.config.ts',
+          '/src/pages',
+          true,
+          '.config.'
+        )
+      ).toBe('/src/pages-old')
+    })
+
+    it('should still strip pagesDir when it is a real path segment', () => {
+      expect(
+        getRawPathFromConfig(
+          '/pages/pages-old/detail.config.ts',
+          '/pages',
+          true,
+          '.config.'
+        )
+      ).toBe('/pages-old/detail')
+    })
+
+    it('should keep boundary check in fallback branch', () => {
+      expect(
+        getRawPathFromConfig('/app-old/x.conf.mts', '/app', true, '.conf.')
+      ).toBe('/app-old/x.conf.mts')
+    })
   })
 
   describe('normalizePath function', () => {

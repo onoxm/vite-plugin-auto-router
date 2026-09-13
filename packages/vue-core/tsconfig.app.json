@@ -1,9 +1,0 @@
-{
-  "extends": "@ono-auto-router/ts-config/vue",
-  "compilerOptions": {
-    "paths": {
-      "@/*": ["./src/*"]
-    }
-  },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"]
-}

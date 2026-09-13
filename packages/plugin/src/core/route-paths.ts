@@ -110,6 +110,23 @@ export const getCompPathFromConfig = (
 }
 
 /**
+ * 在路径段边界处剥离目录前缀
+ * @description `String.prototype.replace(string, '')` 是子串替换且只替换首次出现：
+ *              `'/pages-old/user'.replace('/pages', '')` 会得到 `-old/user`，
+ *              任何「目录名是 pagesDir 前缀」的布局都会被截错。
+ *              此处在段边界处匹配 —— 仅当 `target === prefix` 或以 `${prefix}/` 开头时
+ *              才剥离，否则原样返回，避免误截。
+ */
+const stripDirPrefix = (target: string, prefix: string): string => {
+  const normalized = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix
+  if (normalized === '' || normalized === '/') return target
+  if (target === normalized) return ''
+  if (target.startsWith(`${normalized}/`))
+    return target.slice(normalized.length)
+  return target
+}
+
+/**
  * 从配置文件路径中提取原始路由路径
  * @param pagesDir pages 目录的相对路径，**必须带前导斜杠**（如 '/src/pages'），
  *                 用于从 configPath 中截取去掉前缀后的部分
@@ -123,7 +140,7 @@ export const getRawPathFromConfig = (
   const configExt = detectConfigExt(configPath, identifier)
   if (configExt) {
     const fileName = getBasename(configPath, configExt)
-    const dirPath = getDirname(configPath).replace(pagesDir, '')
+    const dirPath = stripDirPrefix(getDirname(configPath), pagesDir)
     if (fileName === 'index') {
       return dirPath || '/'
     }
@@ -132,7 +149,8 @@ export const getRawPathFromConfig = (
   // 回退：按 isTs 推断扩展名进行兜底清理
   const fallbackExt = `${identifier}${isTs ? 'ts' : 'js'}`
   return (
-    configPath.replace(pagesDir, '').replace(`/index${fallbackExt}`, '') || '/'
+    stripDirPrefix(configPath, pagesDir).replace(`/index${fallbackExt}`, '') ||
+    '/'
   )
 }
 

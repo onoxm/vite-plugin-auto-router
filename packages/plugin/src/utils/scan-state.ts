@@ -25,6 +25,12 @@ export interface ScannerState {
   inParamList: boolean
   seenArrow: boolean
   inDestructuring: boolean
+  /**
+   * 当前所处的字符串定界符，`null` 表示位于代码中
+   * @description 模板字面量的 `${...}` 插值表达式按代码解析，此时该值为 `null`，
+   *              回调据此即可区分「字符串文本」与「表达式」。
+   */
+  inString: '"' | "'" | '`' | null
 }
 
 export interface SimpleBracketState {
@@ -45,7 +51,8 @@ function createScannerState(): ScannerState {
     isComputedKey: false,
     inParamList: false,
     seenArrow: false,
-    inDestructuring: false
+    inDestructuring: false,
+    inString: null
   }
 }
 
@@ -150,6 +157,12 @@ function handleOpenBrace(src: string, pos: number, state: ScannerState): void {
   }
 }
 
+/**
+ * 状态化扫描：逐字符（标识符按整词）回调，同时维护括号深度、对象键上下文等状态
+ * @description 回调可经 `state.inString` 区分「字符串字面量文本」与「代码」；
+ *              模板字面量的 `${...}` 插值表达式按代码解析（此时 `inString` 为 `null`）。
+ *              例外：嵌套模板字面量的插值不再单独追踪。
+ */
 export function scanWithState(
   src: string,
   callback: StateTransitionCallback,
@@ -157,20 +170,37 @@ export function scanWithState(
 ): ScannerState {
   const state = createScannerState()
   let pos = startPos
-  let inString: '"' | "'" | '`' | null = null
+  // 模板字面量插值深度：1 表示位于 `${` 之后、尚未遇到真实花括号的表达式内部
+  let templateExprDepth = 0
 
   while (pos < src.length) {
     const ch = src[pos]
 
-    if (inString) {
+    // 字符串文本：整段透传，不做词法解释
+    if (state.inString) {
+      // 模板字面量的 `${`：切回代码模式，使插值表达式内的标识符能被正常识别
+      if (
+        state.inString === '`' &&
+        templateExprDepth === 0 &&
+        ch === '$' &&
+        src[pos + 1] === '{'
+      ) {
+        templateExprDepth = 1
+        state.inString = null
+        callback('$', pos, state, src)
+        callback('{', pos + 1, state, src)
+        pos += 2
+        continue
+      }
+
       callback(ch, pos, state, src)
       if (ch === '\\' && pos + 1 < src.length) {
         callback(src[pos + 1], pos + 1, state, src)
         pos += 2
         continue
       }
-      if (ch === inString) {
-        inString = null
+      if (ch === state.inString) {
+        state.inString = null
         pos++
         continue
       }
@@ -180,7 +210,7 @@ export function scanWithState(
 
     if (ch === '"' || ch === "'" || ch === '`') {
       callback(ch, pos, state, src)
-      inString = ch
+      state.inString = ch
       pos++
       continue
     }
@@ -227,6 +257,8 @@ export function scanWithState(
     }
 
     if (ch === '{') {
+      // 插值表达式内部的真实花括号：与普通代码同样解析（对象字面量等）
+      if (templateExprDepth > 0) templateExprDepth++
       state.braceDepth++
       handleOpenBrace(src, pos, state)
       callback(ch, pos, state, src)
@@ -235,6 +267,17 @@ export function scanWithState(
     }
 
     if (ch === '}') {
+      if (templateExprDepth > 1) {
+        // 插值表达式内部真实花括号的闭合
+        templateExprDepth--
+      } else if (templateExprDepth === 1) {
+        // 插值的结束 `}`：不是真实花括号，仅切回模板字面量文本
+        templateExprDepth = 0
+        state.inString = '`'
+        callback(ch, pos, state, src)
+        pos++
+        continue
+      }
       state.objectDepths.delete(state.braceDepth)
       state.braceDepth--
       if (state.inDestructuring && state.braceDepth === 0) {
