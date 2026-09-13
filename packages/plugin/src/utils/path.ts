@@ -45,6 +45,19 @@ export function getRelativePath(
   return path.relative(normalizedCurrent, normalizedTarget)
 }
 
+/**
+ * 相对路径 → 合法模块说明符
+ * @description `path.relative` 在目标位于基准目录之下时返回**不带**前缀的路径
+ *              （如 `pages/foo.tsx`），直接用作 import 说明符会被当成裸模块
+ *              （node_modules 包名）解析而失败。此处统一补 `./`，保证相对语义。
+ * @param relativePath - 相对路径（已归一化为 `/` 分隔）
+ * @returns 可直接用于 import / dynamic import 的模块说明符
+ */
+export const toRelativeSpecifier = (relativePath: string): string =>
+  relativePath.startsWith('.') || relativePath.startsWith('/')
+    ? relativePath
+    : `./${relativePath}`
+
 const WINDOWS_SLASH_REGEX = /\\/g
 
 /**

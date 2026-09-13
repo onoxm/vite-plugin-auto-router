@@ -3,7 +3,8 @@ import {
   formatPagesDir,
   getRelativePath,
   getRelativeProjectPath,
-  normalizePathWithWindows
+  normalizePathWithWindows,
+  toRelativeSpecifier
 } from '../../../plugin/src/utils/path'
 
 describe('utils/path', () => {
@@ -100,6 +101,32 @@ describe('utils/path', () => {
       )
       expect(result).not.toContain('\\')
       expect(result).toContain('/')
+    })
+  })
+
+  describe('toRelativeSpecifier function', () => {
+    it('should add ./ prefix to bare relative path', () => {
+      // pagesDir 落在 routesPath 所在目录之下时，path.relative 会返回
+      // `pages/foo.tsx` 这类不带前缀的路径，直接用作 import 说明符会被当作裸模块
+      expect(toRelativeSpecifier('pages/foo.tsx')).toBe('./pages/foo.tsx')
+    })
+
+    it('should keep ../ prefix untouched', () => {
+      expect(toRelativeSpecifier('../pages/foo.tsx')).toBe('../pages/foo.tsx')
+    })
+
+    it('should keep ./ prefix untouched', () => {
+      expect(toRelativeSpecifier('./pages/foo.tsx')).toBe('./pages/foo.tsx')
+    })
+
+    it('should keep absolute path untouched', () => {
+      expect(toRelativeSpecifier('/abs/pages/foo.tsx')).toBe(
+        '/abs/pages/foo.tsx'
+      )
+    })
+
+    it('should handle bare file name', () => {
+      expect(toRelativeSpecifier('foo.tsx')).toBe('./foo.tsx')
     })
   })
 })

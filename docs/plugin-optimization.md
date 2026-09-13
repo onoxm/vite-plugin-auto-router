@@ -4,101 +4,18 @@
 > 审查范围：`src/` 全部源码（core / parser / utils / vite-plugin 四层）、`vite.config.ts`、`package.json`、`README.md` / `README.zh-CN.md`、`dist/` 构建产物
 > 结论：整体质量良好——零依赖手写 tokenizer/parser、按 `projectRoot` 隔离的缓存、增量重建 + 虚拟模块 + `hotUpdate` HMR 的设计都成立，注释把「为什么」写得比较清楚。
 >
-> **当前状态（2026-09-13）**：P0 三条已修复并验证，见文末「已修复记录」；**P1 / P2 / P3 共 10 项待处理**，正文只保留待处理项。
+> **当前状态（2026-09-13）**：P0 三条、P1-4 / P1-5 已修复并验证，见文末「已修复记录」；**P1 / P2 / P3 共 8 项待处理**，正文只保留待处理项。
 
 ## 待处理总览
 
 | 级别 | 编号 | 问题                                            | 影响面                     |
 | ---- | ---- | ----------------------------------------------- | -------------------------- |
-| P1   | 4    | 日志双重前缀                                    | 输出可读性                 |
-| P1   | 5    | lazy 导入可能是裸模块说明符                     | 特定目录布局下解析失败     |
 | P1   | 6    | `replaceVariableReferences` 命中字符串字面量    | 单字符变量名时改坏字符串   |
 | P1   | 7    | `getRawPathFromConfig` 剥前缀不安全             | 目录名互为前缀时路径错乱   |
 | P2   | 8    | 模板正则缓存的 key 是超长 join 串               | 每次格式化都有大字符串开销 |
 | P2   | 9    | `LruMap` 淘汰 O(n) 且同毫秒并列                 | 高频写入下开销与不确定性   |
 | P2   | 10   | `scanTopLevel` 循环内 `slice(pos)` 复制剩余整串 | 大文件 O(n²) 内存分配      |
 | P3   | 1–9  | 可维护性 / 工程化 / 文档一致性若干              | 见文末 P3 表格             |
-
----
-
-## P1-4 日志双重前缀
-
-**现象**
-
-`ensure-virtual-types.ts:71` 的告警消息自带插件名前缀：
-
-```ts
-warn(
-  `[onoxm-auto-router] Failed to inject virtual module types into vite-env.d.ts: ${(err as Error).message}`
-)
-```
-
-而 `logger.ts:32` 的 `formatMessage` 又会再拼一次：
-
-```ts
-let result = `[onoxm-auto-router] ${prefix}: ${message}`
-```
-
-实际输出为：
-
-```
-[onoxm-auto-router] WARN: [onoxm-auto-router] Failed to inject virtual module types into vite-env.d.ts: ...
-```
-
-**建议**
-
-去掉 `ensure-virtual-types.ts` 消息里的手写前缀，前缀职责统一由 `logger.ts` 承担（其文件头注释已声明「唯一维护点」）。可顺手在 `formatMessage` 里加一层防御：若 `message` 已以 `[onoxm-auto-router]` 开头则不再重复拼接。
-
-> 顺带：`core/generate-routes-file.ts:54` 的 `[onoxm-auto-router] Pages directory not found` 也是同类手写前缀，同样处理。
-
----
-
-## P1-5 lazy 导入可能是裸模块说明符
-
-**现象**
-
-同一个文件里两种写法并存：
-
-```ts
-// packages/plugin/src/core/templates.ts:44,54 —— 补了 './'
-import: `import ${componentName} from './${relativePath}'`,
-```
-
-```ts
-// packages/plugin/src/core/templates.ts:46 —— React.lazy，裸写法
-lazy: `const ${componentName} = lazy(() => import('${relativePath}'))`,
-// packages/plugin/src/core/templates.ts:56 —— Vue 异步组件，裸写法
-lazyComponent: `() => import('${relativePath}')`
-```
-
-```ts
-// packages/plugin/src/core/generator.ts:257 —— React Router lazy 模式，裸写法
-;`() => import('${cached.path}').then(m => ({ Component: m.default }))`
-```
-
-`relativePath` / `cached.path` 来自 `scanner.ts:417-419`：
-
-```ts
-const relativeTargetPath = normalizePathWithWindows(
-  getRelativePath(ctx.targetPath, filePath)
-)
-```
-
-即 `path.relative(dirname(routesPath), file)`。**当 `pagesDir` 落在 `src/router` 之下**（例如 `pagesDir: './src/router/pages'`）时结果为 `pages/foo.tsx`，不带 `./`。
-
-**影响**
-
-`import('pages/foo.tsx')` 会被 Vite 当成裸模块（node_modules 包名）解析，dev 下报 "Failed to resolve import"，build 直接失败。默认 `pagesDir: './src/pages'` 时 `path.relative('src/router', 'src/pages/x.tsx')` 恰好是 `../pages/x.tsx`，所以日常用例掩盖了这个问题。
-
-**建议**
-
-在 `utils/path.ts` 增加一个统一的说明符规范化函数，三处调用点全部改用它：
-
-```ts
-/** 相对路径 → 合法模块说明符：不以 . / 开头时补 './' */
-export const toRelativeSpecifier = (p: string): string =>
-  p.startsWith('.') || p.startsWith('/') ? p : `./${p}`
-```
 
 ---
 
@@ -292,13 +209,15 @@ const keywordLen = src.startsWith('function', pos) ? 8 : 5
 
 > 详细的现象描述已移除，只保留改动、验证与可迁移结论。
 
-| 编号 | 问题                                                                          | 改动                                                                                                                                  | 验证                                                        |
-| ---- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| P0-1 | 类型声明链断裂（dts `include` 只列入口，`dist/src/{core,parser,utils}` 全缺） | `vite.config.ts` 的 dts `include` 补 `src/core/**` / `src/parser/**` / `src/utils/**`                                                 | 47 处相对引用、0 处悬空；`.d.ts` 9 → 37 个；消费端 tsc 通过 |
-| P0-2 | `peerDependencies` 根本没声明，版本约束全失效                                 | `package.json` 补 `peerDependencies`（`vite` 必需，`react-router`/`vue-router` 可选），清理 `peerDependenciesMeta` 里非法的 `version` | `exports` / `main` / `module` / `types` 指向文件全部存在    |
-| P0-3 | `.d.ts` 内联 `import('rolldown')`，严格消费端 TS2307                          | `createPlugin.ts` 返回值 `satisfies Plugin` → 显式 `const plugin: Plugin`                                                             | 消费端 tsc 错误数 4 → 0；单测 32 文件 / 478 用例全绿        |
+| 编号 | 问题                                                                                     | 改动                                                                                                                                  | 验证                                                                                   |
+| ---- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| P0-1 | 类型声明链断裂（dts `include` 只列入口，`dist/src/{core,parser,utils}` 全缺）            | `vite.config.ts` 的 dts `include` 补 `src/core/**` / `src/parser/**` / `src/utils/**`                                                 | 47 处相对引用、0 处悬空；`.d.ts` 9 → 37 个；消费端 tsc 通过                            |
+| P0-2 | `peerDependencies` 根本没声明，版本约束全失效                                            | `package.json` 补 `peerDependencies`（`vite` 必需，`react-router`/`vue-router` 可选），清理 `peerDependenciesMeta` 里非法的 `version` | `exports` / `main` / `module` / `types` 指向文件全部存在                               |
+| P0-3 | `.d.ts` 内联 `import('rolldown')`，严格消费端 TS2307                                     | `createPlugin.ts` 返回值 `satisfies Plugin` → 显式 `const plugin: Plugin`                                                             | 消费端 tsc 错误数 4 → 0；单测 32 文件 / 478 用例全绿                                   |
+| P1-4 | 日志双重前缀（`logger` 与调用方各拼一次）                                                | `logger.ts` 抽出 `PREFIX` 常量并新增幂等的 `stripPrefix()` 防御；`ensure-virtual-types.ts`、`generate-routes-file.ts` 去掉手写前缀    | 新增 `utils/logger.test.ts`（10 用例）；构建 + 全量测试通过                            |
+| P1-5 | lazy 动态导入可能是裸模块（`pagesDir` 落在路由文件目录下时产出 `import('pages/x.tsx')`） | `utils/path.ts` 新增 `toRelativeSpecifier()`；`templates.ts`（React/Vue 各 2 处）与 `generator.ts` 的 router lazy 统一改用            | 新增 `core/relative-specifier.test.ts`（4 用例）；`apps/react-test` 端到端裸导入数为 0 |
 
-**体积代价（P0-1 实测）**：`dist` 未压缩 53.9 KB → 74.1 KB，**+20.2 KB 全部来自 `.d.ts`（9 → 37 个）**，JS 产物一字节未变（49.5 KB，运行时零成本）。npm tarball 经 gzip 后实际下载增量约 **8.3 KB**。
+**体积代价（P0-1 实测）**：`dist` 未压缩 53.9 KB → 74.1 KB，**+20.2 KB 全部来自 `.d.ts`（9 → 37 个）**，JS 产物一字节未变（49.5 KB，运行时零成本）。npm tarball 经 gzip 后实际下载增量约 **8.3 KB**。（P1-5 修复新增 `toRelativeSpecifier()` 等少量运行时逻辑后，JS 产物为 50.5 KB。）
 
 **可迁移结论**
 
@@ -306,6 +225,8 @@ const keywordLen = src.startsWith('function', pos) ? 8 : 5
 2. **判断内联 import 是否安全看「解析基准」。** `import('rolldown')` 写在插件自己的 `.d.ts` 里 → 由本包依赖解析（没声明就失败）；写成 `import('vite').Plugin` → 由 vite 自己的 node_modules 解析。把类型收敛到 `Plugin` 从而同时兼容 vite 6/7 消费端。
 3. **`peerDependenciesMeta` 只认 `optional`**，写 `version` 是无效字段（版本范围必须写在 `peerDependencies`）。
 4. **`.d.ts` 里任何相对 `import` / `export ... from` 都必须能在产物中找到对应文件**——TS 会递归解析到叶子，与「用户会不会 import 它」无关。
+5. **`path.relative` 的结果不能直接当模块说明符。** 目标位于基准目录**之下**时返回 `pages/x.tsx`（不带 `./`），拼进 `import(...)` 会被当成裸模块（node_modules 包名）。凡拼动态 import 的位置都应过一遍 `toRelativeSpecifier()`。用 `String.replace` 剥目录前缀同样不可靠——子串匹配，且只替换首次出现。
+6. **日志前缀只能有单一维护点，防御要做在 formatter 侧。** 调用方手写前缀 + 统一 formatter 各拼一次就是双重前缀；判断必须针对 `LEVEL:` **之后**的消息而非整串，否则 `[onoxm-auto-router] WARN: [onoxm-auto-router] ...` 依然漏网。
 
 ---
 
@@ -356,8 +277,7 @@ P0-1 修复后产物里有 37 个 `.d.ts`，其中 `src/core/`、`src/parser/`�
 
 ## 建议处理顺序
 
-1. **P1-4、P1-5**——日志与模块说明符，都是小改动、低风险。
-2. **P1-6、P1-7**——边界正确性，建议各自补一个回归用例（`packages/test/__tests__/`）。
-3. **P2 三条**——纯性能，可合并为一次「缓存与扫描器优化」提交。
-4. **P3**——随手清理，其中循环依赖与 `rimraf` 可以顺手在 P1 提交里带上。
-5. **单文件打包**——已评估并决定暂不采用，理由见附录；注意不要按 `rollupTypes: true` 去改（该选项名在 vite-plugin-dts v5 已失效，现名为 `bundleTypes`）。
+1. **P1-6、P1-7**——边界正确性，建议各自补一个回归用例（`packages/test/__tests__/`）。
+2. **P2 三条**——纯性能，可合并为一次「缓存与扫描器优化」提交。
+3. **P3**——随手清理，其中循环依赖与 `rimraf` 可以顺手在 P1 提交里带上。
+4. **单文件打包**——已评估并决定暂不采用，理由见附录；注意不要按 `rollupTypes: true` 去改（该选项名在 vite-plugin-dts v5 已失效，现名为 `bundleTypes`）。

@@ -6,6 +6,7 @@
  *              false 与 json 模式下直接丢弃；
  *              warn / logError 走 stderr，任何模式都不影响 stdout。
  *              模式由 createPlugin 在 configResolved 通过 setLoggerOptions 注入。
+ *              插件名前缀与消息版式集中在本模块维护，调用方不应在消息里手写前缀。
  */
 
 export type LogMode = false | 'tree' | 'json'
@@ -24,12 +25,32 @@ export function setLoggerOptions(opts: LoggerOptions): void {
   options = { ...DEFAULT_OPTIONS, ...opts }
 }
 
+const PREFIX = '[onoxm-auto-router]'
+
+/**
+ * 剥离消息里冗余的手写插件名前缀
+ * @description 前缀由本模块统一维护。调用方若自带前缀，会得到
+ *              `[onoxm-auto-router] WARN: [onoxm-auto-router] ...` 的双重前缀。
+ *              注意这里只剥离**开头**的 PREFIX，不影响消息中作为内容出现的
+ *              `virtual:onoxm-auto-router/react` 等字样。
+ */
+function stripPrefix(message: string): string {
+  return message.startsWith(PREFIX)
+    ? message.slice(PREFIX.length).trimStart()
+    : message
+}
+
+/** 拼接插件名前缀（用于 log / debug 这类不带 `LEVEL:` 前缀的直出消息） */
+function withPrefix(message: string): string {
+  return message.startsWith(PREFIX) ? message : `${PREFIX} ${message}`
+}
+
 function formatMessage(
   prefix: string,
   message: string,
   error?: unknown
 ): string {
-  let result = `[onoxm-auto-router] ${prefix}: ${message}`
+  let result = `${PREFIX} ${prefix}: ${stripPrefix(message)}`
   if (error) {
     if (error instanceof Error) {
       result += `\n  Error: ${error.message}`
@@ -45,7 +66,7 @@ function formatMessage(
 
 export function log(message: string): void {
   if (options.mode !== 'tree') return
-  console.log(`[onoxm-auto-router] ${message}`)
+  console.log(withPrefix(message))
 }
 
 export function warn(message: string, error?: unknown): void {
@@ -58,11 +79,11 @@ export function logError(message: string, error?: unknown): void {
 
 export function debug(message: string): void {
   if (options.mode !== 'tree') return
-  console.debug(`[onoxm-auto-router] DEBUG: ${message}`)
+  console.debug(withPrefix(`DEBUG: ${message}`))
 }
 
 export function logWithTime(message: string, startTime: number): void {
   if (options.mode !== 'tree') return
   const duration = Date.now() - startTime
-  console.log(`[onoxm-auto-router] ${message} (${duration}ms)`)
+  console.log(withPrefix(`${message} (${duration}ms)`))
 }

@@ -41,7 +41,8 @@ export {
   formatPagesDir,
   getRelativePath,
   getRelativeProjectPath,
-  normalizePathWithWindows
+  normalizePathWithWindows,
+  toRelativeSpecifier
 } from './path'
 export { scanWithState } from './scan-state'
 

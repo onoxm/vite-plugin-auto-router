@@ -51,7 +51,7 @@ export const generateRoutesTemplate = async ({
     await fs.promises.access(resolvedPagesDir)
   } catch {
     throw new Error(
-      `[onoxm-auto-router] Pages directory not found: ${resolvedPagesDir}\n` +
+      `Pages directory not found: ${resolvedPagesDir}\n` +
         `  Please verify:\n` +
         `    1. The "pagesDir" option in your Vite config (current: "${pagesDir}")\n` +
         `    2. Create the directory if it does not exist yet`

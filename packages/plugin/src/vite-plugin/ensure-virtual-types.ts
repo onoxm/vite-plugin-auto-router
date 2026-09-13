@@ -68,7 +68,7 @@ export function ensureVirtualModuleTypes(projectRoot: string): void {
     fs.writeFileSync(target, `${REFERENCE_LINE}\n`, 'utf-8')
   } catch (err) {
     warn(
-      `[onoxm-auto-router] Failed to inject virtual module types into vite-env.d.ts: ${(err as Error).message}`
+      `Failed to inject virtual module types into vite-env.d.ts: ${(err as Error).message}`
     )
   }
 }

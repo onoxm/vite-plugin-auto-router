@@ -83,7 +83,7 @@ describe('core/templates - getReactComponentInfoTemplates', () => {
   it('应该返回 lazy 模式的组件定义语句', () => {
     info = getReactComponentInfoTemplates('HomePage', 'pages/HomePage')
     expect(info.lazy).toBe(
-      "const HomePage = lazy(() => import('pages/HomePage'))"
+      "const HomePage = lazy(() => import('./pages/HomePage'))"
     )
   })
 
@@ -116,7 +116,7 @@ describe('core/templates - getVueComponentInfoTemplates', () => {
 
   it('应该返回 lazy 模式的组件占位符（动态 import）', () => {
     const info = getVueComponentInfoTemplates('HomePage', 'views/HomePage')
-    expect(info.lazyComponent).toBe("() => import('views/HomePage')")
+    expect(info.lazyComponent).toBe("() => import('./views/HomePage')")
   })
 
   it('Vue 模板不应该包含 lazy 属性（因为 Vue 不需要 lazy 变量）', () => {
@@ -215,9 +215,9 @@ describe('core/templates - generateReactComponentList', () => {
 
     expect(result).toHaveLength(2)
     expect(result[0]).toContain('const Home = lazy')
-    expect(result[0]).toContain("import('pages/Home')")
+    expect(result[0]).toContain("import('./pages/Home')")
     expect(result[1]).toContain('const About = lazy')
-    expect(result[1]).toContain("import('pages/About')")
+    expect(result[1]).toContain("import('./pages/About')")
   })
 
   it('lazy=true 时跳过 lazyMode=router 的路由（不生成 React.lazy 声明）', () => {
@@ -670,7 +670,7 @@ describe('core/generator - formatVueTemplate', () => {
 
     const result = formatVueTemplate(temp, cachedRoutes, cachedFunctions, true)
 
-    expect(result).toContain("() => import('views/Home')")
+    expect(result).toContain("() => import('./views/Home')")
     expect(result).not.toContain('__ROUTE_HOME__')
   })
 
@@ -813,8 +813,8 @@ describe('core/templates - Vue 端到端完整场景', () => {
       true
     )
 
-    expect(finalResult).toContain("() => import('views/Home')")
-    expect(finalResult).toContain("() => import('views/About')")
+    expect(finalResult).toContain("() => import('./views/Home')")
+    expect(finalResult).toContain("() => import('./views/About')")
     expect(finalResult).not.toContain('__ROUTE_HOME__')
     expect(finalResult).not.toContain('__ROUTE_ABOUT__')
   })

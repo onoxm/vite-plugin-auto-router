@@ -3,7 +3,7 @@
  * @description 集中管理生成路由文件时使用的所有模板字符串常量
  */
 
-import { stringifyWithCode } from '../utils'
+import { stringifyWithCode, toRelativeSpecifier } from '../utils'
 import type { CachedRoute, ConfigImport } from './scanner'
 
 // ============================================================
@@ -40,21 +40,27 @@ export interface ComponentInfoTemplates {
 export const getReactComponentInfoTemplates = (
   componentName: string,
   relativePath: string
-): ComponentInfoTemplates => ({
-  import: `import ${componentName} from './${relativePath}'`,
-  component: `<${componentName} />`,
-  lazy: `const ${componentName} = lazy(() => import('${relativePath}'))`,
-  lazyComponent: `<Suspense><${componentName} /></Suspense>`
-})
+): ComponentInfoTemplates => {
+  const specifier = toRelativeSpecifier(relativePath)
+  return {
+    import: `import ${componentName} from '${specifier}'`,
+    component: `<${componentName} />`,
+    lazy: `const ${componentName} = lazy(() => import('${specifier}'))`,
+    lazyComponent: `<Suspense><${componentName} /></Suspense>`
+  }
+}
 
 export const getVueComponentInfoTemplates = (
   componentName: string,
   relativePath: string
-): ComponentInfoTemplates => ({
-  import: `import ${componentName} from './${relativePath}'`,
-  component: `${componentName}`,
-  lazyComponent: `() => import('${relativePath}')`
-})
+): ComponentInfoTemplates => {
+  const specifier = toRelativeSpecifier(relativePath)
+  return {
+    import: `import ${componentName} from '${specifier}'`,
+    component: `${componentName}`,
+    lazyComponent: `() => import('${specifier}')`
+  }
+}
 
 // ============================================================
 // import 语句生成

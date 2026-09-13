@@ -12,7 +12,8 @@ import {
   extractIdentifier,
   type LogMode,
   logWithTime,
-  normalizePathWithWindows
+  normalizePathWithWindows,
+  toRelativeSpecifier
 } from '../utils'
 import { code } from '../utils/code-fragment'
 import type { GeneratorConfig } from './framework-adapters'
@@ -254,7 +255,7 @@ function applyRouterLazyMode(
           const next = {
             ...rest,
             lazy: code(
-              `() => import('${cached.path}').then(m => ({ Component: m.default }))`
+              `() => import('${toRelativeSpecifier(cached.path)}').then(m => ({ Component: m.default }))`
             )
           } as unknown as RouteObject
           if (children) {
