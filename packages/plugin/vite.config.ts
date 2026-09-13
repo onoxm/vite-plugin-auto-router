@@ -139,12 +139,18 @@ export default defineConfig({
   },
   plugins: [
     dts({
+      // 必须覆盖 src 全部源码目录：产物 .d.ts 之间会互相引用
+      // （如 vite-plugin/index.d.ts → ../core/routes-cache），
+      // 只列入口文件会让 dist/src/{core,parser,utils} 缺失，导致类型链断裂
       include: [
         'src/index.ts',
         'src/react.ts',
         'src/vue.ts',
         'src/virtual.d.ts',
-        'src/vite-plugin/**/*.ts'
+        'src/vite-plugin/**/*.ts',
+        'src/core/**/*.ts',
+        'src/parser/**/*.ts',
+        'src/utils/**/*.ts'
       ],
       compilerOptions: {
         // 保留 JSDoc：插件选项的注释需要进入 .d.ts 供 IDE 提示

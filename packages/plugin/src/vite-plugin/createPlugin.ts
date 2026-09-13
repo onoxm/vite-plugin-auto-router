@@ -59,7 +59,11 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       invalidateCache: invalidateFileCache
     })
 
-    return {
+    // 必须显式注解为 Plugin：`satisfies Plugin` 只做校验、不改变推导结果，
+    // TS 会把返回类型展开成字面量类型，并把 resolveId/load 的 this 参数写成
+    // `import('rolldown').PluginContext`（vite 8 的 Plugin 继承自 rolldown）。
+    // rolldown 不是本包的依赖，消费端在 skipLibCheck: false 下会直接 TS2307。
+    const plugin: Plugin = {
       name: 'onoxm-vite-plugin-auto-router',
       config() {
         return {
@@ -150,6 +154,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         // 路由表实际变化时由 onCodeGenerated 重载虚拟模块
         controller.scheduleRebuild(options.file)
       }
-    } satisfies Plugin
+    }
+
+    return plugin
   }
 }
