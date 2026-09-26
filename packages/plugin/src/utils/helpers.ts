@@ -1,10 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
+// 直引 config-parser 而非 '../parser' barrel：barrel 会把整个 parser 子树
+// （其中多个模块反向依赖 utils）拉进本文件的依赖图，只用一个子模块时不要走 barrel
 import {
   hasDefaultExportInContent,
   parseConfigContent,
   type ParsedConfigResult
-} from '../parser'
+} from '../parser/config-parser'
 import { isCodeFragment } from './code-fragment'
 import { readFileWithCache } from './files'
 import { logError, warn } from './logger'

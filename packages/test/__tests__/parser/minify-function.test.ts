@@ -176,3 +176,76 @@ describe('minify function source - IIFE 分号', () => {
     expect(result).not.toContain('})() return')
   })
 })
+
+/**
+ * 逐行处理时若不带「进入本行时是否已处于字符串内部」的状态，跨行模板字面量会被
+ * 当成代码：其中的 `//` 被剥掉、行尾还会补上 `;` —— 字符串内容被静默改写。
+ */
+describe('minify function source - 跨行模板字面量', () => {
+  it('模板字面量内的 `//` 与换行原样保留', () => {
+    const src = [
+      'function () {',
+      '  const t = `a',
+      '// b',
+      'c`',
+      '  return t',
+      '}'
+    ].join('\n')
+
+    expect(minifyFunctionSource(src)).toBe(
+      'function () { const t = `a\n// b\nc`; return t; }'
+    )
+  })
+
+  it('续行的缩进属于字符串内容，不被 trim', () => {
+    const src = [
+      'function () {',
+      '  const t = `a',
+      '  // b',
+      'c`',
+      '  return t',
+      '}'
+    ].join('\n')
+
+    expect(minifyFunctionSource(src)).toContain('`a\n  // b\nc`')
+  })
+
+  it('模板字面量后的语句仍被正确分隔（分号落在闭合反引号之后）', () => {
+    const src = [
+      'function () {',
+      '  const t = `a',
+      '// b',
+      'c`',
+      '  const u = 1',
+      '  return t + u',
+      '}'
+    ].join('\n')
+
+    const result = minifyFunctionSource(src)
+    expect(result).toContain('c`; const u = 1;')
+    expect(result).toContain('return t + u;')
+  })
+
+  it('对象字面量中的跨行模板不被破坏', () => {
+    const src = [
+      'function () {',
+      '  return {',
+      '    msg: `x',
+      '// y',
+      'z`,',
+      '    n: 1',
+      '  }',
+      '}'
+    ].join('\n')
+
+    expect(minifyFunctionSource(src)).toBe(
+      'function () { return { msg: `x\n// y\nz`, n: 1 }; }'
+    )
+  })
+
+  it('字符串字面量之外的行注释照常被删除', () => {
+    expect(
+      minifyFunctionSource('function () {\n  // 注释\n  return 1\n}')
+    ).toBe('function () { return 1; }')
+  })
+})

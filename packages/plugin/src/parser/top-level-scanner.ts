@@ -89,6 +89,31 @@ function parseNamedImports(
   return result
 }
 
+/**
+ * 记录 `import Default, ...` 形式的 default 名
+ * @description 必须在下方的分支判断之前调用：`import Default, { named } from 'x'`
+ *              里 `{` 早于 `from`，命名分支会接管整条语句，而它只解析花括号内部；
+ *              同理 `import Default, * as ns from 'x'` 由命名空间分支接管。
+ *              default 名只能在这里取出，否则整段被丢弃。
+ *              只处理「标识符后面紧跟逗号」的形式，`import Default from 'x'` 仍由
+ *              default 分支处理（避免重复写入）。
+ */
+function recordDefaultImport(
+  src: string,
+  afterImport: number,
+  result: TopLevelScan,
+  cache: Map<number, string | null>
+): void {
+  const ident = readIdentifier(src, afterImport)
+  if (!ident || ident.name === 'type') return
+  if (src[skipSpaces(src, ident.end)] !== ',') return
+
+  const source = readFromSource(src, ident.end, cache)
+  if (source) {
+    result.imports.set(ident.name, { source, kind: 'default' })
+  }
+}
+
 function handleImportStatement(
   src: string,
   pos: number,
@@ -107,6 +132,9 @@ function handleImportStatement(
   const starIdx = src.indexOf('*', afterImport)
   const fromIdx = src.indexOf('from', afterImport)
   let specifiersEnd = afterImport
+
+  // default 名必须先取：下面的分支只解析花括号 / 星号内部
+  recordDefaultImport(src, afterImport, result, cache)
 
   if (braceIdx >= 0 && (fromIdx < 0 || braceIdx < fromIdx)) {
     const braceEnd = findMatchingBracket(src, braceIdx, '{', '}')
@@ -152,29 +180,8 @@ function handleImportStatement(
         })
       }
       specifiersEnd = defIdent.end
-
-      const nextComma = skipSpaces(src, defIdent.end)
-      if (src[nextComma] === ',') {
-        const afterComma = skipSpaces(src, nextComma + 1)
-        if (src[afterComma] === '{') {
-          const braceEnd = findMatchingBracket(src, afterComma, '{', '}')
-          if (braceEnd >= 0) {
-            const inside = src.slice(afterComma + 1, braceEnd).trim()
-            const namedImports = parseNamedImports(
-              inside,
-              readFromSource(src, braceEnd, cache)
-            )
-            for (const imp of namedImports) {
-              result.imports.set(imp.name, {
-                source: readFromSource(src, braceEnd, cache)!,
-                kind: 'named',
-                exported: imp.exported
-              })
-            }
-            specifiersEnd = braceEnd + 1
-          }
-        }
-      }
+      // `import Default, { named } / * as ns` 不走这里：`{` / `*` 早于 `from` 时
+      // 由上面的命名或命名空间分支接管，default 名已在 recordDefaultImport 中取出
     }
   }
 

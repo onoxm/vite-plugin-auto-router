@@ -28,6 +28,14 @@ export {
   useTs
 } from './helpers'
 export {
+  endsWithIdentifierChar,
+  isIdentifierChar,
+  isIdentifierCharCode,
+  isIdentifierStartCharCode,
+  isJsxAttrNameCharCode,
+  isValidIdentifier
+} from './identifier-char'
+export {
   debug,
   log,
   logError,

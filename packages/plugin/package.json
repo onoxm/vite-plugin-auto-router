@@ -5,21 +5,36 @@
   "description": "a vite plugin for automatically generating react or vue route files",
   "keywords": [
     "auto-router",
+    "file-based-routing",
     "plugin",
-    "vite"
+    "react",
+    "react-router",
+    "vite",
+    "vite-plugin",
+    "vue",
+    "vue-router"
   ],
+  "homepage": "https://gitee.com/onoxm/ono-auto-router",
+  "bugs": {
+    "url": "https://gitee.com/onoxm/ono-auto-router/issues"
+  },
   "license": "MIT",
   "author": "onoxm",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitee.com/onoxm/ono-auto-router.git",
+    "directory": "packages/plugin"
+  },
   "files": [
     "dist",
     "README.md",
     "README.zh-CN.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "type": "module",
   "sideEffects": false,
   "main": "dist/index.js",
-  "module": "dist/index.js",
   "types": "dist/src/index.d.ts",
   "exports": {
     ".": {
@@ -39,13 +54,15 @@
     },
     "./virtual": {
       "types": "./dist/src/virtual.d.ts"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "vite build"
+    "build": "vite build",
+    "prepublishOnly": "pnpm --workspace-root run preflight"
   },
   "devDependencies": {
     "react-router": "catalog:",

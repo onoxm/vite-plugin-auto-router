@@ -96,20 +96,17 @@ describe('core/routes', () => {
   })
 
   describe('getComponentExt function', () => {
-    it('should return first extension for TS (React)', () => {
-      expect(getComponentExt(['.tsx', '.jsx'], true)).toBe('.tsx')
+    it('should return ts extension for TS (React)', () => {
+      expect(getComponentExt({ ts: '.tsx', js: '.jsx' }, true)).toBe('.tsx')
     })
 
-    it('should return second extension for JS (React)', () => {
-      expect(getComponentExt(['.tsx', '.jsx'], false)).toBe('.jsx')
+    it('should return js extension for JS (React)', () => {
+      expect(getComponentExt({ ts: '.tsx', js: '.jsx' }, false)).toBe('.jsx')
     })
 
-    it('should return first extension for single ext (Vue)', () => {
-      expect(getComponentExt(['.vue'], true)).toBe('.vue')
-    })
-
-    it('should fallback to first extension when only one exists and isTs=false', () => {
-      expect(getComponentExt(['.vue'], false)).toBe('.vue')
+    it('should return the same extension for both modes (Vue)', () => {
+      expect(getComponentExt({ ts: '.vue', js: '.vue' }, true)).toBe('.vue')
+      expect(getComponentExt({ ts: '.vue', js: '.vue' }, false)).toBe('.vue')
     })
   })
 

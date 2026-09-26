@@ -4,11 +4,13 @@
  *              替代之前使用的 "<start>...</end>" 字符串标记方案。
  *
  * 数据流程：
- *   1. ast-parser.ts 解析 config → 遇到函数/组件，用 code() 包装为 CodeFragment
+ *   1. parser/object-parser.ts 解析 config → 遇到函数/组件，用 code() 包装为 CodeFragment
  *   2. helpers.ts formatFunction → 识别 CodeFragment，存入 cachedFunctions
  *   3. templates.ts stringifyWithCode → 遍历路由配置，CodeFragment 的 source 直接输出
  *   4. generator.ts formatTemplate → 替换占位 key 为 CodeFragment，最终输出无转义
  */
+
+import { isValidIdentifier } from './identifier-char'
 
 export interface CodeFragment {
   __code: true
@@ -59,9 +61,7 @@ export function stringifyWithCode(value: unknown, indent: number = 2): string {
       level++
       const inner = entries
         .map(([k, v]) => {
-          const keyStr = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(k)
-            ? k
-            : JSON.stringify(k)
+          const keyStr = isValidIdentifier(k) ? k : JSON.stringify(k)
           return `${pad.repeat(level)}${keyStr}: ${write(v)}`
         })
         .join(',\n')

@@ -3,6 +3,12 @@
 // ============================================================
 
 import {
+  isIdentifierChar,
+  isIdentifierCharCode,
+  isIdentifierStartCharCode,
+  isJsxAttrNameCharCode
+} from '../utils/identifier-char'
+import {
   findMatchingBracket,
   skipBlockComment,
   skipLineComment,
@@ -143,42 +149,20 @@ export function readIdentifier(
   pos: number
 ): { name: string; end: number } | null {
   const start = pos
-  if (pos < src.length) {
-    const ch = src[pos]
-    if (
-      !(
-        ch === '_' ||
-        ch === '$' ||
-        (ch >= 'a' && ch <= 'z') ||
-        (ch >= 'A' && ch <= 'Z')
-      )
-    ) {
-      return null
-    }
+  // 越界索引的 charCodeAt 返回 NaN，比较全部为 false，等价于原来的 pos < src.length 判断
+  if (!isIdentifierStartCharCode(src.charCodeAt(pos))) return null
+
+  pos++
+  while (pos < src.length && isIdentifierCharCode(src.charCodeAt(pos))) {
     pos++
   }
-  while (pos < src.length) {
-    const ch = src[pos]
-    if (
-      ch === '_' ||
-      ch === '$' ||
-      (ch >= '0' && ch <= '9') ||
-      (ch >= 'a' && ch <= 'z') ||
-      (ch >= 'A' && ch <= 'Z')
-    ) {
-      pos++
-      continue
-    }
-    break
-  }
-  if (pos === start) return null
   return { name: src.slice(start, pos), end: pos }
 }
 
 /**
  * 从 pos 位置读取一个"顶层表达式"到其自然结尾
  * 用于 () => await { ... } 或类似场景，正确处理嵌套对象、数组、括号
- * 终止条件：遇到顶级的逗号 / 分号 / 右花括号（}） 或字符串末尾
+ * 终止条件：遇到顶级的逗号 / 分号 / 任意右括号（`)`、`]`、`}`）或字符串末尾
  */
 export function readAnyExpression(src: string, pos: number): number {
   let i = pos
@@ -211,7 +195,7 @@ export function readAnyExpression(src: string, pos: number): number {
         if (hasOpened && depth === 0) return i
         continue
       }
-      if (ch === '}') return i
+      // depth 为 0：右括号不在本表达式内，表达式到此结束
       return i
     }
     if (depth === 0) {
@@ -227,8 +211,6 @@ export function readAnyExpression(src: string, pos: number): number {
 // 如 hydrateFallbackElement: <Loading />、errorElement: <ErrorBoundary />
 // ============================================================
 
-const JS_NAME_CHAR = /[a-zA-Z0-9_$]/
-const JS_ATTR_NAME_CHAR = /[a-zA-Z0-9_$\-:]/
 const WHITESPACE = /\s/
 
 /**
@@ -288,7 +270,7 @@ function skipJsxAttributes(
     }
     // 属性名（标识符、data-xxx、aria-xxx、xmlns:xxx 等）
     const start = i
-    while (i < src.length && JS_ATTR_NAME_CHAR.test(src[i])) i++
+    while (i < src.length && isJsxAttrNameCharCode(src.charCodeAt(i))) i++
     if (i === start) {
       i++
       continue
@@ -340,7 +322,7 @@ export function readJsxElement(
   if (src[i] === '/' || src[i] === '!' || src[i] === '>') return null
 
   // 标签名必须以合法标识符字符开头（排除 < 数字、< 空格 等非 JSX 场景）
-  if (i >= src.length || !JS_NAME_CHAR.test(src[i])) return null
+  if (i >= src.length || !isIdentifierChar(src[i])) return null
 
   const tagName = readJsxName(src, i)
   if (!tagName) return null
@@ -401,7 +383,7 @@ export function readJsxElement(
       src[i + 1] !== '!' &&
       src[i + 1] !== '>' &&
       i + 1 < src.length &&
-      JS_NAME_CHAR.test(src[i + 1])
+      isIdentifierChar(src[i + 1])
     ) {
       const childName = readJsxName(src, i + 1)
       if (childName) {

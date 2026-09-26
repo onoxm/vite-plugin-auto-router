@@ -76,4 +76,75 @@ describe('parser/top-level-scanner - 顶层声明关键字识别', () => {
       expect(result.topLevelDefs).toHaveLength(0)
     })
   })
+
+  /**
+   * `import Default, { named } from 'x'` 里 `{` 早于 `from`，命名分支会接管整条
+   * 语句且只解析花括号内部 —— default 名必须在分支判断前单独取出，否则整段丢失。
+   */
+  describe('Import 解析', () => {
+    it('default + 命名混合导入：两个名字都记录', () => {
+      const result = scanTopLevel("import React, { lazy } from 'react'")
+
+      expect(result.imports.get('React')).toEqual({
+        source: 'react',
+        kind: 'default'
+      })
+      expect(result.imports.get('lazy')).toEqual({
+        source: 'react',
+        kind: 'named',
+        exported: 'lazy'
+      })
+    })
+
+    it('default + 命名空间混合导入：两个名字都记录', () => {
+      const result = scanTopLevel("import React, * as R from 'react'")
+
+      expect(result.imports.get('React')).toEqual({
+        source: 'react',
+        kind: 'default'
+      })
+      expect(result.imports.get('R')).toEqual({
+        source: 'react',
+        kind: 'namespace'
+      })
+    })
+
+    it('default + 命名混合导入（换行分隔）同样被识别', () => {
+      const result = scanTopLevel("import React\n  , { lazy } from 'react'")
+      expect(result.imports.get('React')?.kind).toBe('default')
+      expect(result.imports.get('lazy')?.kind).toBe('named')
+    })
+
+    it('纯 default 导入仍是 default（不因新增前置逻辑重复/漏记）', () => {
+      const result = scanTopLevel("import React from 'react'")
+      expect(result.imports.get('React')).toEqual({
+        source: 'react',
+        kind: 'default'
+      })
+    })
+
+    it('含 { 的后续语句不会把纯 default 导入误判为命名导入', () => {
+      const result = scanTopLevel(
+        "import React from 'react'\nconst o = { a: 1 }"
+      )
+      expect(result.imports.get('React')).toEqual({
+        source: 'react',
+        kind: 'default'
+      })
+    })
+
+    it('type-only 导入不产生名为 type 的 default 条目', () => {
+      const result = scanTopLevel("import type { ReactNode } from 'react'")
+      expect(result.imports.has('type')).toBe(false)
+      expect(result.imports.get('ReactNode')?.kind).toBe('named')
+    })
+
+    it('纯命名导入不产生多余条目', () => {
+      const result = scanTopLevel("import { ref, computed } from 'vue'")
+      expect(Array.from(result.imports.keys()).sort()).toEqual([
+        'computed',
+        'ref'
+      ])
+    })
+  })
 })

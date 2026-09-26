@@ -4,9 +4,9 @@
 > 审查范围：`src/` 全部源码（core / parser / utils / vite-plugin 四层）、`vite.config.ts`、`scripts/`、`package.json`、`README.md` / `README.zh-CN.md`、`dist/` 构建产物
 > 结论：整体质量良好——零依赖手写 tokenizer/parser、按 `projectRoot` 隔离的缓存、增量重建 + 虚拟模块 + `hotUpdate` HMR 的设计都成立，注释把「为什么」写得比较清楚。
 >
-> **当前状态（2026-09-20）**：P0–P3 已全部处理完毕，改动与验证见「已修复记录」；两项经评估后不采纳的方案见附录一（单文件打包）与附录二（正则缓存 key）。
+> **当前状态（2026-09-26）**：P0–P4 已全部处理完毕，改动与验证见「已修复记录」；两项经评估后不采纳的方案见附录一（单文件打包）与附录二（正则缓存 key）。
 >
-> **P4 第二轮回审（2026-09-20）**：换视角重审后新发现 **11 项待处理**，见「待处理项（P4）」。这一轮的靶子不是源码正确性，而是**测试真实性、发布链路、类型与运行时的一致性**——前三批都没覆盖到的面。其中 3 项已用临时 vitest 用例实测复现（含两处功能 bug 与一处与实现相反的测试断言）。
+> **P4 第二轮回审（2026-09-20 复审 → 2026-09-26 修复）**：换视角重审后新发现 **11 项**，靶子不是源码正确性，而是**测试真实性、发布链路、类型与运行时的一致性**——前三批都没覆盖到的面。其中 3 项曾用临时 vitest 用例实测复现（两处功能 bug + 一处与实现相反的测试断言），已随本轮修复闭环。**P4-1 的收尾改变了「测试文件数」这个常被引用的数字**（40 → 41），读到旧数字请以此为准。
 
 ## 总览
 
@@ -16,182 +16,7 @@
 | P1   | 4–7  | 日志双重前缀、lazy 裸模块、字符串字面量内替换、路径前缀按子串剥离                                         | 已修复（2026-09-13）                           |
 | P2   | 8–10 | 正则缓存 key 改哈希、`LruMap` 淘汰 O(n)、`slice` 复制剩余整串                                             | P2-9 / P2-10 已修复；P2-8 **不采纳**（附录二） |
 | P3   | 1–9  | 循环依赖、`any`、双来源常量、构建脚本内联、`rimraf`、死字段、`exports` 与包元数据、README 失实            | 已修复（2026-09-20）                           |
-| P4   | 1–11 | 测试复刻逻辑已与实现背离、混合导入丢 `default` 名、模板字面量被改写、发布门禁失效、若干死代码与类型不诚实 | **待处理**（2026-09-20 复审）                  |
-
----
-
-## 待处理项（P4）
-
-> 第二轮回审（2026-09-20）。靶子换成**测试真实性、发布链路、类型与运行时的一致性** —— P0–P3 三轮都在看源码正确性，这三块一直没人碰。
-> 标「实测」的条目已用临时 vitest 用例复现，用例跑完即删；复现方式写在各条「验证」里。
-
-### P4-1 · `createPlugin.test.ts` 不导入源码、是复刻逻辑，且固化了与实现相反的断言
-
-该文件不 import 任何 `packages/plugin` 源码，而是在测试内**重写**了 `isRouteFile` / `scheduleRebuild` 两份实现。副本与真身已经背离 5 处：
-
-| 项         | 测试内的副本                            | 源码实际                                                                   |
-| ---------- | --------------------------------------- | -------------------------------------------------------------------------- |
-| 防抖值     | `HMR_DEBOUNCE_MS = 200`（第 4 行）      | `utils/constants.ts` 为 **100**                                            |
-| 忽略规则   | 6 条                                    | `HMR_IGNORE_PATTERNS` **7 条**（多 `/Thumbs\.db$/`）                       |
-| 组件扩展名 | 硬编码 7 个，与 framework 无关          | `frameworkAdapters[framework].componentExts`（React 只有 `.tsx` / `.jsx`） |
-| 目录归属   | `filePath.startsWith(resolvedPagesDir)` | `isUnderDirectory()`（`path.relative` + `..` 判定）                        |
-| 重入保护   | 无                                      | `isGenerating` + `pendingChangedFiles`；每轮调 `invalidateCache(file)`     |
-
-**实测反例**（真身返回值与测试断言相反）：
-
-- `scheduleRebuild('/project/src/views-something/about.vue')` → 实际 **`false`**；而 `createPlugin.test.ts:136` 断言 **`true`**
-- React 下 `scheduleRebuild('/project/src/pages/home/index.vue')` → 实际 **`false`**；测试的 `ALLOWED_EXTS` 会判 `true`
-
-**为什么要紧**：P3-3 刚把组件扩展名统一到 adapter，这个测试**对此完全无感**——它跑的是副本。这类测试提供的是「安心的错觉」：绿着，但测的不是产品代码。
-
-**建议**：改为直接 import `createHmrController`。它本来就是为可测而设计的（`HmrControllerOptions` 注入 `generate` / `invalidateCache` / `getResolvedParams`，源码注释写着「便于未来 mock 测试」），配合 `vi.useFakeTimers()` 即可覆盖防抖、重入与缓存失效。
-
-**验证**：改造后把 `HMR_DEBOUNCE_MS` 改错应能让用例变红；`views-something` 断言 `false`；React 下 `.vue` 断言 `false`。
-
-### P4-2 · 混合导入 `import default, { named }` 丢失 default 名
-
-`parser/top-level-scanner.ts:111` 的分支只看 `{` 与 `from` 的先后：
-
-```ts
-if (braceIdx >= 0 && (fromIdx < 0 || braceIdx < fromIdx)) {
-  // 只解析 { ... } 内的命名导入
-} else if (/* namespace */) {
-} else {
-  // 处理 default 的分支在这里 —— 对混合形式不可达
-}
-```
-
-对 `import React, { lazy } from 'react'`，`braceIdx < fromIdx` 恒成立 → 走命名分支，`React` 被丢弃；而 144–178 行那段专门处理「default 后跟 `, { named }`」的 `else` 分支**永远不会执行**。
-
-**实测**：`scanTopLevel("import React, { lazy } from 'react'")` → `imports.get('React')` 为 `undefined`；对照组 `import React from 'react'` 正常。
-
-**影响**：`templates.ts:152` 的 `import ${defaultName}, { ${namedPart} }` 分支同样走不到（同一条语句里拿不到 default）。用户配置里写 `import React, { lazy } from 'react'` 时，`React` 不会出现在生成的路由文件中，而那里可能正经引用着它。
-
-**修法**：在命名分支之前补一步——`afterImport` 处若是标识符且其后跟 `,`，先按 `kind: 'default'` 记入 `result.imports`，再解析 `{ ... }`。
-
-**验证**：加用例断言 `imports.get('React')` 存在且 `kind === 'default'`。
-
-### P4-3 · `minifyFunctionSource` 会改写多行模板字面量的内容
-
-`utils/minify-function.ts:359` 逐行剥离行注释，但没带上跨行的字符串状态：
-
-```ts
-for (const rawLine of lines) {
-  const line = stripLineComment(rawLine.trim()).trim()   // ← 缺 state.inString
-  if (!line) continue
-```
-
-同一函数的 376 行却用了 `prevState.inString` 支持跨行字符串——说明这是预期能力，只是没用在剥注释这一步。
-
-**实测**（输入为函数体）：
-
-```js
-function () {
-  const t = `a
-// b
-c`
-  return t
-}
-```
-
-输出：``function () { const t = `a; c` return t; }`` —— **`// b` 被删、还多插了一个分号**。注意这不是「注释漏删」，而是**模板字符串内容被静默改写**。
-
-**验证**：加用例断言输出中保留多行模板字面量的原始文本。
-
-### P4-4 · `RouteObject.path` 声明必填，代码却处处兜底
-
-`core/routes-builder.ts:50` 声明 `path: string`（必填），但：
-
-- `core/route-transforms.ts:107` 构造 `{ [indexKey]: indexValue, [componentKey]: comp, ...rest }`；React 下 `indexKey` 是 `index` → 产出 `{ index: true, element }`，**没有 `path`**
-- `core/preview.ts:60` 用 `route.path || '/'`、`:166` 用 `route.path ?? ''` 兜空值
-
-类型说必填、实现却在兜，按「可空字段要类型诚实」的口径应写成 `path?: string`，让编译器把需要处理缺省的读点全指出来。
-
-**可达性（如实记录）**：我**没有**构造出端到端可触发的场景——`processSingleRoute` 会先把非 `wrap` 路由的 `element` 搬到 `path: ''` 的 index 子路由上，于是 `removeEmptyChildren` 走到该分支的前提（`element` 尚在 + `children` 非空）难以成立。因此本条是**类型宽松面**，而非已确认的运行期缺陷，优先级低于 P4-1 ~ P4-3。
-
-### P4-5 · `autoRouterExts` 是死字段，而路由文件名另有一份来源
-
-- `core/routes-builder.ts:68` 声明 `autoRouterExts: { ts: string; js: string }`，两个 adapter 分别赋值（`.tsx`/`.jsx`、`.ts`/`.js`），但**全仓库没有任何读取点**（grep 仅命中声明与一处测试 mock）
-- 真正在用的文件名映射是 `utils/helpers.ts:17` 的 `ROUTER_FILE_MAP`（`src/router/autoRouter.{tsx,ts,jsx,js}`），与上面那份互不相干
-
-另外 `componentExts` 用的是**位置索引**语义（`route-paths.ts:59` 的 `isTs ? componentExts[0] : componentExts[1]`），而 `autoRouterExts` 是命名对象 —— 同一个「扩展名」概念在同一个接口里有两种表达。Vue 只有 `.vue` 一个元素、要靠 `?? componentExts[0]` 兜底，本身就是这个隐式契约不稳的信号。
-
-**建议**：删掉死字段；若要收敛，把 `componentExts` 也改成 `{ ts, js }` 命名形式。
-
-### P4-6 · 发布链路没有质量门禁：`prepublish` 在 publish 时根本不执行
-
-根 `package.json:17`：
-
-```json
-"prepublish": "pnpm fmt && pnpm test:coverage && pnpm build:lib"
-```
-
-npm 官方文档（`npm help scripts`）写得很直白：
-
-> **prepublish** (DEPRECATED) — Does not run during `npm publish`, but does run during `npm ci` and `npm install`.
-
-生命周期顺序也印证：`npm publish` 走 `prepublishOnly → prepack → prepare → postpack → publish`；`prepublish` 只出现在 `npm install` / `npm ci` 的链路上。
-
-**两个方向的后果**：
-
-1. **发布时门禁完全没跑** —— `pnpm release`（`changeset publish` → `npm publish`）既不格式化、不跑测试，也不重新构建。而 `files` 里只有 `dist`，它是发布内容的唯一来源：`dist` 缺失或过期时会**把旧产物直接发出去**。
-2. **安装时反而会跑** —— `npm install` / `npm ci` 会执行 fmt + 覆盖率 + 构建。
-
-**建议**：门禁移到 **`packages/plugin/package.json` 的 `prepublishOnly`**。注意不能留在根：根包是 `private: true`，其生命周期钩子不会在子包发布时触发。
-
-### P4-7 · 发布包缺 `CHANGELOG.md`，`exports` 缺 `"./package.json"`
-
-**a. `files` 未列 `CHANGELOG.md`。** npm 文档的 always-included 清单是 `package.json`、`README`、`LICENSE` / `LICENCE`、`main` 指向的文件、`bin` 指向的文件 —— **不含 `CHANGELOG`**。changesets 会生成 `CHANGELOG.md`，但它不会进 tarball。
-
-**b. `exports` 缺 `"./package.json"`。** 生态工具（bundler 元数据嗅探、部分 vite 插件、license / 依赖审计）会 `require.resolve('<pkg>/package.json')`，未导出即失败。一行可解：
-
-```json
-"./package.json": "./package.json"
-```
-
-**顺带**：`homepage` / `bugs` 缺失；`keywords` 只有 3 个；`module` 字段在 `exports` 存在时已被完全取代（本包又是纯 ESM），属冗余可删。
-
-### P4-8 · 死导出、死分支与幽灵引用
-
-| 位置                                                      | 现象                                                                                                               |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `utils/string-scanner.ts:1-3`                             | `export interface ScanState` 全仓库零引用（`scanStringAware` 用局部变量，`scan-state.ts` 用自己的 `ScannerState`） |
-| `parser/tokenizer.ts:214-215`                             | `if (ch === '}') return i` 与紧随其后的 `return i` 完全等价 —— 死分支                                              |
-| `parser/tokenizer.ts:178-181`                             | 注释称终止条件是「逗号 / 分号 / 右花括号」，实现里 `)` `]` 在 depth 0 时同样立即终止，注释漏写                     |
-| `utils/code-fragment.ts:7`                                | 注释第 1 步写「**ast-parser.ts** 解析 config」，但 `src/` 下没有该文件（改名前的残留）                             |
-| `packages/test/__tests__/parser/config-flow.test.ts:5` 等 | describe 名仍叫「ast-parser + formatFunction 完整流程」                                                            |
-
-### P4-9 · `StateTransitionCallback` 声明的返回值被实现忽略
-
-`utils/scan-state.ts:59-67` 声明回调可返回三种形态（含 `{ continue: false; pos?: number }` 用于中断、以及可改状态的对象），但 `scanWithState` 内部从 166 行起**全部是裸调用** `callback(ch, pos, state, src)`，返回值一次都没接。
-
-对照 `utils/string-scanner.ts:135-139` 的 `scanStringAware` —— 它**确实消费**了 `result.continue` 与 `result.pos`。同一类「扫描回调」的契约，一处遵守一处忽略：调用方照类型写 `return { continue: false }` 会静默无效。
-
-**建议**：二选一 —— 要么让 `scanWithState` 真正消费返回值，要么把类型收窄成 `=> void`，别留一个「看起来能用」的中断协议。
-
-### P4-10 · `utils/helpers.ts` 仍经 barrel 引 parser（P3-1 同类）
-
-`utils/helpers.ts:7` 写的是 `from '../parser'`，而它只用到 `hasDefaultExportInContent`、`parseConfigContent` 和类型 `ParsedConfigResult` —— 三者都在 `parser/config-parser.ts`。
-
-静态 import 图显示 `utils → parser` 现存 2 条值层边，其中这条是 barrel 中介（另一条 `utils/minify-function.ts → parser/tokenizer.ts` 已在 P3-1 改成直引）。而 `parser/*` 另有 5 条边反向指向 `utils/*`，所以 `helpers` 一旦被 parser 侧引用即刻成环 —— **barrel 会把这条边放大成整个 parser 子树**，与 P3-1 是同一个事故的两种写法。
-
-**验证**：改直引后重跑 import 图扫描，`utils/helpers.ts -> parser/index.ts` 这条边应消失。
-
-### P4-11 · 标识符字符集在 4 处、2 种实现里各维护一份
-
-| 位置                                   | 形式                                                          |
-| -------------------------------------- | ------------------------------------------------------------- |
-| `utils/scan-state.ts:7-15`             | `isWordCharCode(code: number)` —— charCode 比较               |
-| `parser/tokenizer.ts:230-231`          | `JS_NAME_CHAR` / `JS_ATTR_NAME_CHAR` 正则常量（后者多 `\-:`） |
-| `utils/minify-function.ts:179`、`:250` | 行内 `/[A-Za-z0-9_$]/` 正则                                   |
-| `core/scanner.ts:321`                  | 行内 `/[a-zA-Z0-9_$]/` 正则                                   |
-
-字符集规则任何一次调整都要改 4 处；后两处还是在循环里对**单个字符**跑正则 `test`，每次都要过一次正则引擎。
-
-### 本轮查证后未列为条目的两点
-
-- `parser/top-level-scanner.ts:353-354`：`pos` 已跳过关键字，`return { pos: pos + keywordLen }` 又加了一次。实测 `const { a } = obj\nconst b = 1` 仍能正确解析出 `b`，**未产生可观测后果**，属笔误级。
-- `utils/path.ts` 的 `getRelativePath` 返回未归一化的平台路径，三处调用点各自包了一层 `normalizePathWithWindows`。这是「调用点重复同一包装」而非缺陷；若要收敛可在函数内直接归一，但需同步改 `path.test.ts` 的期望值。
+| P4   | 1–11 | 测试复刻逻辑已与实现背离、混合导入丢 `default` 名、模板字面量被改写、发布门禁失效、若干死代码与类型不诚实 | 已修复（2026-09-26）                           |
 
 ---
 
@@ -226,6 +51,26 @@ npm 官方文档（`npm help scripts`）写得很直白：
 | P3-8 | README 示例的组件 import 用了 `./`，但路由文件在 `src/router/`，应为 `../`                                               | React/Vue 两份 README 的 `pages/` 与 `views/` import 全部改为 `../`（**实测各 18 处**，原清单只记了 404 的 2 处）                     | grep 复核：`from './pages/` 与 `from './views/` 均为 0 处                                                                                                       |
 | P3-9 | README 示例的 React `PageConfig` 漏了 `'lazy'`                                                                           | 两份 README 各 2 处补上 `'lazy'`；Vue 侧 `Omit<RouteRecordRaw, 'component' \| 'children'>` 与源码一致，无需改                         | 与 `templates.ts:14` 的定义比对一致                                                                                                                             |
 
+### P4 测试真实性、发布链路与类型一致性（2026-09-26）
+
+> 第二轮回审的 11 项。靶子不是源码正确性，而是「测试是否真的在测产品代码」「发布时门禁跑不跑」「类型声明与实现是否一致」这三块。
+
+| 编号  | 问题                                                                                                                                                                                                                                                       | 改动                                                                                                                                                                                                                                                                                  | 验证                                                                                                                                                                              |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P4-1  | `vite-plugin/createPlugin.test.ts` 不 import 任何源码，在测试内**重写**了 `isRouteFile` / `scheduleRebuild`，副本已与真身背离 5 处（防抖值 200 vs 100、忽略规则 6 vs 7 条、扩展名硬编码、目录归属用 `startsWith`、无重入保护），其中一条断言与真身**相反** | 删除该文件；新增 `packages/test/__tests__/vite-plugin/hmr-controller.test.ts`，直接 `import { createHmrController }` + `vi.useFakeTimers()`，覆盖准入条件 / React·Vue 扩展名差异 / 7 条忽略规则 / 防抖边界 / 变更文件合并 / 逐文件 `invalidateCache` / 参数透传 / 重入排队 / 失败复位 | 18 用例全绿；`DEBOUNCE_MS` 写死 100 并加一条与 `HMR_DEBOUNCE_MS` 的等值断言（改常量即变红）；`views-something` 断言 `false`；React 下 `.vue` 断言 `false`                         |
+| P4-2  | 混合导入 `import D, { n } from 'x'` 丢 default 名 —— `braceIdx < fromIdx` 恒成立使 default 分支**永不可达**                                                                                                                                                | `parser/top-level-scanner.ts` 新增 `recordDefaultImport()`，在分支判断**之前**无条件先记 default；删掉不可达的旧 `else` 分支（净删约 20 行）                                                                                                                                          | `top-level-scanner.test.ts` 新增 7 个导入解析用例；`imports.get('React')` 存在且 `kind === 'default'`                                                                             |
+| P4-3  | `minifyFunctionSource` 逐行剥注释时未带跨行字符串状态，多行模板字面量的**内容被静默改写**（`// b` 被删、多插一个分号）                                                                                                                                     | `utils/string-scanner.ts` 的 `scanStringAware` 增第 4 参 `initialInString`；`minify-function.ts` 的 `stripLineComment` 增加「本行起点已在字符串内」分支、`scanLineForState` 传入 `state.inString`、`processBody` 按 `startedInString` 分流 trim 策略、行尾停在字符串内时用 `\n` 连接  | `minify-function.test.ts` 新增 5 个跨行模板用例；同时修掉改第一版时引入的「行注释吞掉下一行代码」回归（按 `startedInString` 分流后普通行仍 trim）                                 |
+| P4-4  | `RouteObject.path` 声明必填，实现却处处兜底（React index 路由实际没有 `path`）                                                                                                                                                                             | `core/routes-builder.ts` 改 `path?: string` 并补说明 JSDoc                                                                                                                                                                                                                            | `tsc -p packages/plugin --noEmit` 一次暴露 5 个读点（`route-transforms:27`、`route-tree:79/83/85`），全部补 `?? ''` 后通过                                                        |
+| P4-5  | `autoRouterExts` 全仓库零读取（死字段）；`componentExts` 用**位置索引**表达扩展名（`isTs ? [0] : [1]`）                                                                                                                                                    | 删 `autoRouterExts`；`componentExts` 改 `{ ts, js }` 命名对象；新增 `getComponentExt()` 按名取；generator / hmr-controller 改用 `Object.values`                                                                                                                                       | `routes.test.ts` 重写 3 例、`generator.test.ts` 同步；全量测试通过                                                                                                                |
+| P4-6  | 发布链路无质量门禁：`prepublish` 在 `publish` 时不执行（只跑 `install`/`ci`），而 `files` 只含 `dist`，过期产物会被直接发出                                                                                                                                | 根脚本 `prepublish` → 更名 **`preflight`**（避免 pnpm 在 install 时误跑）；`release` 改为 `pnpm preflight && changeset publish`；`packages/plugin` 新增 `prepublishOnly: "pnpm --workspace-root run preflight"`                                                                       | 查 pnpm 11+ 生命周期：原生 `publish` **同时**执行 `prepublishOnly` 与 `prepublish`（与 npm 语义相反），故不能只挪位置、必须更名；根包 `private: true`，其钩子不会在子包发布时触发 |
+| P4-7  | `files` 缺 `CHANGELOG.md`（changesets 产物不进 tarball）；`exports` 缺 `"./package.json"`；`module` 字段冗余；keywords 仅 3 个；缺 `homepage`/`bugs`                                                                                                       | `files` 补 `CHANGELOG.md`；`exports` 补 `"./package.json": "./package.json"`；删 `module`；keywords 3 → 9；补 `homepage` / `repository`（`directory: "packages/plugin"`）/ `bugs`                                                                                                     | 脚本核对 `main` / `types` / `exports` 共 13 个路径指向的文件**全部存在**（missing 0）                                                                                             |
+| P4-8  | 死导出 `ScanState`（全仓库零引用）、tokenizer 死分支 `if (ch === '}') return i`、`readAnyExpression` 注释漏写 `)` `]`、`code-fragment.ts` / `preview.ts` 注释幽灵引用 `ast-parser.ts`、测试 describe 名同名残留                                            | 删 `ScanState` 与死分支；补注释；幽灵引用更正为 `parser/object-parser.ts`；`config-flow.test.ts` 等 3 处 describe 名改掉                                                                                                                                                              | grep 复核旧写法归零；全量测试通过                                                                                                                                                 |
+| P4-9  | `StateTransitionCallback` 声明可返回 `{ continue: false; pos? }`（中断协议），但 `scanWithState` 内部**全是裸调用**、返回值一次未接                                                                                                                        | 类型收窄为 `=> void`（与 `scanStringAware` 那套真正消费返回值的契约区分开）                                                                                                                                                                                                           | `tsc -p packages/plugin --noEmit` 通过                                                                                                                                            |
+| P4-10 | `utils/helpers.ts` 经 `../parser` **barrel** 引 parser（实际只用 `config-parser` 的三个符号），barrel 会放大成整棵 parser 子树（与 P3-1 同源）                                                                                                             | 改为直引 `../parser/config-parser`                                                                                                                                                                                                                                                    | import 图扫描：`utils/helpers.ts -> parser/index.ts` 这条边消失                                                                                                                   |
+| P4-11 | 标识符字符集在 **4 处、2 种实现**里各维护一份（charCode 比较 + 3 处行内正则，后两处还在循环里对单字符跑正则）                                                                                                                                              | 新建 `utils/identifier-char.ts` 作为唯一维护点（全部基于 charCode，越界/空串返回 false）；`scan-state.ts` 删本地 `isWordCharCode`；`tokenizer.ts` 删 `JS_NAME_CHAR` / `JS_ATTR_NAME_CHAR`；`minify-function.ts` / `core/scanner.ts` / `template-formatter.ts` 的行内正则改函数调用    | 新增 `utils/identifier-char.test.ts`（含**扫源码**的契约用例：禁止旧正则写法在 owner 文件之外复现 + 「确实扫到了源码」的防空集断言）；全量测试通过；构建 `.d.ts` 37 → 38          |
+
+**本轮验证链（2026-09-26，全绿）**：`tsc -p packages/plugin` exit 0；`tsc -p packages/test` 19 处既有类型债（较 P4 复审时的基线 30 处下降，降幅全部来自删除复刻测试，新增的两个测试文件贡献 0 处）；全量 vitest **41 文件 / 571 用例通过**；构建 exit 0（4.92s），`dist` 内 `.d.ts` 38 个、48 处相对引用 **0 处悬空**。
+
 **体积代价（P0-1 实测）**：`dist` 未压缩 53.9 KB → 74.1 KB，**+20.2 KB 全部来自 `.d.ts`（9 → 37 个）**，JS 产物一字节未变（49.5 KB，运行时零成本）。npm tarball 经 gzip 后实际下载增量约 **8.3 KB**。（P1-5 ~ P1-7 累计新增运行时逻辑后，`dist` JS 产物为 **50.8 KB**——P1-6b 删掉的正则逻辑基本抵消了 P1-6 的扫描器增量。）
 
 **可迁移结论**
@@ -248,6 +93,13 @@ npm 官方文档（`npm help scripts`）写得很直白：
 16. **同一份配置信息不能有两个来源。** 组件扩展名同时存在于 `HMR_COMPONENT_EXTS` 与 adapter 的 `componentExts`，改一处漏一处只是时间问题。正确做法是让 adapter 做唯一维护点（导出 `frameworkAdapters` 映射），其余消费方一律从它取 —— 本质要求是「HMR 与生成流程必须对同一份目录/扩展名达成共识」。
 17. **验证「清空输出目录」这类默认行为，要放哨兵文件再看它是否消失。** 去掉 `rimraf` 的风险全在「lib 模式默认 `emptyOutDir` 到底生不生效」这个假设上，而构建日志不会告诉你答案。放一个 `dist/__sentinel__.txt` 进去、构建后检查存在性，一条命令就能把假设变成事实。
 18. **剥注释的解析器必须认识正则字面量。** `stripComments` 只跳过字符串与注释时，正则里的引号（如 `/a'b/`）会被当成字符串起始并一路吞到下一个引号，后面的注释因此没被剥离。判据是「前一个有效字符是否处于表达式位置」（标识符 / 数字 / `)` / `]` 之后是除法，否则可能是正则），并且要处理字符类 `[...]` 与转义。
+19. **「绿着，但测的不是产品代码」是最危险的一类测试。** 复刻式测试（把实现复制到测试里）会随源码演进**静默**失真，且失真方向可以完全相反 —— `createPlugin.test.ts` 既把防抖值记成 200（真身 100），又把 `views-something/` 断言成 `true`（真身 `false`）。判据很简单：**测试文件里有没有被复制过来的逻辑**；只要有一份，它的绿灯就不构成证据。改法是让测试直接驱动真源码，并额外留一条「与真实常量等值」的断言，把常量漂移暴露成红灯。
+20. **不可达分支是「改错了也没人知道」的温床，而它常常是判断顺序写反造成的。** `import D, { n } from 'x'` 的 default 解析分支长期不可达，只因它排在「先看有没有 `{`」的判断之后。修法不是去调 `braceIdx < fromIdx` 的比较，而是在分支**之前**先做一次无条件、可独立判断的解析。凡「这段代码好像从没跑过」的地方，先看它前面有没有一个更宽松的早退条件。
+21. **逐行处理多行文本，必须把「上一行结束时的字符串状态」当入参传下去。** 剥注释、压缩、按行改写全属此类；少了这个入参，字符串字面量里的内容会被当代码处理（P4-3：`// b` 被删、模板字面量被插分号）。**且 trim 策略要按「本行起点是否已在字符串内」分流** —— 字符串内的行不能 trim、代码行仍要 trim，一刀切任一边都会引入回归（第一版改动就是这样把「行注释吞掉下一行」的旧 bug 带回来的）。
+22. **「收紧一个声明必填、实现处处兜底的字段」= 让编译器替你做读点普查；而「索引 vs 命名」的分歧说明隐式契约已经不稳。** `path: string` → `path?: string` 一次暴露 5 个读点，比人工 grep 可靠；反过来，**实现里的兜底代码就是类型说错了的证据**。同理 `componentExts[0]` 靠「索引 0 永远是 ts」这种没人写下来的约定工作，Vue 只有一个元素时还要 `?? componentExts[0]` 兜底 —— 这个兜底本身就是信号，改成 `{ ts, js }` 后 `Object.values()` 也能自然拿到全部扩展名。
+23. **发布生命周期要按「实际用哪个包管理器发」来查，不能照搬 npm 文档。** pnpm 11+ 的 `publish` 是原生实现，其生命周期**同时包含 `prepublishOnly` 与 `prepublish`**；而 npm 的 `prepublish` 只在 `install`/`ci` 跑。结论因此反转：门禁不能只「挪到 `prepublishOnly`」，根脚本还必须**改名**（`prepublish` → `preflight`），否则 `pnpm install` 会连带跑一遍构建。顺带：npm 的 always-included 清单（`package.json` / `README` / `LICENSE` / `main` / `bin` 指向的文件）**不含 `CHANGELOG.md`**，changesets 的产物必须显式写进 `files`。
+24. **「零引用导出」与「声明了却不消费的协议」都是负债，后者更糟。** `ScanState` 没有任何引用点，删掉即可；而 `StateTransitionCallback` 声明了 `{ continue: false }` 的中断语义、实现却从不接返回值 —— 它**看起来可用**，调用方照着类型写会静默无效。**要么真正实现协议，要么把类型收窄到实现实际支持的形态**，别留中间态。
+25. **同一件事的实现最好只剩一个维护点，且判据要能被自动检查。** P4-11 把「标识符字符集」从 4 处收敛到 `utils/identifier-char.ts` 一处之后，补了一条**扫源码的契约测试**（禁止旧正则写法在 owner 文件之外复现），并配一条「确实扫到了源码」的防空集断言 —— 否则扫描器一旦因路径写错而扫到 0 个文件，用例会「全绿通过」。**凡是靠扫描/遍历来证明某事的测试，都要先证明它真的看到了东西。**
 
 ---
 
@@ -281,7 +133,7 @@ P0-1 修复后产物里有 37 个 `.d.ts`，其中 `src/core/`、`src/parser/`�
 
 - **收益**：产物观感更干净；IDE 跳转不再进入 `dist/src/**`；公开面与产物一致。
 - **成本**：新增重量级依赖（且与 TypeScript 版本耦合——其错误提示明确要求「TypeScript 版本与 api-extractor 内部使用的一致」）；改动发布配置 4 处路径 + `virtual.d.ts` 位置；削弱现有 JSDoc 不变式；引入一个默认静默的失败面。
-- 关键前提：**当前 37 个 `.d.ts` 不是缺陷**（47 处相对引用、0 处悬空，已验证）。精确定量（2026-09-13）：从 4 个公开入口做可达性分析，**24 个文件（15.2 KB）是引用链必需**，13 个（9.7 KB，含 `templates` / `routes-builder` / `hmr-controller` 等）属于「按目录 glob」相对「精确闭包」的超额——用精确清单替代 glob 最多省 9.7 KB（gzip 后约 4 KB），代价是回到「漏配即静默断链」的 P0-1 失败模式，不值得。本方案解决的是观感，不是错误。
+- 关键前提：**当前 38 个 `.d.ts` 不是缺陷**（48 处相对引用、0 处悬空，已验证）。精确定量（2026-09-13）：从 4 个公开入口做可达性分析，**24 个文件（15.2 KB）是引用链必需**，13 个（9.7 KB，含 `templates` / `routes-builder` / `hmr-controller` 等）属于「按目录 glob」相对「精确闭包」的超额——用精确清单替代 glob 最多省 9.7 KB（gzip 后约 4 KB），代价是回到「漏配即静默断链」的 P0-1 失败模式，不值得。本方案解决的是观感，不是错误。（注：P4-11 新增 `utils/identifier-char.ts` 后由 37 → **38 个** / 47 → 48 处；上表 P0-1、P3-4 行里的 37 是当时的记录值。）
 
 ### 建议
 
@@ -336,9 +188,14 @@ P0-1 修复后产物里有 37 个 `.d.ts`，其中 `src/core/`、`src/parser/`�
 
 ## 后续可评估项
 
-两项已评估但当前不采用，将来条件变化时再动：
+前两项已评估但当前不采用，将来条件变化时再动：
 
 1. **单文件打包（`bundleTypes`）**——理由见附录一；注意不要按 `rollupTypes: true` 去改（该选项名在 vite-plugin-dts v5 已失效，现名为 `bundleTypes`）。
 2. **正则缓存 key**——理由见附录二；不要照着「换成长度 + 轻量哈希」去改。
 
-P4 复审新增的 11 项待处理见上面的「待处理项（P4）」，其中 **P4-1 / P4-2 / P4-3** 已实测复现，建议优先处理（P4-1 还会连带影响后续所有 HMR 相关改动的可信度）。新增问题请追加到「总览」并同步 `docs/roadmap.md` 的备忘。
+另有两项 P4 复审时查证过、但**判定够不上「条目」**的观察，一并留档：
+
+3. **`utils/path.ts` 的 `getRelativePath` 返回未归一化的平台路径**——三处调用点各自包了一层 `normalizePathWithWindows`。这是「调用点重复同一包装」而非缺陷；若要收敛可在函数内直接归一，但需同步改 `path.test.ts` 的期望值。
+4. **`parser/top-level-scanner.ts` 声明分支里的 `pos` 双加**（`pos` 已跳过关键字，`return { pos: pos + keywordLen }` 又加一次）——实测 `const { a } = obj\nconst b = 1` 仍能正确解析出 `b`，**未产生可观测后果**，属笔误级；本轮未动。
+
+P4 的 11 项已于 2026-09-26 全部修复，改动与验证见「已修复记录」的 P4 表。新增问题请追加到「总览」并同步 `docs/roadmap.md` 的备忘。

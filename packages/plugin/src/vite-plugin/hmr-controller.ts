@@ -128,7 +128,7 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
   const resolvePaths = (projectRoot: string) => {
     resolvedPagesDir = path.resolve(projectRoot, pagesDir)
     // 组件扩展名从 adapter 取，避免与生成流程各维护一份导致「改一处漏一处」
-    componentExts = frameworkAdapters[framework].componentExts
+    componentExts = Object.values(frameworkAdapters[framework].componentExts)
     configExts = extractConfigExtsFromPattern(configPattern)
   }
 

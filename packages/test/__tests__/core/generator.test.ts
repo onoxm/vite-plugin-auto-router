@@ -16,7 +16,7 @@ describe('core/generator', () => {
     })
 
     it('should have correct component extensions', () => {
-      expect(reactAdapter.componentExts).toEqual(['.tsx', '.jsx'])
+      expect(reactAdapter.componentExts).toEqual({ ts: '.tsx', js: '.jsx' })
     })
 
     it('should have normalizeIndexPath function', () => {
@@ -50,7 +50,7 @@ describe('core/generator', () => {
     })
 
     it('should have correct component extensions', () => {
-      expect(vueAdapter.componentExts).toEqual(['.vue'])
+      expect(vueAdapter.componentExts).toEqual({ ts: '.vue', js: '.vue' })
     })
 
     it('should have normalizeIndexPath function', () => {
@@ -72,13 +72,12 @@ describe('core/generator', () => {
       const mockConfig: GeneratorConfig = {
         framework: 'react',
         componentKey: 'test-element',
-        componentExts: ['.test'],
+        componentExts: { ts: '.test', js: '.test' },
         notFoundPath: '/404',
         indexKey: 'index',
         indexValue: true,
         indexExts: ['index.test'],
         normalizedIndexExts: ['index.ts'],
-        autoRouterExts: { ts: '.ts', js: '.js' },
         normalizeIndexPath: (filePath: string, _isTs: boolean) => filePath,
         generateTemplate: () => '',
         formatTemplate: () => '',

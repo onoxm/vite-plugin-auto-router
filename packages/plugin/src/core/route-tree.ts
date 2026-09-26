@@ -76,10 +76,11 @@ const buildTreeStructure = (routes: RouteObject[]): RouteObject[] => {
 
   const sortedRoutes = routes
     .slice()
-    .sort((a, b) => a.path.length - b.path.length)
+    .sort((a, b) => (a.path ?? '').length - (b.path ?? '').length)
 
   for (const route of sortedRoutes) {
-    const routePath = route.path
+    // index 路由可能没有 path（React 的 `{ index: true, element }`），统一按空串处理
+    const routePath = route.path ?? ''
     const pathParts = getPathParts(routePath)
     const currentRoute = { ...route, children: [] }
     routeMap.set(routePath, currentRoute)

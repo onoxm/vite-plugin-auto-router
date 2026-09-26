@@ -1,17 +1,8 @@
+import { isIdentifierCharCode } from './identifier-char'
 import { isEscaped } from './string-scanner'
 
 function isWhitespaceCode(code: number): boolean {
   return code === 32 || (code >= 9 && code <= 13)
-}
-
-function isWordCharCode(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 90) ||
-    (code >= 97 && code <= 122) ||
-    code === 95 ||
-    code === 36
-  )
 }
 
 export interface ScannerState {
@@ -56,15 +47,18 @@ function createScannerState(): ScannerState {
   }
 }
 
+/**
+ * `scanWithState` 的逐字符回调
+ * @description 返回值为 `void`：`scanWithState` 内部全部是裸调用，不支持经返回值
+ *              中断扫描或改写状态。需要提前结束请用 `scanBracketDepthBackward`
+ *              或 `scanStringAware` —— 它们的返回值会被消费。
+ */
 export type StateTransitionCallback = (
   ch: string,
   pos: number,
   state: ScannerState,
   src: string
-) =>
-  | { continue: false; pos?: number }
-  | { inObjectKey?: boolean; afterColon?: boolean; isComputedKey?: boolean }
-  | void
+) => void
 
 function skipWhitespaceBackward(src: string, from: number): number {
   let k = from
@@ -77,7 +71,7 @@ function readWordBackward(
   end: number
 ): { start: number; word: string } {
   let start = end
-  while (start >= 0 && isWordCharCode(src.charCodeAt(start))) start--
+  while (start >= 0 && isIdentifierCharCode(src.charCodeAt(start))) start--
   return { start: start + 1, word: src.slice(start + 1, end + 1) }
 }
 
@@ -112,7 +106,7 @@ function handleOpenParen(src: string, pos: number, state: ScannerState): void {
     state.inParamList = true
     return
   }
-  if (isWordCharCode(src.charCodeAt(k))) {
+  if (isIdentifierCharCode(src.charCodeAt(k))) {
     const funcStart = skipWhitespaceBackward(src, wordStart - 1)
     if (funcStart >= 0) {
       const { word: funcWord } = readWordBackward(src, funcStart)
@@ -321,9 +315,9 @@ export function scanWithState(
       continue
     }
 
-    if (isWordCharCode(ch.charCodeAt(0))) {
+    if (isIdentifierCharCode(ch.charCodeAt(0))) {
       let j = pos
-      while (j < src.length && isWordCharCode(src.charCodeAt(j))) j++
+      while (j < src.length && isIdentifierCharCode(src.charCodeAt(j))) j++
       const word = src.slice(pos, j)
 
       if (word === 'get' || word === 'set') {

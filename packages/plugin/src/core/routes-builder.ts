@@ -47,7 +47,14 @@ export { buildRouteTree } from './route-tree'
 // ============================================================================
 
 export interface RouteObject {
-  path: string
+  /**
+   * 路由路径
+   * @description 可选而非必填：React 的 index 路由由 `route-transforms` 产出为
+   *              `{ index: true, element }`，其中没有 `path`；Vue 的 index 路由
+   *              `path` 为空串。读到 `undefined` 的消费点需自行兜底
+   *              （`preview` 用 `path || '/'`）。
+   */
+  path?: string
   index?: boolean
   element?: unknown
   component?: unknown
@@ -60,12 +67,17 @@ export interface RouteObject {
 
 export interface FrameworkConfig {
   componentKey: string
-  componentExts: string[]
+  /**
+   * 组件扩展名，按 TS / JS 分别给出
+   * @description 取代原先 `string[]` 的「索引 0 是 ts、1 是 js」隐式契约 ——
+   *              后者靠位置约定维护，Vue 只有 `.vue` 一个元素时还要靠
+   *              `?? componentExts[0]` 兜底，顺序一旦改动就会静默取错扩展名。
+   */
+  componentExts: { ts: string; js: string }
   notFoundPath: string
   indexKey: string
   indexValue: string | boolean
   normalizedIndexExts: string[]
-  autoRouterExts: { ts: string; js: string }
   checkComponentExists?: boolean
 }
 

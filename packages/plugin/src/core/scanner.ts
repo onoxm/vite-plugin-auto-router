@@ -11,6 +11,7 @@ import {
   getRelativeProjectPath,
   globMulti,
   hasDefaultExport,
+  isIdentifierChar,
   normalizePathWithWindows,
   parsePattern,
   scanWithState,
@@ -318,7 +319,7 @@ export function replaceVariableReferences(
       return
     }
 
-    if (/[a-zA-Z0-9_$]/.test(token)) {
+    if (isIdentifierChar(token)) {
       const word = token
 
       if (word === 'get' || word === 'set') {

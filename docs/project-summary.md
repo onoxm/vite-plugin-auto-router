@@ -36,7 +36,7 @@ ono-auto-router/
 | `@ono-auto-router/vue-test`      | `apps/vue-test`       | Vue + TS 集成示例（views 目录 + meta 配置）               |
 | `@ono-auto-router/react-js-test` | `apps/react-js-test`  | JS 项目集成示例（meta 配置）                              |
 | `@ono-auto-router/vue-js-test`   | `apps/vue-js-test`    | JS 项目集成示例（默认配置模式）                           |
-| `@ono-auto-router/test`          | `packages/test`       | 40 个 Vitest 测试文件，覆盖插件各层                       |
+| `@ono-auto-router/test`          | `packages/test`       | 41 个 Vitest 测试文件，覆盖插件各层                       |
 
 ## 核心能力
 
@@ -152,15 +152,15 @@ react-core 与 vue-core 的价值在于对照：它们用 `import.meta.glob` 手
 
 ## 测试
 
-测试集中在 `packages/test`，Vitest + node 环境，共 40 个测试文件，通过相对路径直接导入 `packages/plugin/src` 源码：
+测试集中在 `packages/test`，Vitest + node 环境，共 41 个测试文件，通过相对路径直接导入 `packages/plugin/src` 源码：
 
-| 目录                     | 数量 | 覆盖点                                                                                                                                            |
-| ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `__tests__/core/`        | 14   | scanner（含缓存）、generator、routes、templates、preview、hydrate-fallback、多配置 import、相对说明符、顶层定义重命名、模板正则缓存、full-flow 等 |
-| `__tests__/parser/`      | 10   | 配置解析流程、lib 配置、import 依赖与函数、异步解析、函数压缩、顶层扫描                                                                           |
-| `__tests__/utils/`       | 11   | helpers、path、identifier 提取、分号与尾逗号处理、minify 参考实现、scan-state、logger、LruMap、fix109 回归                                        |
-| `__tests__/vite-plugin/` | 4    | ensure-virtual-types 类型注入、虚拟模块自引用解析、多入口契约；createPlugin 测试以复刻逻辑的方式验证 HMR 文件过滤与防抖调度概念，不导入插件源码   |
-| `__tests__/scripts/`     | 1    | 构建产物后处理（`scripts/dts-postprocess.ts`）：注释剥离、正则字面量边界、`virtual.d.ts` 拷贝                                                     |
+| 目录                     | 数量 | 覆盖点                                                                                                                                                                       |
+| ------------------------ | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `__tests__/core/`        | 14   | scanner（含缓存）、generator、routes、templates、preview、hydrate-fallback、多配置 import、相对说明符、顶层定义重命名、模板正则缓存、full-flow 等                            |
+| `__tests__/parser/`      | 10   | 配置解析流程、lib 配置、import 依赖与函数、异步解析、函数压缩、顶层扫描                                                                                                      |
+| `__tests__/utils/`       | 12   | helpers、path、identifier 提取、标识符字符集（含「字符集只有一处实现」的扫源码契约）、分号与尾逗号处理、minify 参考实现、scan-state、logger、LruMap、fix109 回归             |
+| `__tests__/vite-plugin/` | 4    | ensure-virtual-types 类型注入、虚拟模块自引用解析、多入口契约、HMR 调度（`hmr-controller` 直接导入真源码，用假定时器覆盖准入条件、扩展名差异、忽略规则、防抖边界与重入保护） |
+| `__tests__/scripts/`     | 1    | 构建产物后处理（`scripts/dts-postprocess.ts`）：注释剥离、正则字面量边界、`virtual.d.ts` 拷贝                                                                                |
 
 运行方式：根目录 `pnpm test`（CI 模式）或 `pnpm test:ui`（浏览器界面）。
 
@@ -173,7 +173,7 @@ react-core 与 vue-core 的价值在于对照：它们用 `import.meta.glob` 手
 - 格式化：oxfmt，单引号、无分号、printWidth 80、LF，忽略 dist 与 lockfile；根命令 `pnpm fmt`
 - 提交规范：commitlint 扩展 `@commitlint/config-conventional`，配合 commitizen / cz-git 提供中文交互式提交（`pnpm commit`）
 - TypeScript：`tsconfig.node.json`（插件与工具链，ES2023 + bundler resolution）、`tsconfig.app.react.json` / `tsconfig.app.vue.json`（两类示例应用，严格模式）
-- 根脚本：`dev:react-test` / `dev:vue-test` / `dev:react-js-test` / `dev:vue-js-test`（示例应用）、`build`（构建 plugin）、`test` / `test:watch` / `test:ui` / `test:coverage`、`fmt`、`commit`（commitizen）、`changeset` / `version-package` / `release`；其中 `release` 会先显式执行 `prepublish`（fmt + 覆盖率 + 构建），否则发布链路没有质量门禁（`prepublish` 这个生命周期名在 `npm publish` 时并不会自动触发）
+- 根脚本：`dev:react-test` / `dev:vue-test` / `dev:react-js-test` / `dev:vue-js-test`（示例应用）、`build`（构建 plugin）、`test` / `test:watch` / `test:ui` / `test:coverage`、`fmt`、`commit`（commitizen）、`changeset` / `version-package` / `release` / `preflight`；其中 `release` 会先显式执行 `preflight`（fmt + 覆盖率 + 构建），而 `packages/plugin` 的 `prepublishOnly` 也指向同一份 `preflight`，因此 `pnpm publish` 与 `pnpm release` 两条路径都有质量门禁。（质量门禁**不能**挂在根包的 `prepublish` 上：根包 `private: true`、其钩子不会在子包发布时触发；且 pnpm 11+ 的原生 `publish` 会执行 `prepublish`，会把构建带进 `pnpm install`。）
 
 ## 当前状态与注意事项
 

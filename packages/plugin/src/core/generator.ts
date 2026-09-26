@@ -102,7 +102,9 @@ export async function generateRoutes({
     path.relative(projectRoot, resolvedPagesDir)
   )
 
-  const componentPattern = `/**/*.{${config.componentExts.map(ext => ext.slice(1)).join(',')}}`
+  // 组件扩展名按 TS/JS 分别给出，去重后拼成扫描 pattern（Vue 两侧同为 .vue）
+  const componentExts = Array.from(new Set(Object.values(config.componentExts)))
+  const componentPattern = `/**/*.{${componentExts.map(ext => ext.slice(1)).join(',')}}`
 
   const identifier = extractIdentifier(configPattern)
 

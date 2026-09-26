@@ -23,7 +23,8 @@ export const replacePaths = (routes: RouteObject[]): RouteObject[] => {
 
     if (replacePath) {
       if (replacePath.includes('[currentPath]')) {
-        const currentPath = newRoute.path
+        // path 可能缺失（index 路由）；`?? ''` 避免 String.replace 把 undefined 当字面量插入
+        const currentPath = newRoute.path ?? ''
         let newPath = replacePath.replace('[currentPath]', currentPath)
         newPath = newPath.replace(/\/+/g, '/')
         newRoute.path = newPath

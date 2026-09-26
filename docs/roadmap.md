@@ -707,10 +707,10 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 # 备忘
 
-- 相关文档：`docs/project-summary.md`（现状摘要）、`docs/plugin-optimization.md`（待修问题清单）
+- 相关文档：`docs/project-summary.md`（现状摘要）、`docs/plugin-optimization.md`（优化记录：已修复项、可迁移结论与已评估但未采用的方案）
 - 新增功能需同步：`src/virtual.d.ts` 类型声明、`templates.ts` 的 `PageConfig`（如涉及）、README 中英双语、`packages/test` 用例、`apps/*` 示例
 - 0.12.x 额外需同步：React 侧新子入口的 `exports` 与 `types` 条件、`vite.config.ts` 多入口配置、生成的类型文件（React 的注册表 + Vue 的 `RouteNamedMap`，可同一份产物、及其在 `.gitignore` / 版本控制中的定位）、`react-router` 与 `vue-router` 的 peer 范围收紧
 - 0.13.x 额外需同步：`log: 'tree' | 'json'` 与浏览器端点**共用同一份序列化结果**（不要各写一份）、README 的 dev-only 与 `--host` 提示
 - 包边界（是否拆包、符号放根入口还是放子路径）的判定规则见「发布形态：分层与包边界（参照 UnoCSS）」一节 —— 它同时约束 0.12.x 的子入口位置与 0.13.x 的发布形态
 - `docs/project-summary.md` 的失实之处（测试文件数、`peerDependencies` 声明、HMR 防抖值）已于 2026-09-20 随 P3 校订完毕；这类数值（文件数、常量值）最容易随改动漂移，后续改完建议顺手核对
-- `docs/plugin-optimization.md` 的 **P4 复审（2026-09-20）** 新发现 11 项待处理，靶子是「测试真实性 / 发布链路 / 类型与运行时一致性」。其中两条与本路线图的动工前提直接相关：**`createPlugin.test.ts` 是不导入源码的复刻测试**（HMR 行为改动无法被它发现）、**`prepublish` 在 `npm publish` 时不执行**（发布链路无质量门禁，`dist` 过期会直接发出去）。建议在 0.11.x 动工前先清掉
+- `docs/plugin-optimization.md` 的 **P4（2026-09-20 复审 → 2026-09-26 修复完毕）** 清了 11 项，靶子是「测试真实性 / 发布链路 / 类型与运行时一致性」。其中两条曾与本路线图的动工前提直接相关，现已闭环：**`createPlugin.test.ts`（不导入源码的复刻测试）已删除**，HMR 行为改由直接导入真源码的 `hmr-controller.test.ts` 覆盖（18 用例，假定时器）；**发布链路门禁已生效** —— 根脚本 `prepublish` 更名 `preflight`、`packages/plugin` 的 `prepublishOnly` 指向它（注意 pnpm 11+ 的原生 `publish` 会执行 `prepublishOnly` **与** `prepublish`，与 npm 相反）。0.11.x 可以按计划动工

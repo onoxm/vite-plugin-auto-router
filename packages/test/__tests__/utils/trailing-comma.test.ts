@@ -49,7 +49,7 @@ describe('深度调试：trailing comma 问题', () => {
     }
   })
 
-  it('测试完整 ast-parser 路径 — 定义 defineConfig 后有尾随逗号', () => {
+  it('测试完整解析路径 — 定义 defineConfig 后有尾随逗号', () => {
     const content = `export default defineConfig({
   action: async function () { return myAction() },
   loader: ({ params }) => { return { params } },

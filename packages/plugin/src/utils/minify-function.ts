@@ -5,6 +5,7 @@ import {
   readIdentifier,
   skipSpaces
 } from '../parser/tokenizer'
+import { isIdentifierChar } from './identifier-char'
 import { scanBracketDepthBackward } from './scan-state'
 import {
   scanStringAware,
@@ -46,13 +47,34 @@ function minifyWhitespace(src: string): string {
   return result.join('').trim()
 }
 
-/** 移除单行代码中的行注释，保留字符串字面量和块注释 */
-function stripLineComment(line: string): string {
+/**
+ * 移除单行代码中的行注释，保留字符串字面量和块注释
+ * @param initialInString 进入本行时尚未闭合的字符串定界符（跨行模板字面量）。
+ *                        这段属于字符串文本，其中的 `//`、`/*` 是内容而非注释，
+ *                        必须整段透传，直到本行内出现闭合定界符为止。
+ */
+function stripLineComment(
+  line: string,
+  initialInString: '"' | "'" | '`' | null
+): string {
   const result: string[] = []
   let pos = 0
+  let openString = initialInString
 
   while (pos < line.length) {
     const ch = line[pos]
+
+    if (openString) {
+      result.push(ch)
+      if (ch === '\\' && pos + 1 < line.length) {
+        result.push(line[pos + 1])
+        pos += 2
+        continue
+      }
+      if (ch === openString) openString = null
+      pos++
+      continue
+    }
 
     if (ch === '"' || ch === "'" || ch === '`') {
       const end = skipStringLiteral(line, pos)
@@ -176,7 +198,7 @@ export function ensureTrailingCommaInSingleGeneric(str: string): string {
       if (isBeforeOk) {
         const identStart = pos + 1
         let j = identStart
-        while (j < str.length && /[A-Za-z0-9_$]/.test(str[j])) j++
+        while (j < str.length && isIdentifierChar(str[j])) j++
 
         if (j > identStart) {
           let k = j
@@ -247,7 +269,7 @@ function isBlockBeforeContext(context: string): boolean {
   }
 
   const keywordEnd = pos + 1
-  while (pos >= 0 && /[a-zA-Z0-9_$]/.test(trimmed[pos])) pos--
+  while (pos >= 0 && isIdentifierChar(trimmed[pos])) pos--
   const keywordStart = pos + 1
   const lastKeyword =
     keywordStart < keywordEnd ? trimmed.substring(keywordStart, keywordEnd) : ''
@@ -304,49 +326,56 @@ function findFunctionBlock(
 function scanLineForState(
   line: string,
   state: {
-    inString: null | string
+    inString: '"' | "'" | '`' | null
     braceDepth: number
     parenDepth: number
     bracketDepth: number
   },
   objectDepths: Set<number>
 ): void {
-  scanStringAware(line, (ch, pos, inString) => {
-    if (inString) {
-      // scanStringAware 保证 ch === inString 时是未转义的结束引号
-      state.inString = ch === inString ? null : inString
-      return
-    }
-
-    state.inString = null
-
-    if (ch === '{') {
-      const newDepth = state.braceDepth + 1
-      const beforeContext = getContextBefore(line, pos)
-      if (!isBlockBeforeContext(beforeContext)) {
-        objectDepths.add(newDepth)
+  // 行首已在字符串内部时（跨行模板字面量），续行仍须按字符串文本处理，
+  // 否则其中的 `//` 会被当成行注释、括号也会被当成代码
+  scanStringAware(
+    line,
+    (ch, pos, inString) => {
+      if (inString) {
+        // scanStringAware 保证 ch === inString 时是未转义的结束引号
+        state.inString = ch === inString ? null : inString
+        return
       }
-      state.braceDepth = newDepth
-    } else if (ch === '}') {
-      objectDepths.delete(state.braceDepth)
-      state.braceDepth--
-    } else if (ch === '(') {
-      state.parenDepth++
-    } else if (ch === ')') {
-      state.parenDepth--
-    } else if (ch === '[') {
-      state.bracketDepth++
-    } else if (ch === ']') {
-      state.bracketDepth--
-    }
-  })
+
+      state.inString = null
+
+      if (ch === '{') {
+        const newDepth = state.braceDepth + 1
+        const beforeContext = getContextBefore(line, pos)
+        if (!isBlockBeforeContext(beforeContext)) {
+          objectDepths.add(newDepth)
+        }
+        state.braceDepth = newDepth
+      } else if (ch === '}') {
+        objectDepths.delete(state.braceDepth)
+        state.braceDepth--
+      } else if (ch === '(') {
+        state.parenDepth++
+      } else if (ch === ')') {
+        state.parenDepth--
+      } else if (ch === '[') {
+        state.bracketDepth++
+      } else if (ch === ']') {
+        state.bracketDepth--
+      }
+    },
+    0,
+    state.inString
+  )
 }
 
 function processBody(content: string): string {
   const lines = content.split(/\r?\n/)
 
   const state = {
-    inString: null as null | string,
+    inString: null as '"' | "'" | '`' | null,
     braceDepth: 0,
     parenDepth: 0,
     bracketDepth: 0
@@ -354,10 +383,17 @@ function processBody(content: string): string {
   const objectDepths = new Set<number>()
 
   const processedLines: string[] = []
+  /** 该行行尾是否停在字符串内部（决定与下一行之间的换行是否属于字符串内容） */
+  const endsInString: boolean[] = []
 
   for (const rawLine of lines) {
-    const line = stripLineComment(rawLine.trim()).trim()
-    if (!line) continue
+    // 进入本行时已在字符串内部（跨行模板字面量）：整行都是字符串内容 ——
+    // 不能 trim（会吃掉缩进），也不能剥行注释（其中的 `//` 是内容而非注释）
+    const startedInString = state.inString !== null
+    const line = startedInString
+      ? stripLineComment(rawLine, state.inString)
+      : stripLineComment(rawLine.trim(), state.inString).trim()
+    if (!line && !startedInString) continue
 
     const prevState = {
       inString: state.inString,
@@ -373,7 +409,9 @@ function processBody(content: string): string {
 
     let needsSemicolon = true
 
-    if (prevState.inString) {
+    // 行尾仍停在字符串内部时不能补分号：那里不是语句边界，
+    // 补上的 `;` 会被写进模板字面量的内容里
+    if (state.inString) {
       needsSemicolon = false
     }
 
@@ -428,9 +466,18 @@ function processBody(content: string): string {
     }
 
     processedLines.push(processedLine)
+    endsInString.push(state.inString !== null)
   }
 
-  return minifyWhitespace(processedLines.join(' '))
+  // 行尾停在字符串内部时，两行之间原本的换行属于字符串内容，必须还原为 `\n`：
+  // 直接 `join(' ')` 会把模板字面量里的换行悄悄变成空格
+  let joined = ''
+  for (let i = 0; i < processedLines.length; i++) {
+    if (i > 0) joined += endsInString[i - 1] ? '\n' : ' '
+    joined += processedLines[i]
+  }
+
+  return minifyWhitespace(joined)
 }
 
 // ============================================================================

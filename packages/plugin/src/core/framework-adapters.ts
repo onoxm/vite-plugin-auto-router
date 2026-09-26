@@ -66,13 +66,12 @@ const normalizeVueIndexPath = (filePath: string, isTs: boolean): string => {
 export const reactAdapter: GeneratorConfig = {
   framework: 'react',
   componentKey: 'element',
-  componentExts: ['.tsx', '.jsx'],
+  componentExts: { ts: '.tsx', js: '.jsx' },
   notFoundPath: '/*',
   indexKey: 'index',
   indexValue: true,
   indexExts: ['index.tsx', 'index.jsx'],
   normalizedIndexExts: ['index.ts', 'index.js'],
-  autoRouterExts: { ts: '.tsx', js: '.jsx' },
   checkComponentExists: true,
   normalizeIndexPath: normalizeReactIndexPath,
   generateTemplate: generateReactTemplate,
@@ -84,13 +83,12 @@ export const reactAdapter: GeneratorConfig = {
 export const vueAdapter: GeneratorConfig = {
   framework: 'vue',
   componentKey: 'component',
-  componentExts: ['.vue'],
+  componentExts: { ts: '.vue', js: '.vue' },
   notFoundPath: '/:pathMatch(.*)*',
   indexKey: 'path',
   indexValue: '',
   indexExts: ['index.vue'],
   normalizedIndexExts: ['index.ts', 'index.js'],
-  autoRouterExts: { ts: '.ts', js: '.js' },
   normalizeIndexPath: normalizeVueIndexPath,
   filterComponentFiles: (pageDir: string, files: string[]) => {
     const normalizedDir = pageDir.replaceAll('\\', '/')

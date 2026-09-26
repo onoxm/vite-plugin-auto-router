@@ -53,10 +53,10 @@ export const getDirname = (filePath: string): string => {
 }
 
 export const getComponentExt = (
-  componentExts: string[],
+  componentExts: FrameworkConfig['componentExts'],
   isTs: boolean
 ): string => {
-  return isTs ? componentExts[0] : (componentExts[1] ?? componentExts[0])
+  return isTs ? componentExts.ts : componentExts.js
 }
 
 /**

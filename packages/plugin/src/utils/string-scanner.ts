@@ -1,7 +1,3 @@
-export interface ScanState {
-  inString: '"' | "'" | '`' | null
-}
-
 export function isEscaped(src: string, pos: number): boolean {
   let count = 0
   let i = pos - 1
@@ -119,13 +115,20 @@ export type ScanStringCallback = (
   inString: '"' | "'" | '`' | null
 ) => ScanCallbackResult | void
 
+/**
+ * 逐字符扫描，按字符串字面量状态回调
+ * @param initialInString 进入扫描时尚未闭合的字符串定界符。用于跨行扫描：
+ *                        上一行未闭合的模板字面量必须继续按字符串文本回调，
+ *                        否则其中的 `//` 会被误判为行注释。
+ */
 export function scanStringAware(
   src: string,
   callback: ScanStringCallback,
-  startPos = 0
+  startPos = 0,
+  initialInString: '"' | "'" | '`' | null = null
 ): number {
   let pos = startPos
-  let inString: '"' | "'" | '`' | null = null
+  let inString: '"' | "'" | '`' | null = initialInString
 
   while (pos < src.length) {
     const ch = src[pos]
