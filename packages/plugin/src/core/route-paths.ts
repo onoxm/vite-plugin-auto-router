@@ -4,6 +4,7 @@
  */
 
 import path from 'node:path'
+import { replaceBasename, stripDirPrefix } from '../utils/path'
 import type { FrameworkConfig } from './routes-builder'
 import type { PageConfigBase } from './scanner'
 
@@ -73,7 +74,7 @@ function buildConfigFileName(
     return pagePath.slice(0, -componentExt.length) + configExt
   }
   const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
-  return pagePath.replace(indexExt, `index${configExt}`)
+  return replaceBasename(pagePath, indexExt, `index${configExt}`)
 }
 
 export const getConfigFileName = (
@@ -103,27 +104,10 @@ export const getCompPathFromConfig = (
   const fileName = getBasename(configPath, configExt)
   if (fileName === 'index') {
     const indexExt = config.normalizedIndexExts[isTs ? 0 : 1]
-    return configPath.replace(`index${configExt}`, indexExt)
+    return replaceBasename(configPath, `index${configExt}`, indexExt)
   }
   const componentExt = getComponentExt(config.componentExts, isTs)
   return configPath.slice(0, -configExt.length) + componentExt
-}
-
-/**
- * 在路径段边界处剥离目录前缀
- * @description `String.prototype.replace(string, '')` 是子串替换且只替换首次出现：
- *              `'/pages-old/user'.replace('/pages', '')` 会得到 `-old/user`，
- *              任何「目录名是 pagesDir 前缀」的布局都会被截错。
- *              此处在段边界处匹配 —— 仅当 `target === prefix` 或以 `${prefix}/` 开头时
- *              才剥离，否则原样返回，避免误截。
- */
-const stripDirPrefix = (target: string, prefix: string): string => {
-  const normalized = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix
-  if (normalized === '' || normalized === '/') return target
-  if (target === normalized) return ''
-  if (target.startsWith(`${normalized}/`))
-    return target.slice(normalized.length)
-  return target
 }
 
 /**
@@ -149,8 +133,11 @@ export const getRawPathFromConfig = (
   // 回退：按 isTs 推断扩展名进行兜底清理
   const fallbackExt = `${identifier}${isTs ? 'ts' : 'js'}`
   return (
-    stripDirPrefix(configPath, pagesDir).replace(`/index${fallbackExt}`, '') ||
-    '/'
+    replaceBasename(
+      stripDirPrefix(configPath, pagesDir),
+      `index${fallbackExt}`,
+      ''
+    ) || '/'
   )
 }
 

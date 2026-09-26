@@ -4,7 +4,7 @@ import {
   formatFunction,
   generateComponentName,
   generateUniqueComponentName,
-  hasDuplicateProperty,
+  findDuplicateProperty,
   replaceBracketsWithColon
 } from '../../../plugin/src/utils/helpers'
 
@@ -69,26 +69,40 @@ describe('utils/helpers', () => {
     })
   })
 
-  describe('hasDuplicateProperty function', () => {
-    it('should return true when duplicate property exists', () => {
+  describe('findDuplicateProperty function', () => {
+    it('should return the duplicated value with every matching item', () => {
       const items = [
         { path: '/home', name: 'Home' },
         { path: '/about', name: 'About' },
         { path: '/home', name: 'Home2' }
       ]
-      expect(hasDuplicateProperty(items, 'path')).toBe(true)
+      const conflict = findDuplicateProperty(items, 'path')
+      expect(conflict?.value).toBe('/home')
+      // 命中项要能支撑「报错可定位」：两个来源都必须被带出来
+      expect(conflict?.items.map(item => item.name)).toEqual(['Home', 'Home2'])
     })
 
-    it('should return false when no duplicate property exists', () => {
+    it('should return null when no duplicate property exists', () => {
       const items = [
         { path: '/home', name: 'Home' },
         { path: '/about', name: 'About' }
       ]
-      expect(hasDuplicateProperty(items, 'path')).toBe(false)
+      expect(findDuplicateProperty(items, 'path')).toBeNull()
     })
 
-    it('should return false for empty array', () => {
-      expect(hasDuplicateProperty<{ path: string }>([], 'path')).toBe(false)
+    it('should return null for empty array', () => {
+      expect(findDuplicateProperty<{ path: string }>([], 'path')).toBeNull()
+    })
+
+    it('should report the earliest conflicting value in encounter order', () => {
+      const items = [
+        { path: '/a', name: 'A' },
+        { path: '/b', name: 'B' },
+        { path: '/b', name: 'B2' },
+        { path: '/a', name: 'A2' }
+      ]
+      // '/a' 先出现且也有重复，报它才是「最早被撞上」的那条路径
+      expect(findDuplicateProperty(items, 'path')?.value).toBe('/a')
     })
   })
 

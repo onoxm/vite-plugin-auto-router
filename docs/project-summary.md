@@ -36,7 +36,7 @@ ono-auto-router/
 | `@ono-auto-router/vue-test`      | `apps/vue-test`       | Vue + TS 集成示例（views 目录 + meta 配置）               |
 | `@ono-auto-router/react-js-test` | `apps/react-js-test`  | JS 项目集成示例（meta 配置）                              |
 | `@ono-auto-router/vue-js-test`   | `apps/vue-js-test`    | JS 项目集成示例（默认配置模式）                           |
-| `@ono-auto-router/test`          | `packages/test`       | 41 个 Vitest 测试文件，覆盖插件各层                       |
+| `@ono-auto-router/test`          | `packages/test`       | 43 个 Vitest 测试文件，覆盖插件各层                       |
 
 ## 核心能力
 
@@ -152,15 +152,15 @@ react-core 与 vue-core 的价值在于对照：它们用 `import.meta.glob` 手
 
 ## 测试
 
-测试集中在 `packages/test`，Vitest + node 环境，共 41 个测试文件，通过相对路径直接导入 `packages/plugin/src` 源码：
+测试集中在 `packages/test`，Vitest + node 环境，共 43 个测试文件，通过相对路径直接导入 `packages/plugin/src` 源码：
 
-| 目录                     | 数量 | 覆盖点                                                                                                                                                                       |
-| ------------------------ | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `__tests__/core/`        | 14   | scanner（含缓存）、generator、routes、templates、preview、hydrate-fallback、多配置 import、相对说明符、顶层定义重命名、模板正则缓存、full-flow 等                            |
-| `__tests__/parser/`      | 10   | 配置解析流程、lib 配置、import 依赖与函数、异步解析、函数压缩、顶层扫描                                                                                                      |
-| `__tests__/utils/`       | 12   | helpers、path、identifier 提取、标识符字符集（含「字符集只有一处实现」的扫源码契约）、分号与尾逗号处理、minify 参考实现、scan-state、logger、LruMap、fix109 回归             |
-| `__tests__/vite-plugin/` | 4    | ensure-virtual-types 类型注入、虚拟模块自引用解析、多入口契约、HMR 调度（`hmr-controller` 直接导入真源码，用假定时器覆盖准入条件、扩展名差异、忽略规则、防抖边界与重入保护） |
-| `__tests__/scripts/`     | 1    | 构建产物后处理（`scripts/dts-postprocess.ts`）：注释剥离、正则字面量边界、`virtual.d.ts` 拷贝                                                                                |
+| 目录                     | 数量 | 覆盖点                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `__tests__/core/`        | 14   | scanner（含缓存）、generator、routes、templates、preview、hydrate-fallback、多配置 import、相对说明符、顶层定义重命名、模板正则缓存、full-flow 等                                                                                                                                         |
+| `__tests__/parser/`      | 10   | 配置解析流程、lib 配置、import 依赖与函数、异步解析、函数压缩、顶层扫描                                                                                                                                                                                                                   |
+| `__tests__/utils/`       | 13   | helpers、path（含 stripDirPrefix / replaceBasename 与「路径处理不得子串替换」的扫源码契约）、identifier 提取、标识符字符集（含「字符集只有一处实现」的扫源码契约）、分号与尾逗号处理、files（globMulti 出口排序与忽略目录提示）、minify 参考实现、scan-state、logger、LruMap、fix109 回归 |
+| `__tests__/vite-plugin/` | 5    | ensure-virtual-types 类型注入、虚拟模块自引用解析、多入口契约、HMR 调度（`hmr-controller` 直接导入真源码，用假定时器覆盖准入条件、扩展名差异、忽略规则、防抖边界与重入保护）、启动阶段（build 下生成失败中止构建、serve 下仅记日志、injectTypes 开关）                                    |
+| `__tests__/scripts/`     | 1    | 构建产物后处理（`scripts/dts-postprocess.ts`）：注释剥离、正则字面量边界、`virtual.d.ts` 拷贝                                                                                                                                                                                             |
 
 运行方式：根目录 `pnpm test`（CI 模式）或 `pnpm test:ui`（浏览器界面）。
 

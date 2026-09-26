@@ -76,7 +76,6 @@ describe('core/generator', () => {
         notFoundPath: '/404',
         indexKey: 'index',
         indexValue: true,
-        indexExts: ['index.test'],
         normalizedIndexExts: ['index.ts'],
         normalizeIndexPath: (filePath: string, _isTs: boolean) => filePath,
         generateTemplate: () => '',

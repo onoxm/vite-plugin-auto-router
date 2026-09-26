@@ -1068,5 +1068,31 @@ describe('core/routes', () => {
       expect(formatted).toBeInstanceOf(Array)
       expect(formatted.length).toBeGreaterThan(0)
     })
+
+    it('重复路径报错带上冲突的 path 与来源组件', () => {
+      // pages/index.tsx 与 pages/home.tsx 都会被归一化成 '/'，
+      // 报错里若只有一句「不允许重复路径」，用户根本猜不到是哪两个文件撞了
+      const baseRoutes: (RouteObject & { isRoot?: boolean })[] = [
+        { path: '/', element: 'element(src/pages/index.tsx)' },
+        { path: '/', element: 'element(src/pages/home.tsx)' }
+      ]
+
+      expect(() =>
+        formatRoutes(baseRoutes, reactAdapter as FrameworkConfig)
+      ).toThrow(
+        /duplicate paths in a route: "\/" is used by 2 routes \(element\(src\/pages\/index\.tsx\), element\(src\/pages\/home\.tsx\)\)/
+      )
+    })
+
+    it('路径唯一时不报错', () => {
+      const baseRoutes: (RouteObject & { isRoot?: boolean })[] = [
+        { path: '/', element: 'element(src/pages/index.tsx)' },
+        { path: '/about', element: 'element(src/pages/about.tsx)' }
+      ]
+
+      expect(() =>
+        formatRoutes(baseRoutes, reactAdapter as FrameworkConfig)
+      ).not.toThrow()
+    })
   })
 })

@@ -74,6 +74,19 @@ The plugin identifies page components based on the following rules:
   - In nested directories, only `index.vue` is considered a page component (e.g., `src/views/a/b/index.vue`)
 - **Regular components**: Non-`index.vue` files in nested directories (e.g., `src/views/a/b.vue`)
 
+### Ignored Directories
+
+The following directory names (plus any directory starting with `.`) are always skipped while scanning `pagesDir` — **pages inside them never become routes**:
+
+| Category                    | Directory names                                                                                                 |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Dependencies / VCS          | `node_modules`, `.git`, `.hg`, `.svn`, `.github`, `.vscode`, `.idea`                                            |
+| Build output / test folders | `dist`, `build`, `out`, `.next`, `.nuxt`, `.cache`, `.turbo`, `.vite`, `test`, `tests`, `__tests__`, `__test__` |
+
+The second group has nothing to do with pages, so **skipping one emits a warning** listing the skipped directories (each directory is reported once). Obviously-ignored names such as `node_modules` stay silent.
+
+> The name-based rule cannot be turned off. If you really need pages under a directory called `test` or `build`, rename it (e.g. `views/acceptance/`).
+
 ### React Project
 
 #### Install Dependencies
@@ -559,15 +572,16 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option          | Type                        | Default                          | Description                                                                                                         |
-| --------------- | --------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                        | Framework type (usually determined by the import path; no need to set manually)                                     |
-| `pagesDir`      | `string`                    | `'./src/pages'`                  | Pages directory                                                                                                     |
-| `keepHome`      | `boolean`                   | `false`                          | Whether to keep `home` page path                                                                                    |
-| `keepRoot`      | `boolean`                   | `false`                          | Whether to keep `__root__` page path                                                                                |
-| `lazy`          | `boolean`                   | `true`                           | Whether to enable lazy loading                                                                                      |
-| `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                  |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON |
+| Option          | Type                        | Default                          | Description                                                                                                                  |
+| --------------- | --------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                        | Framework type (usually determined by the import path; no need to set manually)                                              |
+| `pagesDir`      | `string`                    | `'./src/pages'`                  | Pages directory                                                                                                              |
+| `keepHome`      | `boolean`                   | `false`                          | Whether to keep `home` page path                                                                                             |
+| `keepRoot`      | `boolean`                   | `false`                          | Whether to keep `__root__` page path                                                                                         |
+| `lazy`          | `boolean`                   | `true`                           | Whether to enable lazy loading                                                                                               |
+| `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                           |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON          |
+| `injectTypes`   | `boolean`                   | `true`                           | Inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to never touch your source files |
 
 #### log Usage Example
 
@@ -643,6 +657,8 @@ Injection rules:
 | Both `src/vite-env.d.ts` and root exist                       | Processes the `src/` one, leaves root untouched         |
 | Neither exists                                                | Creates `src/vite-env.d.ts` with the reference          |
 | Any error                                                     | Only warns, does not throw, does not block Vite startup |
+
+> Injection rewrites a file that is usually tracked in version control. Set `injectTypes: false` if you would rather keep the plugin away from your source tree — you then declare the virtual module types yourself.
 
 ### Page Configuration
 

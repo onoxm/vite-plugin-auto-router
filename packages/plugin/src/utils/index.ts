@@ -1,6 +1,7 @@
 export { stringifyWithCode } from './code-fragment'
 export {
   DEFAULT_CONFIG_PATTERN,
+  DEFAULT_INJECT_TYPES,
   DEFAULT_KEEP_HOME,
   DEFAULT_KEEP_ROOT,
   DEFAULT_LAZY,
@@ -17,13 +18,13 @@ export {
   parsePattern
 } from './files'
 export {
+  findDuplicateProperty,
   formatFunction,
   formatRoutesFile,
   generateComponentName,
   generateUniqueComponentName,
   getDefaultExportContent,
   hasDefaultExport,
-  hasDuplicateProperty,
   replaceBracketsWithColon,
   useTs
 } from './helpers'

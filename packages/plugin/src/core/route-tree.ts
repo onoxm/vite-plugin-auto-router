@@ -5,7 +5,7 @@
  *              运行时不产生反向依赖，依赖图保持单向：routes-builder → route-tree。
  */
 
-import { hasDuplicateProperty } from '../utils'
+import { findDuplicateProperty } from '../utils'
 import { cleanIsRoot, removeEmptyChildren } from './route-transforms'
 import type { FrameworkConfig, RouteObject } from './routes-builder'
 
@@ -127,6 +127,34 @@ export const processRoutes = (
 ): RouteObject[] =>
   buildRouteTree(routes, config).map(route => processRoute(route, config))
 
+/**
+ * 断言路由数组里没有重复的 path，重复即抛错
+ * @description 判重与报错的唯一实现点（`formatRoutes` 与 `handleRootRoute` 共用）。
+ *              报错必须带上冲突的 path 与来源组件，否则用户拿到的只是一句
+ *              「不允许重复路径」——而 `pages/index.tsx` 与 `pages/home.tsx`
+ *              都会被归一化成 `/`，光看目录根本猜不到是哪两个文件撞了。
+ */
+export const assertNoDuplicatePaths = (
+  routes: RouteObject[],
+  config: FrameworkConfig
+): void => {
+  const conflict = findDuplicateProperty(routes, 'path')
+  if (!conflict) return
+
+  const sources = conflict.items
+    .map(route => {
+      const component = route[config.componentKey]
+      return typeof component === 'string' ? component : '<unknown>'
+    })
+    .join(', ')
+
+  throw new Error(
+    `There cannot be duplicate paths in a route: "${String(
+      conflict.value
+    )}" is used by ${conflict.items.length} routes (${sources})`
+  )
+}
+
 export const handleRootRoute = (
   routes: (RouteObject & { isRoot?: boolean })[],
   config: FrameworkConfig
@@ -150,8 +178,7 @@ export const handleRootRoute = (
     }
   }
 
-  if (hasDuplicateProperty(filteredRoutes, 'path'))
-    throw new Error('There cannot be duplicate paths in a route')
+  assertNoDuplicatePaths(filteredRoutes, config)
 
   const indexKey = config.indexKey as string
   const indexValue = config.indexValue

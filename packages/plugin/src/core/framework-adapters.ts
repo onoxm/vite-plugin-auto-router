@@ -4,6 +4,11 @@
  *              reactAdapter/vueAdapter 是其具体实现
  */
 
+import {
+  normalizePathWithWindows,
+  replaceBasename,
+  stripDirPrefix
+} from '../utils/path'
 import type { FrameworkConfig } from './routes-builder'
 import type { CachedRoute } from './scanner'
 import {
@@ -18,7 +23,6 @@ import { formatReactTemplate, formatVueTemplate } from './template-formatter'
 
 export interface GeneratorConfig extends FrameworkConfig {
   framework: 'react' | 'vue'
-  indexExts: string[]
   normalizeIndexPath: (filePath: string, isTs: boolean) => string
   filterComponentFiles?: (pageDir: string, files: string[]) => string[]
   generateTemplate: (params: GenerateTemplateParams) => string
@@ -51,13 +55,12 @@ const INDEX_VUE_SUFFIX = 'index.vue'
 const normalizeReactIndexPath = (filePath: string, isTs: boolean): string => {
   const sourceSuffix = isTs ? INDEX_TSX_SUFFIX : INDEX_JSX_SUFFIX
   const targetSuffix = isTs ? INDEX_TS_SUFFIX : INDEX_JS_SUFFIX
-  return filePath.includes(sourceSuffix)
-    ? filePath.replace(sourceSuffix, targetSuffix)
-    : filePath
+  return replaceBasename(filePath, sourceSuffix, targetSuffix)
 }
 
 const normalizeVueIndexPath = (filePath: string, isTs: boolean): string => {
-  return filePath.replace(
+  return replaceBasename(
+    filePath,
     INDEX_VUE_SUFFIX,
     isTs ? INDEX_TS_SUFFIX : INDEX_JS_SUFFIX
   )
@@ -70,7 +73,6 @@ export const reactAdapter: GeneratorConfig = {
   notFoundPath: '/*',
   indexKey: 'index',
   indexValue: true,
-  indexExts: ['index.tsx', 'index.jsx'],
   normalizedIndexExts: ['index.ts', 'index.js'],
   checkComponentExists: true,
   normalizeIndexPath: normalizeReactIndexPath,
@@ -87,14 +89,18 @@ export const vueAdapter: GeneratorConfig = {
   notFoundPath: '/:pathMatch(.*)*',
   indexKey: 'path',
   indexValue: '',
-  indexExts: ['index.vue'],
   normalizedIndexExts: ['index.ts', 'index.js'],
   normalizeIndexPath: normalizeVueIndexPath,
   filterComponentFiles: (pageDir: string, files: string[]) => {
-    const normalizedDir = pageDir.replaceAll('\\', '/')
+    const normalizedDir = normalizePathWithWindows(pageDir)
     return files.filter(filePath => {
       const isIndexFile = filePath.endsWith('index.vue')
-      const relativePath = filePath.replace(normalizedDir, '')
+      // 按段边界剥离，而不是把目录名当子串直接替换掉：后者遇到
+      // 「目录名以 pageDir 为前缀」的布局（如 `<pages>-old/...`）会把路径截错
+      const relativePath = stripDirPrefix(
+        normalizePathWithWindows(filePath),
+        normalizedDir
+      )
       const isTopLevelFile = relativePath.split('/').length === 2
       return isIndexFile || isTopLevelFile
     })

@@ -4,19 +4,24 @@
 > 审查范围：`src/` 全部源码（core / parser / utils / vite-plugin 四层）、`vite.config.ts`、`scripts/`、`package.json`、`README.md` / `README.zh-CN.md`、`dist/` 构建产物
 > 结论：整体质量良好——零依赖手写 tokenizer/parser、按 `projectRoot` 隔离的缓存、增量重建 + 虚拟模块 + `hotUpdate` HMR 的设计都成立，注释把「为什么」写得比较清楚。
 >
-> **当前状态（2026-09-26）**：P0–P4 已全部处理完毕，改动与验证见「已修复记录」；两项经评估后不采纳的方案见附录一（单文件打包）与附录二（正则缓存 key）。
+> **当前状态（2026-09-26）**：P0–P5 已全部处理完毕，改动与验证见「已修复记录」；两项经评估后不采纳的方案见附录一（单文件打包）与附录二（正则缓存 key）。
 >
 > **P4 第二轮回审（2026-09-20 复审 → 2026-09-26 修复）**：换视角重审后新发现 **11 项**，靶子不是源码正确性，而是**测试真实性、发布链路、类型与运行时的一致性**——前三批都没覆盖到的面。其中 3 项曾用临时 vitest 用例实测复现（两处功能 bug + 一处与实现相反的测试断言），已随本轮修复闭环。**P4-1 的收尾改变了「测试文件数」这个常被引用的数字**（40 → 41），读到旧数字请以此为准。
+>
+> **P5 第三轮回审（2026-09-26 复审 → 2026-09-26 修复）**：靶子换成**失败可观测性（失败是否被吞掉、报错是否可定位）与「同一类问题只修了一处」的漏网**——前四批都在看源码正确性、测试与发布链路，这两块一直没人碰。7 项中 5 项曾用临时 vitest 探针实测（含一处「生产构建产出空路由却报成功」），已全部闭环；这一轮首次明确记录「已查证并排除」的项，避免下一轮重复劳动。
+>
+> ⚠️ **P5 起初被记成「8 项」，实际编号只到 P5-7**（`grep P5-8` 零命中）——「数量」是最容易写错、又最难被发现的字段，改文档时顺手核一遍。
 
 ## 总览
 
-| 批次 | 编号 | 内容                                                                                                      | 状态                                           |
-| ---- | ---- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| P0   | 1–3  | 类型声明链断裂、`peerDependencies` 未声明、`.d.ts` 内联 `import('rolldown')`                              | 已修复（2026-09-13）                           |
-| P1   | 4–7  | 日志双重前缀、lazy 裸模块、字符串字面量内替换、路径前缀按子串剥离                                         | 已修复（2026-09-13）                           |
-| P2   | 8–10 | 正则缓存 key 改哈希、`LruMap` 淘汰 O(n)、`slice` 复制剩余整串                                             | P2-9 / P2-10 已修复；P2-8 **不采纳**（附录二） |
-| P3   | 1–9  | 循环依赖、`any`、双来源常量、构建脚本内联、`rimraf`、死字段、`exports` 与包元数据、README 失实            | 已修复（2026-09-20）                           |
-| P4   | 1–11 | 测试复刻逻辑已与实现背离、混合导入丢 `default` 名、模板字面量被改写、发布门禁失效、若干死代码与类型不诚实 | 已修复（2026-09-26）                           |
+| 批次 | 编号 | 内容                                                                                                                                                              | 状态                                           |
+| ---- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| P0   | 1–3  | 类型声明链断裂、`peerDependencies` 未声明、`.d.ts` 内联 `import('rolldown')`                                                                                      | 已修复（2026-09-13）                           |
+| P1   | 4–7  | 日志双重前缀、lazy 裸模块、字符串字面量内替换、路径前缀按子串剥离                                                                                                 | 已修复（2026-09-13）                           |
+| P2   | 8–10 | 正则缓存 key 改哈希、`LruMap` 淘汰 O(n)、`slice` 复制剩余整串                                                                                                     | P2-9 / P2-10 已修复；P2-8 **不采纳**（附录二） |
+| P3   | 1–9  | 循环依赖、`any`、双来源常量、构建脚本内联、`rimraf`、死字段、`exports` 与包元数据、README 失实                                                                    | 已修复（2026-09-20）                           |
+| P4   | 1–11 | 测试复刻逻辑已与实现背离、混合导入丢 `default` 名、模板字面量被改写、发布门禁失效、若干死代码与类型不诚实                                                         | 已修复（2026-09-26）                           |
+| P5   | 1–7  | 生产构建吞掉生成失败、`indexExts` 死字段漏网、重复路径报错不可定位、忽略目录清单静默且未文档化、组件名碰撞的后缀不确定性、类型注入无法关闭、路径子串替换仍有 5 处 | 已修复（2026-09-26）                           |
 
 ---
 
@@ -69,6 +74,22 @@
 | P4-10 | `utils/helpers.ts` 经 `../parser` **barrel** 引 parser（实际只用 `config-parser` 的三个符号），barrel 会放大成整棵 parser 子树（与 P3-1 同源）                                                                                                             | 改为直引 `../parser/config-parser`                                                                                                                                                                                                                                                    | import 图扫描：`utils/helpers.ts -> parser/index.ts` 这条边消失                                                                                                                   |
 | P4-11 | 标识符字符集在 **4 处、2 种实现**里各维护一份（charCode 比较 + 3 处行内正则，后两处还在循环里对单字符跑正则）                                                                                                                                              | 新建 `utils/identifier-char.ts` 作为唯一维护点（全部基于 charCode，越界/空串返回 false）；`scan-state.ts` 删本地 `isWordCharCode`；`tokenizer.ts` 删 `JS_NAME_CHAR` / `JS_ATTR_NAME_CHAR`；`minify-function.ts` / `core/scanner.ts` / `template-formatter.ts` 的行内正则改函数调用    | 新增 `utils/identifier-char.test.ts`（含**扫源码**的契约用例：禁止旧正则写法在 owner 文件之外复现 + 「确实扫到了源码」的防空集断言）；全量测试通过；构建 `.d.ts` 37 → 38          |
 
+### P5 失败可观测性与「只修了一处」的漏网（2026-09-26）
+
+> 第三轮回审的 7 项。P0–P3 看源码正确性、P4 看测试与发布链路，这一轮的靶子换成**失败是否被吞掉 / 报错是否可定位**，以及**同一类问题是不是只修了 grep 命中的那一处**。
+
+| 编号 | 问题                                                                                                                                                                                     | 改动                                                                                                                                                                                                                                                                                                    | 验证                                                                                                                                                                                                                                      |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P5-1 | `buildStart` 用 `.catch(logError)` 吞掉生成失败：`vite build` 退出码 0，产物里虚拟模块只剩 `// routes not ready yet` —— 路由全空却报构建成功（探针实测，含「直接调用确实会抛」的对照组） | `createPlugin.ts` 在 `configResolved` 记下 `resolvedConfig.command`；`buildStart` 改为 try/catch：`command === 'build'` 时 `throw err` 让构建失败，dev 分支保持只记日志                                                                                                                                 | 新增 `vite-plugin/build-failure.test.ts`：build 下 `rejects.toThrow(/Pages directory not found/)`、serve 下 `resolves` 且日志含 `Failed to generate routes`；把 `throw err` 换回 `logError` 后第一条用例变红                              |
+| P5-2 | `GeneratorConfig.indexExts` 与 P4-5 删掉的 `autoRouterExts` **完全同类**（声明 + 两处赋值 + `src/` 内零读取），当时只删了一个                                                            | 删声明与 react/vue 两处赋值；`generator.test.ts` 的 mock 同步清理                                                                                                                                                                                                                                       | `grep indexExts packages/` 归零；`tsc -p packages/plugin` exit 0                                                                                                                                                                          |
+| P5-3 | 两处判重只抛 `There cannot be duplicate paths in a route`，既无 path 也无来源（`pages/index.tsx` 与 `pages/home.tsx` 都会被归一化成 `/`）                                                | `utils/helpers.ts` 的 `hasDuplicateProperty` 改为 `findDuplicateProperty`（返回冲突值与**全部**命中项）；新增 `route-tree.ts::assertNoDuplicatePaths` 作为唯一消息构造点，`formatRoutes` 与 `handleRootRoute` 共用（放在 route-tree 里而非新模块，正是为了不引入 route-tree ↔ routes-builder 值层成环） | `routes.test.ts` 断言消息含 `"/" is used by 2 routes (element(src/pages/index.tsx), element(src/pages/home.tsx))`；`helpers.test.ts` 4 例覆盖冲突值 / 命中项 / 空数组 / 最早冲突项                                                        |
+| P5-4 | 19 项忽略目录清单未文档化，且 `test` / `build` / `dist` 被静默跳过（探针实测：四个目录只扫到 `about`）                                                                                   | `utils/files.ts` 拆出 `ALWAYS_IGNORED_DIRECTORIES` 与 `CONTENT_UNRELATED_DIRECTORIES`；`globMulti` 收集后者命中的目录并 `warnSkippedDirectories` 提示一次（模块级去重，`clearFileCache` 复位）；README 中英各加「被忽略的目录」小节                                                                     | `utils/files.test.ts` 3 例：提示含被跳过路径、`node_modules` 与点前缀不提示、同一目录只提示一次；删掉 warn 调用后提示类用例变红                                                                                                           |
+| P5-5 | 文件列表顺序完全由 `readdir` 决定，而组件名唯一化后缀 `_1` 的归属取决于处理顺序 —— 顺序一变产物就出现无意义差异                                                                          | `globMulti` 返回前对每组结果 `sort()`                                                                                                                                                                                                                                                                   | `utils/files.test.ts` 用 spy 让 `readdir` 返回**逆序**，断言结果仍为升序（不依赖「本机 readdir 恰好有序」这一点）；删掉 sort 后该用例变红                                                                                                 |
+| P5-6 | 类型注入在 dev/build 都会改写用户受版本控制的 `vite-env.d.ts`，且无法关闭                                                                                                                | 新增 `injectTypes?: boolean`（默认 `true` 保持向后兼容，常量 `DEFAULT_INJECT_TYPES`）；`configResolved` 按它决定是否注入；`types.ts` 补 JSDoc；README 配置表与注入章节同步                                                                                                                              | `build-failure.test.ts`：默认会创建 `src/vite-env.d.ts`、`injectTypes: false` 时不创建                                                                                                                                                    |
+| P5-7 | P1-7 立了「路径按段边界处理」的规矩但只修了被举报那一处，同类写法还留着 5 处                                                                                                             | `utils/path.ts` 新增 `stripDirPrefix`（从 route-paths 迁出，成为唯一实现点）与 `replaceBasename`（整段 basename 精确匹配）；`route-paths.ts` 3 处、`framework-adapters.ts` 2 处改用；`normalizeReactIndexPath` 的 `includes` 判断由 basename 匹配取代                                                   | 新增扫源码契约用例（`route-paths` / `framework-adapters` / `files` 三文件禁止实参非正则的 `replace`，含「确实扫到源码」的防空集断言）；把 `replaceBasename` 改回 `.replace` 后契约用例变红；`path.test.ts` 另加 11 例覆盖两个新函数的边界 |
+
+**P5 验证链（2026-09-26，全绿）**：`tsc -p packages/plugin` exit 0；`tsc -p packages/test` **19 处**（与 P4 后持平，新增的 2 个测试文件贡献 0 处）；全量 vitest **43 文件 / 595 用例通过**（P4 后为 41 / 571）；构建 exit 0（5.32s），`dist` 内 `.d.ts` **38 个**、48 处相对引用 **0 处悬空**。P5-1 / P5-4 / P5-5 / P5-7 四条新契约都用**故意注入错误**验证了判别力（注入后对应用例变红，还原后复绿）。
+
 **本轮验证链（2026-09-26，全绿）**：`tsc -p packages/plugin` exit 0；`tsc -p packages/test` 19 处既有类型债（较 P4 复审时的基线 30 处下降，降幅全部来自删除复刻测试，新增的两个测试文件贡献 0 处）；全量 vitest **41 文件 / 571 用例通过**；构建 exit 0（4.92s），`dist` 内 `.d.ts` 38 个、48 处相对引用 **0 处悬空**。
 
 **体积代价（P0-1 实测）**：`dist` 未压缩 53.9 KB → 74.1 KB，**+20.2 KB 全部来自 `.d.ts`（9 → 37 个）**，JS 产物一字节未变（49.5 KB，运行时零成本）。npm tarball 经 gzip 后实际下载增量约 **8.3 KB**。（P1-5 ~ P1-7 累计新增运行时逻辑后，`dist` JS 产物为 **50.8 KB**——P1-6b 删掉的正则逻辑基本抵消了 P1-6 的扫描器增量。）
@@ -100,6 +121,13 @@
 23. **发布生命周期要按「实际用哪个包管理器发」来查，不能照搬 npm 文档。** pnpm 11+ 的 `publish` 是原生实现，其生命周期**同时包含 `prepublishOnly` 与 `prepublish`**；而 npm 的 `prepublish` 只在 `install`/`ci` 跑。结论因此反转：门禁不能只「挪到 `prepublishOnly`」，根脚本还必须**改名**（`prepublish` → `preflight`），否则 `pnpm install` 会连带跑一遍构建。顺带：npm 的 always-included 清单（`package.json` / `README` / `LICENSE` / `main` / `bin` 指向的文件）**不含 `CHANGELOG.md`**，changesets 的产物必须显式写进 `files`。
 24. **「零引用导出」与「声明了却不消费的协议」都是负债，后者更糟。** `ScanState` 没有任何引用点，删掉即可；而 `StateTransitionCallback` 声明了 `{ continue: false }` 的中断语义、实现却从不接返回值 —— 它**看起来可用**，调用方照着类型写会静默无效。**要么真正实现协议，要么把类型收窄到实现实际支持的形态**，别留中间态。
 25. **同一件事的实现最好只剩一个维护点，且判据要能被自动检查。** P4-11 把「标识符字符集」从 4 处收敛到 `utils/identifier-char.ts` 一处之后，补了一条**扫源码的契约测试**（禁止旧正则写法在 owner 文件之外复现），并配一条「确实扫到了源码」的防空集断言 —— 否则扫描器一旦因路径写错而扫到 0 个文件，用例会「全绿通过」。**凡是靠扫描/遍历来证明某事的测试，都要先证明它真的看到了东西。**
+26. **失败被 `catch` 之后降级成日志，会让失败看起来像成功。** P5-1 的 `buildStart` 只是把生成错误 `.catch(err => logError(...))`，于是 `vite build` 退出码 0、产物里虚拟模块只剩一行占位注释 —— 路由全空，而「配置写错了」与「产物是空的」之间的因果链被彻底切断。判据是**问一句「这个失败会让谁停下来」**：答案若是「没有人」，那它就不是容错、而是掩盖。dev 下容错是对的（不该阻塞 dev server），build 下必须让构建失败。
+27. **修「同一类问题」时要先泛化判据，再落成一条能自动跑的检查。** P4-5 删 `autoRouterExts` 时留下了同类的 `indexExts`（P5-2）；P1-7 修 `stripDirPrefix` 时留下了另 5 处 `String.replace`（P5-7）。两次都不是「没看仔细」，而是**改动范围被 grep 命中的那一处框住了**。做法：改完一类问题，把判据写成扫源码的契约用例（P4-11 的字符集、P5-7 的路径 replace），让它替你在下一轮发现漏网。
+28. **报错里没有「被撞的是什么」等于没有报错。** `There cannot be duplicate paths in a route` 在 `pages/index.tsx` + `pages/home.tsx` 这种最常见组合下毫无指向 —— 两条路由被同一条归一化规则映射成 `/`，从目录结构上根本看不出来。报错至少要给出**冲突的值**与**全部来源**；这要求判重函数从「返回 boolean」变成「返回冲突详情」，而「boolean 够用」正是当初写它的理由。
+29. **顺序是一种契约，要钉在数据出口，而不是继承环境默认行为。** `readdir` 未承诺有序，而组件名唯一化后缀 `_1` 的归属取决于处理顺序（P5-5）。在 `globMulti` 返回前排一次序，比在每个消费点各自排序可靠 —— 后者一定会漏，而且漏了不报错，只会让产物在不同机器上悄悄不同。
+30. **静默跳过至少要留下一条可行动的提示，并且要区分「显然的」与「易误解的」。** 全部提示会刷屏（`node_modules` 每次遍历都命中），全不提示则「页面凭空消失」（`views/test/` 被跳过时零日志）。按名字分组、只提示易误解的那批（`test` / `build` / `dist` …）、对「已提示过的路径」去重 —— 三条一起才既安静又不哑。同时这份清单必须写进 README：它的唯一来源是源码里的常量，用户没有别的途径知道。
+31. **给「默认会发生、且会改用户文件」的能力加开关时，默认值必须保持向后兼容，且要和文档同步。** `injectTypes` 默认 `true`（P5-6），而不是顺手改成「只在 dev 注入」—— 后者会让从未跑过 dev 的 CI 项目拿不到类型注入。**别把「提供开关」当成「改默认行为」的机会**，这两件事的风险完全不同。
+32. **契约测试宁可窄而准，也不要宽而假。** P5-7 只扫三个路径处理文件，而不是全仓库禁止 `.replace(变量)` —— 后者会把 `normalizePathWithWindows` 里合法的正则替换（`WINDOWS_SLASH_REGEX`）一起误报，让人学会忽略这条测试。窄范围 + 防空集断言（先证明扫到了源码）+ 允许正则字面量，是可维护的底线。
 
 ---
 
@@ -198,4 +226,15 @@ P0-1 修复后产物里有 37 个 `.d.ts`，其中 `src/core/`、`src/parser/`�
 3. **`utils/path.ts` 的 `getRelativePath` 返回未归一化的平台路径**——三处调用点各自包了一层 `normalizePathWithWindows`。这是「调用点重复同一包装」而非缺陷；若要收敛可在函数内直接归一，但需同步改 `path.test.ts` 的期望值。
 4. **`parser/top-level-scanner.ts` 声明分支里的 `pos` 双加**（`pos` 已跳过关键字，`return { pos: pos + keywordLen }` 又加一次）——实测 `const { a } = obj\nconst b = 1` 仍能正确解析出 `b`，**未产生可观测后果**，属笔误级；本轮未动。
 
-P4 的 11 项已于 2026-09-26 全部修复，改动与验证见「已修复记录」的 P4 表。新增问题请追加到「总览」并同步 `docs/roadmap.md` 的备忘。
+P4 的 11 项、P5 的 7 项均已修复，改动与验证见「已修复记录」对应表格。新增问题请追加到「总览」并同步 `docs/roadmap.md` 的备忘。
+
+### 已查证并排除的项（P5 复审，2026-09-26）
+
+以下均已核对，**不是问题**，留档避免下一轮重复投入：
+
+- `parser/config-parser.ts:251/274` 的裸 `catch {}` —— 是文档化的「解析失败返回 `null`」契约，上游对 `null` 有告警，**不是静默吞错**。
+- Vue 丢弃「嵌套目录里非 `index.vue`」的文件（实测：`about/profile.vue`、`about/nested/deep.vue` 被过滤）—— README 的「页面组件判定规则」写明该约定，**行为与文档一致**。
+- 全局缓存**都已挂上限**：`fileContentCache` 100、`routesCacheStore` 10、`regexCache` 50，无无界增长。
+- `vite-plugin/types.ts` 的 `@default` 与 `utils/constants.ts` 的默认值**逐个一致**，没有双来源漂移（P5-6 新增 `injectTypes` 时按同一约定在两处登记）。
+- `RouteObject.type?: 'single' | 'wrap'` 两侧都有读取点（`route-tree` 的 `processSingleRoute` 与 `route-transforms`），**不是死字段**。
+- P4-4 把 `RouteObject.path` 改成可选后，判重**不会**把两个 `undefined` 误判成重复 —— `createBaseRoutes` 保证每条路由都带 `path`。**P4-4 未引入该副作用**。

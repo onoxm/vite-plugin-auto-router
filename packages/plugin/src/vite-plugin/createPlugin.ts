@@ -18,6 +18,7 @@ import {
 } from '../core/generate-routes-file'
 import {
   DEFAULT_CONFIG_PATTERN,
+  DEFAULT_INJECT_TYPES,
   DEFAULT_KEEP_HOME,
   DEFAULT_KEEP_ROOT,
   DEFAULT_LAZY,
@@ -39,6 +40,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     let virtualCode: string | null = null
     let resolvedRoutesPath: string | null = null
     let devServer: ViteDevServer | null = null
+    /** 构建（而非 dev server）时，生成失败必须让构建失败，不能降级成日志 */
+    let isBuildCommand = false
 
     const {
       pagesDir = DEFAULT_PAGES_DIR,
@@ -46,7 +49,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       keepRoot = DEFAULT_KEEP_ROOT,
       lazy = DEFAULT_LAZY,
       configPattern = DEFAULT_CONFIG_PATTERN,
-      log: logHmr = false
+      log: logHmr = false,
+      injectTypes = DEFAULT_INJECT_TYPES
     } = options || {}
 
     const virtualId = `virtual:onoxm-auto-router/${framework}`
@@ -77,6 +81,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         const projectRoot = resolvedConfig.root
         const formattedPagesDir = formatPagesDir(pagesDir)
 
+        isBuildCommand = resolvedConfig.command === 'build'
         setLoggerOptions({ mode: logHmr })
 
         const isTs = useTs(projectRoot)
@@ -85,8 +90,9 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         )
 
         // TS 项目：自动注入 vite-env.d.ts 类型声明，
-        // 让 `import { routes } from 'virtual:onoxm-auto-router/react'` 等命名导入通过 TS 检查
-        if (isTs) {
+        // 让 `import { routes } from 'virtual:onoxm-auto-router/react'` 等命名导入通过 TS 检查。
+        // 注入会改写用户受版本控制的文件，因此提供 injectTypes: false 关闭
+        if (isTs && injectTypes) {
           ensureVirtualModuleTypes(projectRoot)
         }
 
@@ -117,10 +123,20 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         controller.resolvePaths(projectRoot)
       },
       async buildStart() {
-        if (generationParams) {
-          await generateRoutesTemplate(generationParams).catch(err => {
+        if (!generationParams) return
+        try {
+          await generateRoutesTemplate(generationParams)
+        } catch (err) {
+          // dev 下容错：不该因为页面目录还没建好就阻塞 dev server
+          if (!isBuildCommand) {
             logError('Failed to generate routes:', err)
-          })
+            return
+          }
+          // build 下不容错：吞掉错误会让产物里只剩一句占位注释
+          // （`// routes not ready yet`），而 `vite build` 依然以退出码 0 成功
+          // —— 路由全空、运行时报错，且「配置写错了」与「路由是空的」之间的
+          // 因果链被切断。让构建直接失败，把错误交回给用户
+          throw err
         }
       },
       resolveId(id) {

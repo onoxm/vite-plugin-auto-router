@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { LruMap } from './lru-map'
-import { logError } from './logger'
+import { logError, warn } from './logger'
 import { normalizePathWithWindows } from './path'
 
 const MAX_CACHE_SIZE = 100
@@ -19,6 +19,9 @@ export async function readFileWithCache(filePath: string): Promise<string> {
 
 export function clearFileCache(): void {
   fileContentCache.clear()
+  // 目录跳过提示的去重集合一并清空：清缓存语义上是「回到初始状态」，
+  // 测试也需要在同一进程内重复验证提示行为
+  warnedIgnoredDirectories.clear()
 }
 
 export function invalidateFileCache(filePath: string): void {
@@ -26,11 +29,25 @@ export function invalidateFileCache(filePath: string): void {
   fileContentCache.delete(normalized)
 }
 
-const IGNORED_DIRECTORIES = new Set([
+/**
+ * 依赖 / VCS / 编辑器目录 —— 跳过它们没有任何歧义，不需要提示
+ */
+const ALWAYS_IGNORED_DIRECTORIES = [
   'node_modules',
   '.git',
   '.hg',
   '.svn',
+  '.github',
+  '.vscode',
+  '.idea'
+] as const
+
+/**
+ * 构建产物 / 测试目录 —— 名字与「页面」语义无关，被跳过时**完全静默**：
+ * 用户把验收页放进 `views/test/` 时，路由会凭空消失且没有任何日志。
+ * 命中的目录因此会被收集起来提示一次（见 `warnSkippedDirectories`）。
+ */
+const CONTENT_UNRELATED_DIRECTORIES = [
   'dist',
   'build',
   'out',
@@ -42,14 +59,46 @@ const IGNORED_DIRECTORIES = new Set([
   '__tests__',
   '__test__',
   'tests',
-  'test',
-  '.github',
-  '.vscode',
-  '.idea'
+  'test'
+] as const
+
+const IGNORED_DIRECTORIES = new Set<string>([
+  ...ALWAYS_IGNORED_DIRECTORIES,
+  ...CONTENT_UNRELATED_DIRECTORIES
 ])
+
+/**
+ * 跳过时会提示的目录名
+ * @description 从上面那份清单**派生**，不另设维护点：带 `.` 前缀的目录按
+ *              「隐藏目录」的通用约定处理（用户不会把页面放进去），其余才提示。
+ */
+const NOTICEABLE_IGNORED_DIRECTORIES = new Set<string>(
+  CONTENT_UNRELATED_DIRECTORIES.filter(name => !name.startsWith('.'))
+)
 
 function isIgnoredDirectory(name: string): boolean {
   return IGNORED_DIRECTORIES.has(name) || name.startsWith('.')
+}
+
+/** 已提示过的被忽略目录（归一化绝对路径），避免每次 HMR 重建都刷同样的日志 */
+const warnedIgnoredDirectories = new Set<string>()
+
+/**
+ * 提示因目录名规则被跳过的目录
+ * @description 只提示「内容无关名字」那一批（`test` / `build` / `dist` …），
+ *              `node_modules` 这类跳过是显然的、不提示；同一路径只提示一次。
+ */
+function warnSkippedDirectories(dirs: string[]): void {
+  const fresh = dirs.filter(dir => !warnedIgnoredDirectories.has(dir))
+  if (fresh.length === 0) return
+  for (const dir of fresh) warnedIgnoredDirectories.add(dir)
+  warn(
+    `Skipped ${fresh.length} director${
+      fresh.length === 1 ? 'y' : 'ies'
+    } by name: ${fresh.join(
+      ', '
+    )}. These directory names are always ignored — rename them if they contain pages.`
+  )
 }
 
 export interface ParsedFilePattern {
@@ -162,6 +211,9 @@ export async function globMulti<G extends string>(
     result[key] = []
   }
 
+  /** 因目录名规则被跳过的目录（只收会提示的那批），扫描结束后统一提示一次 */
+  const skippedDirs: string[] = []
+
   async function scanDir(dir: string) {
     try {
       const entries = await fs.promises.readdir(dir, { withFileTypes: true })
@@ -171,6 +223,8 @@ export async function globMulti<G extends string>(
         if (entry.isDirectory()) {
           if (!isIgnoredDirectory(entry.name)) {
             subDirPromises.push(scanDir(fullPath))
+          } else if (NOTICEABLE_IGNORED_DIRECTORIES.has(entry.name)) {
+            skippedDirs.push(normalizePathWithWindows(fullPath))
           }
         } else if (entry.isFile()) {
           const normalized = normalizePathWithWindows(fullPath)
@@ -194,5 +248,15 @@ export async function globMulti<G extends string>(
   }
 
   await scanDir(cwd)
+  warnSkippedDirectories(skippedDirs)
+
+  // 排序：结果顺序必须与 readdir 的返回顺序解耦。生成流程遇到同名组件时用
+  // `_1` 后缀区分（generateUniqueComponentName），谁拿裸名取决于处理顺序，
+  // 而 Node 并未承诺 readdir 有序 —— 顺序一变，产物就会出现无意义差异
+  // （虚拟模块无谓重载、跨机器快照断言漂移）。
+  for (const key of Object.keys(result)) {
+    result[key].sort()
+  }
+
   return result as Record<G, string[]>
 }

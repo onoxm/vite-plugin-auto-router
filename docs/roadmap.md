@@ -151,7 +151,7 @@
 
 1. **改名不参与建树**：`buildTreeStructure` 按目录名推导的 path 找父子关系（`route-tree.ts:63`），`replacePath` 只在最后改写节点自身的 path。父子关系建立在**原名**上，改名不会重排树。
 2. **子路由自动跟随**：建树后子节点存的是相对段（`route-tree.ts:96` 的 `currentRoute.path = pathParts[pathParts.length - 1]`），父节点改名后子路径自然变成 `/b/...`，无需额外处理 —— 这也解释了为什么 `wrap` 今天能靠 `path` 改名而不碰子路由。
-3. **改名引发的冲突检测不到**：重复检测跑在改名之前（`hasDuplicateProperty` 比对的是目录名推导的 path）。若两条路由通过 `path` 改成同一个值，插件不会报错，只能等 React Router / vue-router 在运行时报。这是**既有行为**，0.11.x 不改，但要在 README 点明，避免用户在 `(a)/x` + `(b)/x` + `path` 组合下踩坑。
+3. **改名引发的冲突检测不到**：重复检测跑在改名之前（`assertNoDuplicatePaths` 比对的是目录名推导的 path）。若两条路由通过 `path` 改成同一个值，插件不会报错，只能等 React Router / vue-router 在运行时报。这是**既有行为**，0.11.x 不改，但要在 README 点明，避免用户在 `(a)/x` + `(b)/x` + `path` 组合下踩坑。
 
 对**分组目录**的布局要单独说一句：它没有目录名派生的 path，此时配置里的 `path` 等于**显式指定一个 URL 段**（`(user)/__layout__.config.ts` 写 `path: '/user'`，效果等价于 `user/__layout__`）。这是个有用的逃生口；但 `[currentPath]` 占位符在无派生路径时会退化成空串，建议**直接报错**而不是静默拼接。
 
@@ -238,7 +238,7 @@ Vue 侧：**不占段**的布局对应 `{ path: '', component: MarketingLayout, 
 - **建树**：`route-tree.ts` 的 `buildTreeStructure` 按 `path.split('/')` 找父路由，而分组节点没有 `path`、进不了 path 索引：
   - A：建树时用「虚拟 path」（`/(marketing)/pricing`）参与索引，输出阶段由 `processSingleRoute` 剥掉 `(...)` 段
   - B：先按分组链预分组，每组内部走现有建树逻辑，最后把布局节点插到组根
-  - **倾向 A**，改动集中在建树/输出两处。两个易踩点：① 分组没有页面文件、不会自然出现在扁平数组里，必须**额外合成**分组节点，否则 `routeMap.get('/(marketing)')` 取不到父节点、子路由会被误挂到顶层；② `hasDuplicateProperty(routes, 'path')` 若比对虚拟 path，会**漏掉** `(a)/x` 与 `(b)/x` 的冲突 —— 重复检测必须放在剥离分组段之后、用最终 path 做
+  - **倾向 A**，改动集中在建树/输出两处。两个易踩点：① 分组没有页面文件、不会自然出现在扁平数组里，必须**额外合成**分组节点，否则 `routeMap.get('/(marketing)')` 取不到父节点、子路由会被误挂到顶层；② `assertNoDuplicatePaths` 若比对虚拟 path，会**漏掉** `(a)/x` 与 `(b)/x` 的冲突 —— 重复检测必须放在剥离分组段之后、用最终 path 做
   - **普通目录（占段）的 `__layout__` 不走虚拟 path** —— 建树沿用现有逻辑，产物是 `single` 形状加上父节点的 `element` 与布局配置，改动面小 —— 建议**先只做这一半**：它就能支撑 `wrap` 迁移，风险最小；分组那一半随后加
 - **`routes-builder.ts`**：`normalizePath` / `replaceBracketsWithColon` 之后新增分组段过滤；`isRoot` 判定不受影响。
 - **模板与类型**：`templates.ts` / `src/virtual.d.ts` 若需新增字段需同步；`preview.ts` 的 `log: 'tree'` 输出要能显示布局与分组节点。
@@ -714,3 +714,4 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - 包边界（是否拆包、符号放根入口还是放子路径）的判定规则见「发布形态：分层与包边界（参照 UnoCSS）」一节 —— 它同时约束 0.12.x 的子入口位置与 0.13.x 的发布形态
 - `docs/project-summary.md` 的失实之处（测试文件数、`peerDependencies` 声明、HMR 防抖值）已于 2026-09-20 随 P3 校订完毕；这类数值（文件数、常量值）最容易随改动漂移，后续改完建议顺手核对
 - `docs/plugin-optimization.md` 的 **P4（2026-09-20 复审 → 2026-09-26 修复完毕）** 清了 11 项，靶子是「测试真实性 / 发布链路 / 类型与运行时一致性」。其中两条曾与本路线图的动工前提直接相关，现已闭环：**`createPlugin.test.ts`（不导入源码的复刻测试）已删除**，HMR 行为改由直接导入真源码的 `hmr-controller.test.ts` 覆盖（18 用例，假定时器）；**发布链路门禁已生效** —— 根脚本 `prepublish` 更名 `preflight`、`packages/plugin` 的 `prepublishOnly` 指向它（注意 pnpm 11+ 的原生 `publish` 会执行 `prepublishOnly` **与** `prepublish`，与 npm 相反）。0.11.x 可以按计划动工
+- **P5 第三轮回审（2026-09-26 复审 → 同日修复完毕）** 清了 7 项（起初误记为 8 项），靶子是「失败可观测性」与「同一类问题只修了一处的漏网」。与本路线图的关系已闭环：**P5-1**（`buildStart` 吞掉生成失败 → `vite build` 产出空路由仍报成功）已改为 build 下抛错中止；**P5-5 / P5-6**（组件名后缀依赖遍历顺序、类型注入会改用户源码树）已分别用「`globMulti` 出口排序」与「`injectTypes: false` 开关（默认 `true` 保持兼容）」定下口径 —— 0.11.x 动「分组 + 布局」的产物形态时请沿用这两个口径（产物顺序必须确定、类型注入必须可关）。其余 4 项（`indexExts` 死字段、报错信息不可定位、忽略目录未文档化、路径子串替换）与版本计划无耦合，已一并清掉

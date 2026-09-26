@@ -74,6 +74,19 @@ autoRouter({ log: 'tree' }) // 如果需要预览
   - 嵌套文件夹中必须是 `index.vue` 才会被视为页面（如 `src/views/a/b/index.vue`）
 - **普通组件**：嵌套文件夹中非 `index.vue` 的文件（如 `src/views/a/b.vue`）
 
+### 被忽略的目录
+
+扫描 `pagesDir` 时会跳过下面这些目录名（以及所有以 `.` 开头的目录），**其中的页面不会生成路由**：
+
+| 类别            | 目录名                                                                                                          |
+| --------------- | --------------------------------------------------------------------------------------------------------------- |
+| 依赖 / 版本控制 | `node_modules`、`.git`、`.hg`、`.svn`、`.github`、`.vscode`、`.idea`                                            |
+| 构建产物 / 测试 | `dist`、`build`、`out`、`.next`、`.nuxt`、`.cache`、`.turbo`、`.vite`、`test`、`tests`、`__tests__`、`__test__` |
+
+第二类目录名与「页面」语义无关，因此**被跳过时会输出一条 warn 提示**（列出被跳过的目录，同一目录只提示一次）；`node_modules` 这类跳过是显然的，不提示。
+
+> 目录名规则不可关闭。若确实需要把页面放在名为 `test` / `build` 的目录下，请改用别的名字（如 `views/acceptance/`）。
+
 ### React 项目
 
 #### 安装依赖
@@ -568,6 +581,7 @@ export const routes: RouteRecordRaw[] = [
 | `lazy`          | `boolean`                   | `true`                         | 是否启用懒加载                                                                          |
 | `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                            |
 | `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览：`'tree'` 输出可读树形结构，`'json'` 输出格式化（2 空格缩进）的 JSON |
+| `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件  |
 
 #### log 使用示例
 
@@ -643,6 +657,8 @@ export default defineConfig({
 | `src/vite-env.d.ts` 和根目录都有          | 优先处理 `src/` 下那个，根目录文件不碰           |
 | 都不存在                                  | 在 `src/` 下创建 `vite-env.d.ts`，写入 reference |
 | 任何异常                                  | 仅 warn，不抛错，不阻塞 Vite 启动                |
+
+> 注入会改写你受版本控制的文件。若不想让插件动你的源码树，设置 `injectTypes: false`（此时需要自行声明虚拟模块类型）。
 
 ### 页面配置
 

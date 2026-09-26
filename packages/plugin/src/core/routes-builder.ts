@@ -8,18 +8,18 @@
  *              路由树构建与格式化逻辑在 ./route-tree.ts 中。
  */
 
-import {
-  extractIdentifier,
-  hasDuplicateProperty,
-  replaceBracketsWithColon
-} from '../utils'
+import { extractIdentifier, replaceBracketsWithColon } from '../utils'
 import {
   formatPageModule,
   getCompPathFromConfig,
   getRawPathFromConfig,
   normalizePath
 } from './route-paths'
-import { handleRootRoute, processRoutes } from './route-tree'
+import {
+  assertNoDuplicatePaths,
+  handleRootRoute,
+  processRoutes
+} from './route-tree'
 import type { PageConfigBase } from './scanner'
 
 // ============================================================
@@ -174,8 +174,7 @@ export const formatRoutes = (
 ): RouteObject[] => {
   if (routes.some(r => r.isRoot)) return handleRootRoute(routes, config)
 
-  if (hasDuplicateProperty(routes, 'path'))
-    throw new Error('There cannot be duplicate paths in a route')
+  assertNoDuplicatePaths(routes, config)
 
   return processRoutes(routes, config)
 }

@@ -128,17 +128,35 @@ export const formatFunction = <T extends Record<string, unknown>>(
   return result
 }
 
-export const hasDuplicateProperty = <T>(
+export interface DuplicatePropertyConflict<T> {
+  /** 重复出现的属性值 */
+  value: T[keyof T]
+  /** 持有该值的全部条目（按原顺序），长度必然 ≥ 2 */
+  items: T[]
+}
+
+/**
+ * 找出首个出现重复的属性值及其全部命中项
+ * @description 只回答「有没有重复」的写法拿不到是哪个值重复，于是报错消息里
+ *              既没有值、也没有来源，用户无从定位。这里返回冲突值与命中项，
+ *              交由调用方拼出可定位的信息（见 `assertNoDuplicatePaths`）。
+ * @returns 无重复时返回 null
+ */
+export const findDuplicateProperty = <T>(
   items: T[],
   propName: keyof T
-): boolean => {
-  const seen = new Set<T[keyof T]>()
+): DuplicatePropertyConflict<T> | null => {
+  const groups = new Map<T[keyof T], T[]>()
   for (const item of items) {
     const value = item[propName]
-    if (seen.has(value)) return true
-    seen.add(value)
+    const group = groups.get(value)
+    if (group) group.push(item)
+    else groups.set(value, [item])
   }
-  return false
+  for (const [value, group] of groups) {
+    if (group.length > 1) return { value, items: group }
+  }
+  return null
 }
 
 export const replaceBracketsWithColon = (path: string): string => {

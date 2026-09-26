@@ -48,6 +48,14 @@ export interface OnoVitePluginOptionsBase {
    * @default false
    */
   log?: LogMode
+  /**
+   * Inject the virtual module type reference
+   * (`/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />`) into the
+   * project's `vite-env.d.ts` automatically. Set to `false` to keep the plugin
+   * from touching files in your source tree.
+   * @default true
+   */
+  injectTypes?: boolean
 }
 
 /**
