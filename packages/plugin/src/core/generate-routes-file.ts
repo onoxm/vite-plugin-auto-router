@@ -6,13 +6,8 @@ import {
   type LogMode,
   useTs
 } from '../utils'
-import { reactAdapter, vueAdapter } from './framework-adapters'
+import { frameworkAdapters } from './framework-adapters'
 import { generateRoutes } from './generator'
-
-const FRAMEWORK_ADAPTERS = {
-  react: reactAdapter,
-  vue: vueAdapter
-} as const
 
 export interface GenerateRoutesTemplateParams {
   framework: 'react' | 'vue'
@@ -69,7 +64,7 @@ export const generateRoutesTemplate = async ({
     isTs,
     keepHome,
     keepRoot,
-    config: FRAMEWORK_ADAPTERS[framework],
+    config: frameworkAdapters[framework],
     configPattern,
     resolvedPagesDir,
     projectRoot,

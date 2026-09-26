@@ -145,14 +145,14 @@ Generated route structure:
 ```typescript
 // virtual:onoxm-auto-router/react
 import type { RouteObject } from 'react-router'
-import Pages404 from './pages/404.tsx'
-import Pages from './pages/index.tsx'
-import PagesRoot from './pages/__root__.tsx'
-import PagesUser from './pages/user/index.tsx'
-import PagesUserId from './pages/user/[id]/index.tsx'
+import Pages404 from '../pages/404.tsx'
+import Pages from '../pages/index.tsx'
+import PagesRoot from '../pages/__root__.tsx'
+import PagesUser from '../pages/user/index.tsx'
+import PagesUserId from '../pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children'> & {
+  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
     type?: 'single' | 'wrap'
   }
 >
@@ -217,14 +217,14 @@ Generated route structure:
 ```typescript
 // virtual:onoxm-auto-router/react
 import type { RouteObject } from 'react-router'
-import Pages404 from './pages/404.tsx'
-import Pages from './pages/index.tsx'
-import PagesRoot from './pages/__root__.tsx'
-import PagesUser from './pages/user/index.tsx'
-import PagesUserId from './pages/user/[id]/index.tsx'
+import Pages404 from '../pages/404.tsx'
+import Pages from '../pages/index.tsx'
+import PagesRoot from '../pages/__root__.tsx'
+import PagesUser from '../pages/user/index.tsx'
+import PagesUserId from '../pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children'> & {
+  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
     type?: 'single' | 'wrap'
   }
 >
@@ -432,10 +432,10 @@ Generated route structure:
 ```typescript
 // virtual:onoxm-auto-router/vue
 import type { RouteRecordRaw } from 'vue-router'
-import Views404 from './views/404.vue'
-import ViewsHome from './views/home/index.vue'
-import ViewsUser from './views/user/index.vue'
-import ViewsUserId from './views/user/[id]/index.vue'
+import Views404 from '../views/404.vue'
+import ViewsHome from '../views/home/index.vue'
+import ViewsUser from '../views/user/index.vue'
+import ViewsUserId from '../views/user/[id]/index.vue'
 
 type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
@@ -504,10 +504,10 @@ Generated route structure:
 ```typescript
 // virtual:onoxm-auto-router/vue
 import type { RouteRecordRaw } from 'vue-router'
-import Views404 from './views/404.vue'
-import ViewsHome from './views/home/index.vue'
-import ViewsUser from './views/user/index.vue'
-import ViewsUserId from './views/user/[id]/index.vue'
+import Views404 from '../views/404.vue'
+import ViewsHome from '../views/home/index.vue'
+import ViewsUser from '../views/user/index.vue'
+import ViewsUserId from '../views/user/[id]/index.vue'
 
 type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {

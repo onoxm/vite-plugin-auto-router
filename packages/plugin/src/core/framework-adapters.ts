@@ -105,3 +105,13 @@ export const vueAdapter: GeneratorConfig = {
   formatTemplate: formatVueTemplate,
   generateImportList: generateVueImportList
 }
+
+/**
+ * 框架 → adapter 映射。
+ * 框架相关的差异（组件扩展名、componentKey 等）只有 adapter 这一个维护点，
+ * 生成流程与 HMR 文件过滤都必须经此表取用，不得各自维护副本。
+ */
+export const frameworkAdapters: Record<'react' | 'vue', GeneratorConfig> = {
+  react: reactAdapter,
+  vue: vueAdapter
+}

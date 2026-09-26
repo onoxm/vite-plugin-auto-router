@@ -36,7 +36,7 @@ ono-auto-router/
 | `@ono-auto-router/vue-test`      | `apps/vue-test`       | Vue + TS 集成示例（views 目录 + meta 配置）               |
 | `@ono-auto-router/react-js-test` | `apps/react-js-test`  | JS 项目集成示例（meta 配置）                              |
 | `@ono-auto-router/vue-js-test`   | `apps/vue-js-test`    | JS 项目集成示例（默认配置模式）                           |
-| `@ono-auto-router/test`          | `packages/test`       | 30 个 Vitest 测试文件，覆盖插件各层                       |
+| `@ono-auto-router/test`          | `packages/test`       | 40 个 Vitest 测试文件，覆盖插件各层                       |
 
 ## 核心能力
 
@@ -98,7 +98,7 @@ ono-auto-router/
 v0.10.0 起虚拟模块是唯一的输出模式（`virtualModule` 等开关选项已移除），工作方式如下：
 
 - `resolveId` 把 `virtual:onoxm-auto-router/{react|vue}` 映射到内部路径（如 `src/router/autoRouter.tsx`，该路径同时是生成代码中相对 import 的基准），`load` 返回内存中的生成代码
-- `buildStart` 首次生成；文件变更通过 Vite `hotUpdate` 钩子调度重建（`type` 为 `create` / `update` / `delete` 三类事件全覆盖，页面文件新增/删除因此对插件可见）：200ms 防抖（内部固定值 `HMR_DEBOUNCE_MS`，不作为用户选项暴露）→ 失效对应文件内容缓存 → 增量重生成 → 仅当生成代码与上一轮不同时才通过 `devServer.reloadModule` 重载虚拟模块；生成期间的再次变更会被排队，待当前生成结束后合并处理
+- `buildStart` 首次生成；文件变更通过 Vite `hotUpdate` 钩子调度重建（`type` 为 `create` / `update` / `delete` 三类事件全覆盖，页面文件新增/删除因此对插件可见）：100ms 防抖（内部固定值 `HMR_DEBOUNCE_MS`，不作为用户选项暴露）→ 失效对应文件内容缓存 → 增量重生成 → 仅当生成代码与上一轮不同时才通过 `devServer.reloadModule` 重载虚拟模块；生成期间的再次变更会被排队，待当前生成结束后合并处理
 - 增量删除处理：文件从磁盘消失后，扫描器会从缓存移除其路由条目与组件名；配置文件删除/重解析时，通过 import 归属索引（`configImportOwners`，记录每个 import 被哪些配置文件引用）清理不再被任何文件引用的 import 条目，仍被其他配置文件引用的 import 保留
 - `configureServer` 只捕获 dev server 引用，**不返回任何函数**：Vite 会在中间件安装完成后立即调用 `configureServer` 返回的 post hook（其设计用途是注册自定义中间件，而非 server 关闭清理），若在其中置空 `devServer` 或执行清理，启动后 HMR 将完全失效（曾因此引发 `devServer` 始终为 null、虚拟模块永不重载的 bug）
 - 组件内容编辑通常不改变路由表（生成代码逐字节相同），此时 `hotUpdate` 不返回过滤结果、不拦截 Vite 默认 HMR 流程，React/Vue 组件的 Fast Refresh 正常生效、不触发整页刷新；注意 `server.hmr: false` 时 Vite 不派发 `hotUpdate`，dev 期间路由变更需重启 dev server
@@ -152,14 +152,15 @@ react-core 与 vue-core 的价值在于对照：它们用 `import.meta.glob` 手
 
 ## 测试
 
-测试集中在 `packages/test`，Vitest + node 环境，共 30 个测试文件，通过相对路径直接导入 `packages/plugin/src` 源码：
+测试集中在 `packages/test`，Vitest + node 环境，共 40 个测试文件，通过相对路径直接导入 `packages/plugin/src` 源码：
 
-| 目录                     | 数量 | 覆盖点                                                                                                          |
-| ------------------------ | ---- | --------------------------------------------------------------------------------------------------------------- |
-| `__tests__/core/`        | 11   | scanner（含缓存）、generator、routes、templates、preview、hydrate-fallback、多配置 import、full-flow 等         |
-| `__tests__/parser/`      | 9    | 配置解析流程、lib 配置、import 依赖与函数、异步解析、函数压缩                                                   |
-| `__tests__/utils/`       | 8    | helpers、path、identifier 提取、分号与尾逗号处理、minify 参考实现、fix109 回归                                  |
-| `__tests__/vite-plugin/` | 2    | ensure-virtual-types 类型注入；createPlugin 测试以复刻逻辑的方式验证 HMR 文件过滤与防抖调度概念，不导入插件源码 |
+| 目录                     | 数量 | 覆盖点                                                                                                                                            |
+| ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `__tests__/core/`        | 14   | scanner（含缓存）、generator、routes、templates、preview、hydrate-fallback、多配置 import、相对说明符、顶层定义重命名、模板正则缓存、full-flow 等 |
+| `__tests__/parser/`      | 10   | 配置解析流程、lib 配置、import 依赖与函数、异步解析、函数压缩、顶层扫描                                                                           |
+| `__tests__/utils/`       | 11   | helpers、path、identifier 提取、分号与尾逗号处理、minify 参考实现、scan-state、logger、LruMap、fix109 回归                                        |
+| `__tests__/vite-plugin/` | 4    | ensure-virtual-types 类型注入、虚拟模块自引用解析、多入口契约；createPlugin 测试以复刻逻辑的方式验证 HMR 文件过滤与防抖调度概念，不导入插件源码   |
+| `__tests__/scripts/`     | 1    | 构建产物后处理（`scripts/dts-postprocess.ts`）：注释剥离、正则字面量边界、`virtual.d.ts` 拷贝                                                     |
 
 运行方式：根目录 `pnpm test`（CI 模式）或 `pnpm test:ui`（浏览器界面）。
 
@@ -167,12 +168,12 @@ react-core 与 vue-core 的价值在于对照：它们用 `import.meta.glob` 手
 
 ## 工程化配置
 
-- 构建：`packages/plugin/vite.config.ts` 库模式多入口（`index` / `react` / `vue`，ES 单格式），外部化 vite / node: / react-router / vue-router；`vite-plugin-dts` 生成类型声明并在 `afterBuild` 拷贝 `virtual.d.ts`；terser 压缩（`drop_debugger: true`，`format.comments: false`）。声明产物经后处理：仅保留含 `OnoVitePluginOptionsBase` 声明的文件中的 JSDoc（供 IDE 悬停提示），其余 `.d.ts` 注释全部剥离
+- 构建：`packages/plugin/vite.config.ts` 库模式多入口（`index` / `react` / `vue`，ES 单格式），外部化 vite / node: / react-router / vue-router；`vite-plugin-dts` 生成类型声明并在 `afterBuild` 调用 `scripts/dts-postprocess.ts` 做产物后处理（拷贝 `virtual.d.ts` + 注释剥离）；terser 压缩（`drop_debugger: true`，`format.comments: false`）；输出目录由 Vite lib 模式默认的 `emptyOutDir` 清空，构建脚本无 `rimraf` 前置命令。声明产物经后处理：仅保留含 `OnoVitePluginOptionsBase` 声明的文件中的 JSDoc（供 IDE 悬停提示），其余 `.d.ts` 注释全部剥离
 - 工具链版本：Vite 8、React 19 / React Router 7、Vue 3.5 / Vue Router 4、TypeScript 6、pnpm 11.24
 - 格式化：oxfmt，单引号、无分号、printWidth 80、LF，忽略 dist 与 lockfile；根命令 `pnpm fmt`
 - 提交规范：commitlint 扩展 `@commitlint/config-conventional`，配合 commitizen / cz-git 提供中文交互式提交（`pnpm commit`）
 - TypeScript：`tsconfig.node.json`（插件与工具链，ES2023 + bundler resolution）、`tsconfig.app.react.json` / `tsconfig.app.vue.json`（两类示例应用，严格模式）
-- 根脚本：`dev:react-test` / `dev:vue-test` / `dev:react-js-test` / `dev:vue-js-test` / `dev:react-core` / `dev:vue-core`、`build:lib`、`publish:lib`、`test`、`test:ui`、`fmt`、`commit`
+- 根脚本：`dev:react-test` / `dev:vue-test` / `dev:react-js-test` / `dev:vue-js-test`（示例应用）、`build`（构建 plugin）、`test` / `test:watch` / `test:ui` / `test:coverage`、`fmt`、`commit`（commitizen）、`changeset` / `version-package` / `release`；其中 `release` 会先显式执行 `prepublish`（fmt + 覆盖率 + 构建），否则发布链路没有质量门禁（`prepublish` 这个生命周期名在 `npm publish` 时并不会自动触发）
 
 ## 当前状态与注意事项
 

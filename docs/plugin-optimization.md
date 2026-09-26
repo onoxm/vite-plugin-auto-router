@@ -1,42 +1,201 @@
 # plugin 子包优化建议
 
-> 审查对象：`packages/plugin`（`@onoxm/vite-plugin-auto-router` v0.10.0）
-> 审查范围：`src/` 全部源码（core / parser / utils / vite-plugin 四层）、`vite.config.ts`、`package.json`、`README.md` / `README.zh-CN.md`、`dist/` 构建产物
+> 审查对象：`packages/plugin`（`@onoxm/vite-plugin-auto-router` v0.10.2）
+> 审查范围：`src/` 全部源码（core / parser / utils / vite-plugin 四层）、`vite.config.ts`、`scripts/`、`package.json`、`README.md` / `README.zh-CN.md`、`dist/` 构建产物
 > 结论：整体质量良好——零依赖手写 tokenizer/parser、按 `projectRoot` 隔离的缓存、增量重建 + 虚拟模块 + `hotUpdate` HMR 的设计都成立，注释把「为什么」写得比较清楚。
 >
-> **当前状态（2026-09-13）**：P0 三条、P1-4 ~ P1-7、P2-9 / P2-10 已修复并验证，见文末「已修复记录」；P2-8 经基准实测判定为负优化，**不采纳**（见附录二）；**剩余待处理项只有 P3**。
-
-## 待处理总览
-
-| 级别 | 编号 | 问题                               | 影响面         |
-| ---- | ---- | ---------------------------------- | -------------- |
-| P3   | 1–9  | 可维护性 / 工程化 / 文档一致性若干 | 见下方 P3 表格 |
-
-> P2 三条的处置：
+> **当前状态（2026-09-20）**：P0–P3 已全部处理完毕，改动与验证见「已修复记录」；两项经评估后不采纳的方案见附录一（单文件打包）与附录二（正则缓存 key）。
 >
-> - **P2-9**（`LruMap` 淘汰 O(n) 且同毫秒并列）→ 已改为 Map 插入序真 LRU，淘汰 O(1)。
-> - **P2-10**（`scanTopLevel` 循环内 `slice(pos)` 复制剩余整串）→ 已改为带偏移的 `startsWith`，零拷贝。
-> - **P2-8**（正则缓存 key 改哈希）→ **不采纳**。实测在同规模下哈希比 `keys.join('|')` 慢，1200 个 key 时慢 **2.84 倍**，理由与数据见「附录二」。
+> **P4 第二轮回审（2026-09-20）**：换视角重审后新发现 **11 项待处理**，见「待处理项（P4）」。这一轮的靶子不是源码正确性，而是**测试真实性、发布链路、类型与运行时的一致性**——前三批都没覆盖到的面。其中 3 项已用临时 vitest 用例实测复现（含两处功能 bug 与一处与实现相反的测试断言）。
+
+## 总览
+
+| 批次 | 编号 | 内容                                                                                                      | 状态                                           |
+| ---- | ---- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| P0   | 1–3  | 类型声明链断裂、`peerDependencies` 未声明、`.d.ts` 内联 `import('rolldown')`                              | 已修复（2026-09-13）                           |
+| P1   | 4–7  | 日志双重前缀、lazy 裸模块、字符串字面量内替换、路径前缀按子串剥离                                         | 已修复（2026-09-13）                           |
+| P2   | 8–10 | 正则缓存 key 改哈希、`LruMap` 淘汰 O(n)、`slice` 复制剩余整串                                             | P2-9 / P2-10 已修复；P2-8 **不采纳**（附录二） |
+| P3   | 1–9  | 循环依赖、`any`、双来源常量、构建脚本内联、`rimraf`、死字段、`exports` 与包元数据、README 失实            | 已修复（2026-09-20）                           |
+| P4   | 1–11 | 测试复刻逻辑已与实现背离、混合导入丢 `default` 名、模板字面量被改写、发布门禁失效、若干死代码与类型不诚实 | **待处理**（2026-09-20 复审）                  |
 
 ---
 
-## P3 可维护性与工程化
+## 待处理项（P4）
 
-| #   | 位置                                                    | 问题                                                                                                                                                                                                      | 建议                                                                  |
-| --- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| 1   | `utils/minify-function.ts:1` ← `../parser`              | 循环依赖：`minify-function` 经 parser barrel 引 tokenizer，而 `parser/object-parser.ts:2` 又反手引 `../utils/minify-function`                                                                             | 让 `minify-function` 直接引 `../parser/tokenizer`，断开 barrel 中介环 |
-| 2   | `vite-plugin/createPlugin.ts:40`                        | `let devServer: any = null`                                                                                                                                                                               | 改为 `ViteDevServer`（`vite` 已是 peerDependency）                    |
-| 3   | `hmr-controller.ts:19` vs `framework-adapters.ts:69,87` | `HMR_COMPONENT_EXTS`（`hmr-controller.ts:134` 使用）与 adapter 的 `componentExts` 是同一份信息的两个来源，改一处漏一处                                                                                    | 由 adapter 单一提供，HMR 控制器从 adapter 取                          |
-| 4   | `vite.config.ts:20-103`                                 | 160 行 dts 后处理（`collectDtsFiles` / `stripComments` / `normalizeDts`）内联在构建配置里；`stripComments` 不识别正则字面量，`.d.ts` 中出现含引号的正则会误吞（当前风险低）                               | 抽到 `scripts/` 下的独立模块，并补正则字面量处理                      |
-| 5   | `package.json:44,48`                                    | `build: "rimraf dist && vite build"`，但 Vite lib 模式默认 `emptyOutDir` 已清空输出目录                                                                                                                   | 去掉 `rimraf` 依赖与前置命令                                          |
-| 6   | `parser/object-parser.ts:165,278`                       | `ProcessElementResult.isEmpty` 声明并赋值，但全仓库从未被读取                                                                                                                                             | 删除该字段                                                            |
-| 7   | `package.json:23-39`                                    | `exports` 里 `types` 条件排在 `import` 之后（TS 建议 `types` 优先）；缺 `default`；包级还缺 `sideEffects: false` / `repository` / `engines`                                                               | 调整条件顺序并补齐字段                                                |
-| 8   | `README.md` / `README.zh-CN.md` 各 4 处                 | 示例里的组件 import 用了 `./`：React 侧 `'./pages/404.tsx'`（两文件均 `:148,220`）、Vue 侧 `'./views/404.vue'`（`:435,507`）。路由文件位于 `src/router/`，相对 import 应为 `../`                          | React 改 `'../pages/404.tsx'`、Vue 改 `'../views/404.vue'`            |
-| 9   | `README.md` / `README.zh-CN.md` 各 4 处                 | 示例里的 `PageConfig` 是 `Omit<RouteObject, 'Component' \| 'element' \| 'children'>`（`:155,227`；Vue 侧同构），漏了 `'lazy'`——实际源码 `templates.ts:14` 已包含，hydrate 章节（`:317` 附近）的示例是对的 | 同步补上 `'lazy'`                                                     |
+> 第二轮回审（2026-09-20）。靶子换成**测试真实性、发布链路、类型与运行时的一致性** —— P0–P3 三轮都在看源码正确性，这三块一直没人碰。
+> 标「实测」的条目已用临时 vitest 用例复现，用例跑完即删；复现方式写在各条「验证」里。
+
+### P4-1 · `createPlugin.test.ts` 不导入源码、是复刻逻辑，且固化了与实现相反的断言
+
+该文件不 import 任何 `packages/plugin` 源码，而是在测试内**重写**了 `isRouteFile` / `scheduleRebuild` 两份实现。副本与真身已经背离 5 处：
+
+| 项         | 测试内的副本                            | 源码实际                                                                   |
+| ---------- | --------------------------------------- | -------------------------------------------------------------------------- |
+| 防抖值     | `HMR_DEBOUNCE_MS = 200`（第 4 行）      | `utils/constants.ts` 为 **100**                                            |
+| 忽略规则   | 6 条                                    | `HMR_IGNORE_PATTERNS` **7 条**（多 `/Thumbs\.db$/`）                       |
+| 组件扩展名 | 硬编码 7 个，与 framework 无关          | `frameworkAdapters[framework].componentExts`（React 只有 `.tsx` / `.jsx`） |
+| 目录归属   | `filePath.startsWith(resolvedPagesDir)` | `isUnderDirectory()`（`path.relative` + `..` 判定）                        |
+| 重入保护   | 无                                      | `isGenerating` + `pendingChangedFiles`；每轮调 `invalidateCache(file)`     |
+
+**实测反例**（真身返回值与测试断言相反）：
+
+- `scheduleRebuild('/project/src/views-something/about.vue')` → 实际 **`false`**；而 `createPlugin.test.ts:136` 断言 **`true`**
+- React 下 `scheduleRebuild('/project/src/pages/home/index.vue')` → 实际 **`false`**；测试的 `ALLOWED_EXTS` 会判 `true`
+
+**为什么要紧**：P3-3 刚把组件扩展名统一到 adapter，这个测试**对此完全无感**——它跑的是副本。这类测试提供的是「安心的错觉」：绿着，但测的不是产品代码。
+
+**建议**：改为直接 import `createHmrController`。它本来就是为可测而设计的（`HmrControllerOptions` 注入 `generate` / `invalidateCache` / `getResolvedParams`，源码注释写着「便于未来 mock 测试」），配合 `vi.useFakeTimers()` 即可覆盖防抖、重入与缓存失效。
+
+**验证**：改造后把 `HMR_DEBOUNCE_MS` 改错应能让用例变红；`views-something` 断言 `false`；React 下 `.vue` 断言 `false`。
+
+### P4-2 · 混合导入 `import default, { named }` 丢失 default 名
+
+`parser/top-level-scanner.ts:111` 的分支只看 `{` 与 `from` 的先后：
+
+```ts
+if (braceIdx >= 0 && (fromIdx < 0 || braceIdx < fromIdx)) {
+  // 只解析 { ... } 内的命名导入
+} else if (/* namespace */) {
+} else {
+  // 处理 default 的分支在这里 —— 对混合形式不可达
+}
+```
+
+对 `import React, { lazy } from 'react'`，`braceIdx < fromIdx` 恒成立 → 走命名分支，`React` 被丢弃；而 144–178 行那段专门处理「default 后跟 `, { named }`」的 `else` 分支**永远不会执行**。
+
+**实测**：`scanTopLevel("import React, { lazy } from 'react'")` → `imports.get('React')` 为 `undefined`；对照组 `import React from 'react'` 正常。
+
+**影响**：`templates.ts:152` 的 `import ${defaultName}, { ${namedPart} }` 分支同样走不到（同一条语句里拿不到 default）。用户配置里写 `import React, { lazy } from 'react'` 时，`React` 不会出现在生成的路由文件中，而那里可能正经引用着它。
+
+**修法**：在命名分支之前补一步——`afterImport` 处若是标识符且其后跟 `,`，先按 `kind: 'default'` 记入 `result.imports`，再解析 `{ ... }`。
+
+**验证**：加用例断言 `imports.get('React')` 存在且 `kind === 'default'`。
+
+### P4-3 · `minifyFunctionSource` 会改写多行模板字面量的内容
+
+`utils/minify-function.ts:359` 逐行剥离行注释，但没带上跨行的字符串状态：
+
+```ts
+for (const rawLine of lines) {
+  const line = stripLineComment(rawLine.trim()).trim()   // ← 缺 state.inString
+  if (!line) continue
+```
+
+同一函数的 376 行却用了 `prevState.inString` 支持跨行字符串——说明这是预期能力，只是没用在剥注释这一步。
+
+**实测**（输入为函数体）：
+
+```js
+function () {
+  const t = `a
+// b
+c`
+  return t
+}
+```
+
+输出：``function () { const t = `a; c` return t; }`` —— **`// b` 被删、还多插了一个分号**。注意这不是「注释漏删」，而是**模板字符串内容被静默改写**。
+
+**验证**：加用例断言输出中保留多行模板字面量的原始文本。
+
+### P4-4 · `RouteObject.path` 声明必填，代码却处处兜底
+
+`core/routes-builder.ts:50` 声明 `path: string`（必填），但：
+
+- `core/route-transforms.ts:107` 构造 `{ [indexKey]: indexValue, [componentKey]: comp, ...rest }`；React 下 `indexKey` 是 `index` → 产出 `{ index: true, element }`，**没有 `path`**
+- `core/preview.ts:60` 用 `route.path || '/'`、`:166` 用 `route.path ?? ''` 兜空值
+
+类型说必填、实现却在兜，按「可空字段要类型诚实」的口径应写成 `path?: string`，让编译器把需要处理缺省的读点全指出来。
+
+**可达性（如实记录）**：我**没有**构造出端到端可触发的场景——`processSingleRoute` 会先把非 `wrap` 路由的 `element` 搬到 `path: ''` 的 index 子路由上，于是 `removeEmptyChildren` 走到该分支的前提（`element` 尚在 + `children` 非空）难以成立。因此本条是**类型宽松面**，而非已确认的运行期缺陷，优先级低于 P4-1 ~ P4-3。
+
+### P4-5 · `autoRouterExts` 是死字段，而路由文件名另有一份来源
+
+- `core/routes-builder.ts:68` 声明 `autoRouterExts: { ts: string; js: string }`，两个 adapter 分别赋值（`.tsx`/`.jsx`、`.ts`/`.js`），但**全仓库没有任何读取点**（grep 仅命中声明与一处测试 mock）
+- 真正在用的文件名映射是 `utils/helpers.ts:17` 的 `ROUTER_FILE_MAP`（`src/router/autoRouter.{tsx,ts,jsx,js}`），与上面那份互不相干
+
+另外 `componentExts` 用的是**位置索引**语义（`route-paths.ts:59` 的 `isTs ? componentExts[0] : componentExts[1]`），而 `autoRouterExts` 是命名对象 —— 同一个「扩展名」概念在同一个接口里有两种表达。Vue 只有 `.vue` 一个元素、要靠 `?? componentExts[0]` 兜底，本身就是这个隐式契约不稳的信号。
+
+**建议**：删掉死字段；若要收敛，把 `componentExts` 也改成 `{ ts, js }` 命名形式。
+
+### P4-6 · 发布链路没有质量门禁：`prepublish` 在 publish 时根本不执行
+
+根 `package.json:17`：
+
+```json
+"prepublish": "pnpm fmt && pnpm test:coverage && pnpm build:lib"
+```
+
+npm 官方文档（`npm help scripts`）写得很直白：
+
+> **prepublish** (DEPRECATED) — Does not run during `npm publish`, but does run during `npm ci` and `npm install`.
+
+生命周期顺序也印证：`npm publish` 走 `prepublishOnly → prepack → prepare → postpack → publish`；`prepublish` 只出现在 `npm install` / `npm ci` 的链路上。
+
+**两个方向的后果**：
+
+1. **发布时门禁完全没跑** —— `pnpm release`（`changeset publish` → `npm publish`）既不格式化、不跑测试，也不重新构建。而 `files` 里只有 `dist`，它是发布内容的唯一来源：`dist` 缺失或过期时会**把旧产物直接发出去**。
+2. **安装时反而会跑** —— `npm install` / `npm ci` 会执行 fmt + 覆盖率 + 构建。
+
+**建议**：门禁移到 **`packages/plugin/package.json` 的 `prepublishOnly`**。注意不能留在根：根包是 `private: true`，其生命周期钩子不会在子包发布时触发。
+
+### P4-7 · 发布包缺 `CHANGELOG.md`，`exports` 缺 `"./package.json"`
+
+**a. `files` 未列 `CHANGELOG.md`。** npm 文档的 always-included 清单是 `package.json`、`README`、`LICENSE` / `LICENCE`、`main` 指向的文件、`bin` 指向的文件 —— **不含 `CHANGELOG`**。changesets 会生成 `CHANGELOG.md`，但它不会进 tarball。
+
+**b. `exports` 缺 `"./package.json"`。** 生态工具（bundler 元数据嗅探、部分 vite 插件、license / 依赖审计）会 `require.resolve('<pkg>/package.json')`，未导出即失败。一行可解：
+
+```json
+"./package.json": "./package.json"
+```
+
+**顺带**：`homepage` / `bugs` 缺失；`keywords` 只有 3 个；`module` 字段在 `exports` 存在时已被完全取代（本包又是纯 ESM），属冗余可删。
+
+### P4-8 · 死导出、死分支与幽灵引用
+
+| 位置                                                      | 现象                                                                                                               |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `utils/string-scanner.ts:1-3`                             | `export interface ScanState` 全仓库零引用（`scanStringAware` 用局部变量，`scan-state.ts` 用自己的 `ScannerState`） |
+| `parser/tokenizer.ts:214-215`                             | `if (ch === '}') return i` 与紧随其后的 `return i` 完全等价 —— 死分支                                              |
+| `parser/tokenizer.ts:178-181`                             | 注释称终止条件是「逗号 / 分号 / 右花括号」，实现里 `)` `]` 在 depth 0 时同样立即终止，注释漏写                     |
+| `utils/code-fragment.ts:7`                                | 注释第 1 步写「**ast-parser.ts** 解析 config」，但 `src/` 下没有该文件（改名前的残留）                             |
+| `packages/test/__tests__/parser/config-flow.test.ts:5` 等 | describe 名仍叫「ast-parser + formatFunction 完整流程」                                                            |
+
+### P4-9 · `StateTransitionCallback` 声明的返回值被实现忽略
+
+`utils/scan-state.ts:59-67` 声明回调可返回三种形态（含 `{ continue: false; pos?: number }` 用于中断、以及可改状态的对象），但 `scanWithState` 内部从 166 行起**全部是裸调用** `callback(ch, pos, state, src)`，返回值一次都没接。
+
+对照 `utils/string-scanner.ts:135-139` 的 `scanStringAware` —— 它**确实消费**了 `result.continue` 与 `result.pos`。同一类「扫描回调」的契约，一处遵守一处忽略：调用方照类型写 `return { continue: false }` 会静默无效。
+
+**建议**：二选一 —— 要么让 `scanWithState` 真正消费返回值，要么把类型收窄成 `=> void`，别留一个「看起来能用」的中断协议。
+
+### P4-10 · `utils/helpers.ts` 仍经 barrel 引 parser（P3-1 同类）
+
+`utils/helpers.ts:7` 写的是 `from '../parser'`，而它只用到 `hasDefaultExportInContent`、`parseConfigContent` 和类型 `ParsedConfigResult` —— 三者都在 `parser/config-parser.ts`。
+
+静态 import 图显示 `utils → parser` 现存 2 条值层边，其中这条是 barrel 中介（另一条 `utils/minify-function.ts → parser/tokenizer.ts` 已在 P3-1 改成直引）。而 `parser/*` 另有 5 条边反向指向 `utils/*`，所以 `helpers` 一旦被 parser 侧引用即刻成环 —— **barrel 会把这条边放大成整个 parser 子树**，与 P3-1 是同一个事故的两种写法。
+
+**验证**：改直引后重跑 import 图扫描，`utils/helpers.ts -> parser/index.ts` 这条边应消失。
+
+### P4-11 · 标识符字符集在 4 处、2 种实现里各维护一份
+
+| 位置                                   | 形式                                                          |
+| -------------------------------------- | ------------------------------------------------------------- |
+| `utils/scan-state.ts:7-15`             | `isWordCharCode(code: number)` —— charCode 比较               |
+| `parser/tokenizer.ts:230-231`          | `JS_NAME_CHAR` / `JS_ATTR_NAME_CHAR` 正则常量（后者多 `\-:`） |
+| `utils/minify-function.ts:179`、`:250` | 行内 `/[A-Za-z0-9_$]/` 正则                                   |
+| `core/scanner.ts:321`                  | 行内 `/[a-zA-Z0-9_$]/` 正则                                   |
+
+字符集规则任何一次调整都要改 4 处；后两处还是在循环里对**单个字符**跑正则 `test`，每次都要过一次正则引擎。
+
+### 本轮查证后未列为条目的两点
+
+- `parser/top-level-scanner.ts:353-354`：`pos` 已跳过关键字，`return { pos: pos + keywordLen }` 又加了一次。实测 `const { a } = obj\nconst b = 1` 仍能正确解析出 `b`，**未产生可观测后果**，属笔误级。
+- `utils/path.ts` 的 `getRelativePath` 返回未归一化的平台路径，三处调用点各自包了一层 `normalizePathWithWindows`。这是「调用点重复同一包装」而非缺陷；若要收敛可在函数内直接归一，但需同步改 `path.test.ts` 的期望值。
 
 ---
 
-## 已修复记录（2026-09-13）
+## 已修复记录
 
 > 详细的现象描述已移除，只保留改动、验证与可迁移结论。
 
@@ -52,6 +211,20 @@
 | P1-7  | `getRawPathFromConfig` 用 `String.replace` 剥目录前缀（`'/pages-old'.replace('/pages','')` → `'-old'`）                      | `route-paths.ts` 新增 `stripDirPrefix()`，只在路径段边界处剥离；主分支与回退分支两处调用点改用                                                                  | 新增 4 个用例；还原修复前复跑，3 个边界用例分别报 `-old/user`、`-old`、`-old/x.conf.mts`                                                             |
 | P2-9  | `LruMap` 淘汰是 O(n) 全量扫描最小时间戳，且同一毫秒内写入的条目时间戳相同、淘汰顺序不确定（文件头注释已自认）                | `utils/lru-map.ts` 改为基于 Map 插入序的真 LRU：`get` 命中 delete+set 移到尾部，`set` 满时删 `keys().next().value`；不再使用 `Date.now()`，删掉 `LruEntry` 包装 | 新增 `utils/lru-map.test.ts`（10 用例）；基准 maxSize=100 写入 5000 条：淘汰路径 **3.15 ms → 0.54 ms（5.8x）**；冻结时钟用例可复现旧实现的 FIFO 退化 |
 | P2-10 | `scanTopLevel` 用 `src.slice(pos).startsWith(...)` 算关键字长度，每个声明复制一次剩余整串                                    | `parser/top-level-scanner.ts` 两处改为 `src.startsWith(keyword, pos)`；`const` 分支顺带简化（调用方已保证是 const/let/var）                                     | 新增 `parser/top-level-scanner.test.ts`（10 用例）；把 const 关键字长度故意改成 3 可复现 4 个用例变红                                                |
+
+### P3 可维护性与工程化（2026-09-20）
+
+| 编号 | 问题                                                                                                                     | 改动                                                                                                                                  | 验证                                                                                                                                                            |
+| ---- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P3-1 | `utils/minify-function` 经 `../parser` barrel 引 tokenizer，而 `parser/object-parser` 反手引本文件，形成**值层循环依赖** | 改为直接引 `../parser/tokenizer`，绕开 barrel 中介                                                                                    | 静态 import 图扫描：值层环 4 → 3（剩余 3 条全为 type-only）；把引用临时改回 barrel 可复现该环                                                                   |
+| P3-2 | `createPlugin.ts` 的 `let devServer: any`                                                                                | 改为 `ViteDevServer \| null`（`vite` 已是 peerDependency，vite 8 下可直接取）                                                         | `tsc -p packages/plugin --noEmit` 通过                                                                                                                          |
+| P3-3 | `HMR_COMPONENT_EXTS` 与 adapter 的 `componentExts` 是同一份信息的两个来源                                                | `framework-adapters.ts` 导出 `frameworkAdapters` 映射；HMR 控制器与生成流程都从它取                                                   | 全量测试通过；扩展名只剩 adapter 一个维护点                                                                                                                     |
+| P3-4 | 160 行 dts 后处理内联在 `vite.config.ts`；`stripComments` 不识别正则字面量                                               | 抽到 `scripts/dts-postprocess.ts`（`postProcessDts` / `stripComments` / `normalizeDts` 可单测），新增正则字面量识别（含字符类与转义） | 新增 `packages/test/__tests__/scripts/dts-postprocess.test.ts`（8 用例）；`tsconfig.json` 的 include 补 `scripts` 后类型检查通过；重新构建产物 .d.ts 仍为 37 个 |
+| P3-5 | `build: "rimraf dist && vite build"` 是冗余前置                                                                          | 去掉 `rimraf` 依赖与前置命令，依赖 lib 模式默认 `emptyOutDir`                                                                         | 先放哨兵文件再构建：`dist/__sentinel__.txt` 构建后消失，确认输出目录确实被清空                                                                                  |
+| P3-6 | `ProcessElementResult.isEmpty` 声明并赋值，但全仓库从未被读取                                                            | 删除该字段与赋值点                                                                                                                    | `tsc` 通过；全量测试通过                                                                                                                                        |
+| P3-7 | `exports` 的 `types` 条件排在 `import` 之后、缺 `default`；包级缺 `sideEffects` / `repository` / `engines`               | 三处条件改为 `types` → `import` → `default`；补 `sideEffects: false`、`repository`、`engines`                                         | `exports` / `main` / `module` / `types` 指向文件全部存在；构建与测试通过                                                                                        |
+| P3-8 | README 示例的组件 import 用了 `./`，但路由文件在 `src/router/`，应为 `../`                                               | React/Vue 两份 README 的 `pages/` 与 `views/` import 全部改为 `../`（**实测各 18 处**，原清单只记了 404 的 2 处）                     | grep 复核：`from './pages/` 与 `from './views/` 均为 0 处                                                                                                       |
+| P3-9 | README 示例的 React `PageConfig` 漏了 `'lazy'`                                                                           | 两份 README 各 2 处补上 `'lazy'`；Vue 侧 `Omit<RouteRecordRaw, 'component' \| 'children'>` 与源码一致，无需改                         | 与 `templates.ts:14` 的定义比对一致                                                                                                                             |
 
 **体积代价（P0-1 实测）**：`dist` 未压缩 53.9 KB → 74.1 KB，**+20.2 KB 全部来自 `.d.ts`（9 → 37 个）**，JS 产物一字节未变（49.5 KB，运行时零成本）。npm tarball 经 gzip 后实际下载增量约 **8.3 KB**。（P1-5 ~ P1-7 累计新增运行时逻辑后，`dist` JS 产物为 **50.8 KB**——P1-6b 删掉的正则逻辑基本抵消了 P1-6 的扫描器增量。）
 
@@ -70,6 +243,11 @@
 11. **不要凭直觉把长字符串 key 换成哈希 key。** JS 里 `String.prototype.join` 是原生 memcpy，V8 的字符串哈希也是原生实现且会缓存；而 JS 层逐字符哈希是解释执行的算术循环，随规模线性变慢。实测（P2-8）：120 个 key 时哈希快 10%（噪声级），1200 个 key 时**慢 2.84 倍**。凡「把 O(n) 的原生操作换成 O(n) 的 JS 循环」的优化，都要先基准测试再决定。
 12. **微优化的收益必须先看「占整体操作的比例」。** P2-8 想优化的 key 构造只占 `formatTemplateCommon` 全量的约 3%（120 个 key：0.005 ms / 0.189 ms），即使优化到 0 也几乎不可感知；而正则替换本身才是耗时主体。先量化占比，再决定值不值得引入复杂度。
 13. **`Date.now()` 不能当 LRU 的访问序。** 同一毫秒内的多次访问时间戳相同，淘汰退化为「按 Map 迭代序」，即 FIFO。用 Map 的插入序（`get` 命中 delete+set 移到尾部）即可得到 O(1) 淘汰且完全确定性的 LRU。
+14. **`import type` 造成的环是「假环」，barrel 造成的值层环才是真环。** 修复 P3-1 时用静态 import 图扫描发现 4 条环，剔除 type-only 导入后只剩 1 条 —— 正是 `parser/index → config-parser → object-parser → minify-function → parser/index` 这条值层环。`core/routes-builder` 与 `route-paths` / `route-tree` / `route-transforms` 之间的 3 条全部由 `import type { FrameworkConfig, RouteObject }` 构成，运行时会被完全消除，**不需要修**。判断「要不要动」的判据是类型层还是值层，不是环的数量。
+15. **barrel 文件是循环依赖的放大器。** `utils/minify-function` 只用到 tokenizer 的三个函数，却因为写 `from '../parser'` 把整个 parser 子树（含反手引它的 `object-parser`）拖进了依赖图。**只用一个子模块时就直引该子模块**，barrel 适合「消费方需要其中大部分」的场景。
+16. **同一份配置信息不能有两个来源。** 组件扩展名同时存在于 `HMR_COMPONENT_EXTS` 与 adapter 的 `componentExts`，改一处漏一处只是时间问题。正确做法是让 adapter 做唯一维护点（导出 `frameworkAdapters` 映射），其余消费方一律从它取 —— 本质要求是「HMR 与生成流程必须对同一份目录/扩展名达成共识」。
+17. **验证「清空输出目录」这类默认行为，要放哨兵文件再看它是否消失。** 去掉 `rimraf` 的风险全在「lib 模式默认 `emptyOutDir` 到底生不生效」这个假设上，而构建日志不会告诉你答案。放一个 `dist/__sentinel__.txt` 进去、构建后检查存在性，一条命令就能把假设变成事实。
+18. **剥注释的解析器必须认识正则字面量。** `stripComments` 只跳过字符串与注释时，正则里的引号（如 `/a'b/`）会被当成字符串起始并一路吞到下一个引号，后面的注释因此没被剥离。判据是「前一个有效字符是否处于表达式位置」（标识符 / 数字 / `)` / `]` 之后是除法，否则可能是正则），并且要处理字符类 `[...]` 与转义。
 
 ---
 
@@ -156,8 +334,11 @@ P0-1 修复后产物里有 37 个 `.d.ts`，其中 `src/core/`、`src/parser/`�
 
 ---
 
-## 建议处理顺序
+## 后续可评估项
 
-1. **P3**——随手清理（9 项），其中循环依赖与 `rimraf` 可合并为一次提交。
-2. **单文件打包**——已评估并决定暂不采用，理由见附录一；注意不要按 `rollupTypes: true` 去改（该选项名在 vite-plugin-dts v5 已失效，现名为 `bundleTypes`）。
-3. **正则缓存 key**——已评估并决定不采用哈希，理由见附录二；不要照着「换成长度 + 轻量哈希」去改。
+两项已评估但当前不采用，将来条件变化时再动：
+
+1. **单文件打包（`bundleTypes`）**——理由见附录一；注意不要按 `rollupTypes: true` 去改（该选项名在 vite-plugin-dts v5 已失效，现名为 `bundleTypes`）。
+2. **正则缓存 key**——理由见附录二；不要照着「换成长度 + 轻量哈希」去改。
+
+P4 复审新增的 11 项待处理见上面的「待处理项（P4）」，其中 **P4-1 / P4-2 / P4-3** 已实测复现，建议优先处理（P4-1 还会连带影响后续所有 HMR 相关改动的可信度）。新增问题请追加到「总览」并同步 `docs/roadmap.md` 的备忘。

@@ -1,4 +1,10 @@
-import { findMatchingBracket, readIdentifier, skipSpaces } from '../parser'
+// 直接引 tokenizer 而非 '../parser' barrel：barrel 会连带引入 config-parser →
+// object-parser，而 object-parser 又反过来引本文件，形成循环依赖
+import {
+  findMatchingBracket,
+  readIdentifier,
+  skipSpaces
+} from '../parser/tokenizer'
 import { scanBracketDepthBackward } from './scan-state'
 import {
   scanStringAware,

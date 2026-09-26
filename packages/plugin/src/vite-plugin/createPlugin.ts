@@ -9,7 +9,8 @@ import {
   normalizePath,
   type HotUpdateOptions,
   type Plugin,
-  type ResolvedConfig
+  type ResolvedConfig,
+  type ViteDevServer
 } from 'vite'
 import {
   generateRoutesTemplate,
@@ -37,7 +38,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     let generationParams: GenerateRoutesTemplateParams | null = null
     let virtualCode: string | null = null
     let resolvedRoutesPath: string | null = null
-    let devServer: any = null
+    let devServer: ViteDevServer | null = null
 
     const {
       pagesDir = DEFAULT_PAGES_DIR,

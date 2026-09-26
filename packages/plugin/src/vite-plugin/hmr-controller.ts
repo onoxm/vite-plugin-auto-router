@@ -7,6 +7,7 @@
  */
 
 import path from 'node:path'
+import { frameworkAdapters } from '../core/framework-adapters'
 import type { GenerateRoutesTemplateParams } from '../core/generate-routes-file'
 import {
   extractConfigExtsFromPattern,
@@ -15,11 +16,6 @@ import {
   log,
   logError
 } from '../utils'
-
-const HMR_COMPONENT_EXTS: Record<'react' | 'vue', ReadonlyArray<string>> = {
-  vue: ['.vue'],
-  react: ['.tsx', '.jsx']
-}
 
 const isUnderDirectory = (filePath: string, baseDir: string): boolean => {
   const rel = path.relative(baseDir, filePath)
@@ -131,7 +127,8 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
 
   const resolvePaths = (projectRoot: string) => {
     resolvedPagesDir = path.resolve(projectRoot, pagesDir)
-    componentExts = HMR_COMPONENT_EXTS[framework]
+    // 组件扩展名从 adapter 取，避免与生成流程各维护一份导致「改一处漏一处」
+    componentExts = frameworkAdapters[framework].componentExts
     configExts = extractConfigExtsFromPattern(configPattern)
   }
 

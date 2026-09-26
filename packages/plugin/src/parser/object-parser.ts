@@ -162,7 +162,6 @@ type ProcessElementResult = {
   key?: string
   value: unknown
   end: number
-  isEmpty?: boolean
 }
 
 type ProcessElementFn = (
@@ -275,7 +274,7 @@ function parseArrayLiteral(
 ): { value: unknown[]; end: number } | null {
   const processElement: ProcessElementFn = (src, pos) => {
     if (src[pos] === ',') {
-      return { key: undefined, value: undefined, end: pos + 1, isEmpty: true }
+      return { key: undefined, value: undefined, end: pos + 1 }
     }
     const val = parseAnyValue(src, pos)
     if (!val) return null
