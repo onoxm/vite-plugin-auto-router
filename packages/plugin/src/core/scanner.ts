@@ -22,6 +22,8 @@ import {
   convertFunctionToArrow,
   minifyFunctionSource
 } from '../utils/minify-function'
+// 单用一个子模块时直引（barrel 会放大依赖图，见 P3-1 / 结论 #15）
+import { isWhitespaceChar } from '../utils/string-scanner'
 
 export interface PageConfigBase {
   type?: 'single' | 'wrap'
@@ -177,6 +179,20 @@ function clearConfigFileCache(
   }
 }
 
+/**
+ * 组件占位 key：`<前缀>(<相对目标路径>)`
+ * @description 这是**跨模块的隐式契约**，不能各写一份：
+ *              - `core/template-formatter.ts` 会把 key 整体转义后拼进替换正则，其
+ *                `\b` 边界判定专门避开了「key 末尾是 `)`」这一形态（见该文件注释）；
+ *              - `core/preview.ts` 用 `route[componentKey]` 反查 `cachedRoutes`；
+ *              - `core/routes-builder.ts` 把同一个字符串写进路由对象的组件字段。
+ *              三处手写拼装曾各写一份，改格式时要靠全局搜索才敢动，故收敛到这里。
+ */
+export const makeComponentKey = (
+  componentKeyPrefix: string,
+  relativeTargetPath: string
+): string => `${componentKeyPrefix}(${relativeTargetPath})`
+
 /** 从缓存移除组件文件的路由条目（文件被删除或不再匹配路由条件时调用） */
 function removeComponentFromCache(
   ctx: SharedScanContext,
@@ -185,7 +201,7 @@ function removeComponentFromCache(
   const relativeTargetPath = normalizePathWithWindows(
     getRelativePath(ctx.targetPath, filePath)
   )
-  const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
+  const key = makeComponentKey(ctx.componentKeyPrefix, relativeTargetPath)
   const cached = ctx.cachedRoutes.get(key)
   if (cached) {
     ctx.componentNames.delete(cached.componentName)
@@ -202,7 +218,7 @@ export function restoreComponentFromCache(
   const relativeTargetPath = normalizePathWithWindows(
     getRelativePath(ctx.targetPath, filePath)
   )
-  const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
+  const key = makeComponentKey(ctx.componentKeyPrefix, relativeTargetPath)
   if (ctx.cachedRoutes.has(key)) {
     const relativeProjectPath = getRelativeProjectPath(
       filePath,
@@ -336,7 +352,7 @@ export function replaceVariableReferences(
           !state.inDestructuring
         ) {
           let k = pos + word.length
-          while (k < src.length && /\s/.test(src[k])) k++
+          while (k < src.length && isWhitespaceChar(src[k])) k++
           if (src[k] !== ':') {
             if (src[k] !== '(') {
               result += word + ': ' + newName
@@ -455,7 +471,7 @@ export async function scanAllFiles(
       baseComponentName,
       ctx.componentNames
     )
-    const key = `${ctx.componentKeyPrefix}(${relativeTargetPath})`
+    const key = makeComponentKey(ctx.componentKeyPrefix, relativeTargetPath)
 
     pagesComponent[`/${normalizedPath}`] = key
     ctx.cachedRoutes.set(key, {

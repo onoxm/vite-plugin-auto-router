@@ -200,14 +200,17 @@ export async function globMulti<G extends string>(
   cwd: string,
   groups: Record<G, string[]>
 ): Promise<Record<G, string[]>> {
+  // 分组 key 只算一次：原先在预处理、结果初始化、文件分组三处各算一遍
+  const groupKeys = Object.keys(groups) as G[]
+
   // 预处理：扩展名转小写一次，避免每个文件重复转换
   const lowerGroups = {} as Record<G, string[]>
-  for (const key of Object.keys(groups) as G[]) {
+  for (const key of groupKeys) {
     lowerGroups[key] = groups[key].map(e => e.toLowerCase())
   }
 
   const result: Record<string, string[]> = {}
-  for (const key of Object.keys(groups)) {
+  for (const key of groupKeys) {
     result[key] = []
   }
 
@@ -229,7 +232,7 @@ export async function globMulti<G extends string>(
         } else if (entry.isFile()) {
           const normalized = normalizePathWithWindows(fullPath)
           const lowerName = entry.name.toLowerCase()
-          for (const key of Object.keys(groups) as G[]) {
+          for (const key of groupKeys) {
             if (matchesExtension(lowerName, lowerGroups[key])) {
               result[key].push(normalized)
               break

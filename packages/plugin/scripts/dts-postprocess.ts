@@ -20,6 +20,8 @@ import {
   REACT_PAGE_CONFIG_TYPE,
   VUE_PAGE_CONFIG_TYPE
 } from '../src/core/page-config-type'
+// 空白判定与源码侧共用同一实现（此前这里内联了一份 `/\s/`）
+import { isWhitespaceChar } from '../src/utils/string-scanner'
 
 const DIST_DIR = fileURLToPath(new URL('../dist', import.meta.url))
 
@@ -74,7 +76,7 @@ export function collectDtsFiles(dir: string, files: string[] = []): string[] {
  */
 function canStartRegex(code: string, pos: number): boolean {
   let i = pos - 1
-  while (i >= 0 && /\s/.test(code[i])) i--
+  while (i >= 0 && isWhitespaceChar(code[i])) i--
   if (i < 0) return true
   return !/[\w$)\]]/.test(code[i])
 }

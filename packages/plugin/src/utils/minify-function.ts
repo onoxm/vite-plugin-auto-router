@@ -8,6 +8,7 @@ import {
 import { isIdentifierChar } from './identifier-char'
 import { scanBracketDepthBackward } from './scan-state'
 import {
+  isWhitespaceChar,
   scanStringAware,
   skipBlockComment,
   skipStringLiteral
@@ -213,7 +214,7 @@ function isBlockBeforeContext(context: string): boolean {
   if (/function\s*\*?\s*(\([^)]*\)\s*)?$/.test(trimmed)) return true
 
   let pos = trimmed.length - 1
-  while (pos >= 0 && /\s/.test(trimmed[pos])) pos--
+  while (pos >= 0 && isWhitespaceChar(trimmed[pos])) pos--
 
   while (pos >= 0) {
     const ch = trimmed[pos]
@@ -226,7 +227,7 @@ function isBlockBeforeContext(context: string): boolean {
         else if (trimmed[pos] === openCh) depth--
         pos--
       }
-      while (pos >= 0 && /\s/.test(trimmed[pos])) pos--
+      while (pos >= 0 && isWhitespaceChar(trimmed[pos])) pos--
     } else {
       break
     }

@@ -119,3 +119,52 @@ describe('契约：标识符字符集只有一处实现', () => {
     expect(offenders).toEqual([])
   })
 })
+
+/**
+ * 契约：**单字符空白判定**只有一处实现（`utils/string-scanner.ts` 的 `isWhitespaceChar`）。
+ * 收敛前这套判定散在 4 个文件、5 处内联正则里（`core/scanner.ts`、`parser/tokenizer.ts`
+ * 的 `WHITESPACE` 常量、`utils/minify-function.ts` 两处、`scripts/dts-postprocess.ts`）。
+ *
+ * 范围只限**单字符**判定：`\s+` 这类多字符模式（`top-level-scanner.ts` 的
+ * `/(\w+)\s+as\s+default/`、`dts-postprocess.ts` 的 `/interface\s+OnoVitePluginOptionsBase/`）
+ * 表达的是「连续空白」，不是同一件事，**不在收敛范围内**；因此这里只钉死内联单字符写法。
+ */
+describe('契约：单字符空白判定只有一处实现', () => {
+  const srcDir = fileURLToPath(new URL('../../../plugin/src', import.meta.url))
+  const scriptsDir = fileURLToPath(
+    new URL('../../../plugin/scripts', import.meta.url)
+  )
+  const ownerFile = path.join(srcDir, 'utils', 'string-scanner.ts')
+  /** 旧写法的两种形态：内联单字符判定，以及局部常量再 `.test()` */
+  const forbiddenSnippets = ['/\\s/.test(', '= /\\s/']
+
+  const collectTsFiles = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) return collectTsFiles(full)
+      return entry.name.endsWith('.ts') ? [full] : []
+    })
+
+  it('扫描确实读到了源码（防空集断言）', () => {
+    const files = [...collectTsFiles(srcDir), ...collectTsFiles(scriptsDir)]
+    expect(files.length).toBeGreaterThan(20)
+    expect(files).toContain(ownerFile)
+  })
+
+  it('owner 之外没有任何文件内联单字符空白判定', () => {
+    const offenders: string[] = []
+    const targets = [...collectTsFiles(srcDir), ...collectTsFiles(scriptsDir)]
+
+    for (const file of targets) {
+      if (file === ownerFile) continue
+      const content = fs.readFileSync(file, 'utf8')
+      for (const snippet of forbiddenSnippets) {
+        if (content.includes(snippet)) {
+          offenders.push(`${path.relative(srcDir, file)} → ${snippet}`)
+        }
+      }
+    }
+
+    expect(offenders).toEqual([])
+  })
+})

@@ -2,8 +2,34 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   addConfigImport,
+  makeComponentKey,
   type SharedScanContext
 } from '../../../plugin/src/core/scanner'
+
+/**
+ * 契约：组件占位 key 的拼装只有一处实现。
+ * 这个格式是**跨模块隐式契约** —— `template-formatter.ts` 的替换正则按它匹配（其 `\b`
+ * 边界判定专门避开了「key 末尾是 `)`」这一形态）、`preview.ts` 按它反查 `cachedRoutes`。
+ * 原先 `scanner.ts` 里手写三遍，改格式得靠全局搜索才敢动；这里把形态与「`(` `)` 包裹」
+ * 这一关键特征钉住，避免有人在某处悄悄改成别的分隔符。
+ */
+describe('core/scanner - makeComponentKey', () => {
+  it('拼成 `<前缀>(<相对路径>)`', () => {
+    expect(makeComponentKey('element', 'src/pages/Home.tsx')).toBe(
+      'element(src/pages/Home.tsx)'
+    )
+    expect(makeComponentKey('component', 'src/views/about.vue')).toBe(
+      'component(src/views/about.vue)'
+    )
+  })
+
+  it('末尾是 `)`：template-formatter 的 \\b 边界判定依赖这一点', () => {
+    const key = makeComponentKey('element', 'src/pages/Home.tsx')
+    expect(key.endsWith(')')).toBe(true)
+    // 末尾不是标识符字符 ⇒ 该处不能加 \b，否则正则匹配不到（见 template-formatter 注释）
+    expect(/\w$/.test(key)).toBe(false)
+  })
+})
 
 function buildTestCtx(
   projectRoot: string,

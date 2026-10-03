@@ -116,32 +116,36 @@ function formatTemplateCommon({
   return secondPass
 }
 
-export const formatReactTemplate = (
-  temp: string,
-  cachedRoutes: Map<string, CachedRoute>,
-  cachedFunctions: Map<string, string>,
-  lazy: boolean
-): string => {
-  return formatTemplateCommon({
-    temp,
-    cachedRoutes,
-    cachedFunctions,
-    lazy,
-    getComponentInfo: getReactComponentInfoTemplates
-  })
-}
+/**
+ * 按框架的组件信息模板造一个格式化器
+ * @description React / Vue 两个导出除注入点外逐字相同（原先两个 5 行函数各写一遍），
+ *              这里只保留「怎么格式化」一份实现，差异由注入的 `getComponentInfo` 承担。
+ */
+const createTemplateFormatter =
+  (
+    getComponentInfo: (
+      componentName: string,
+      relativePath: string
+    ) => ComponentInfoTemplates
+  ) =>
+  (
+    temp: string,
+    cachedRoutes: Map<string, CachedRoute>,
+    cachedFunctions: Map<string, string>,
+    lazy: boolean
+  ): string =>
+    formatTemplateCommon({
+      temp,
+      cachedRoutes,
+      cachedFunctions,
+      lazy,
+      getComponentInfo
+    })
 
-export const formatVueTemplate = (
-  temp: string,
-  cachedRoutes: Map<string, CachedRoute>,
-  cachedFunctions: Map<string, string>,
-  lazy: boolean
-): string => {
-  return formatTemplateCommon({
-    temp,
-    cachedRoutes,
-    cachedFunctions,
-    lazy,
-    getComponentInfo: getVueComponentInfoTemplates
-  })
-}
+export const formatReactTemplate = createTemplateFormatter(
+  getReactComponentInfoTemplates
+)
+
+export const formatVueTemplate = createTemplateFormatter(
+  getVueComponentInfoTemplates
+)

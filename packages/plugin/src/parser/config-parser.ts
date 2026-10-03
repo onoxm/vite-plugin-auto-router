@@ -17,23 +17,34 @@ import {
   skipSpaces
 } from './tokenizer'
 import type { TopLevelDef } from './top-level-scanner'
-import { scanTopLevel } from './top-level-scanner'
+import { createEmptyTopLevelScan, scanTopLevel } from './top-level-scanner'
+
+/**
+ * 解析「调用首个实参是对象字面量」的形态：`ident({ ... })`
+ * @description 这一步原先在 `export default defineConfig({...})` 分支与「变量初始化是
+ *              `defineConfig` 调用」分支里各写一份（跳过空白 → 判 `{` → `parseObjectLiteral`）。
+ *              两处调用点的其余分支并不相同（一处先试 `parseAnyValue`，另一处还支持
+ *              `defineConfig(ident)`），因此只收敛共同的那一步。
+ * @param parenPos 期望为 `(` 的位置
+ * @returns 解析出的配置对象；不是该形态时返回 null
+ */
+const parseCallObjectArgument = (
+  src: string,
+  parenPos: number
+): Record<string, unknown> | null => {
+  if (src[parenPos] !== '(') return null
+  const argStart = skipSpaces(src, parenPos + 1)
+  if (src[argStart] !== '{') return null
+  const obj = parseObjectLiteral(src, argStart)
+  return obj ? obj.value : null
+}
 
 function parseConfigContentInternal(src: string): {
   value: Record<string, unknown> | null
   scan: ReturnType<typeof scanTopLevel>
 } {
   if (!src || !src.trim()) {
-    return {
-      value: null,
-      scan: {
-        exportDefaultPos: -1,
-        topLevelVars: new Map(),
-        imports: new Map(),
-        hasNamedExport: false,
-        topLevelDefs: []
-      }
-    }
+    return { value: null, scan: createEmptyTopLevelScan() }
   }
   const scan = scanTopLevel(src)
   if (scan.exportDefaultPos < 0) return { value: null, scan }
@@ -65,14 +76,11 @@ function parseConfigContentInternal(src: string): {
     // 如果变量 init 是 defineConfig({...}) 调用，手动解析
     const initIdent = readIdentifier(src, varPos)
     if (initIdent) {
-      const after = skipSpaces(src, initIdent.end)
-      if (src[after] === '(') {
-        const innerArg = skipSpaces(src, after + 1)
-        if (src[innerArg] === '{') {
-          const innerObj = parseObjectLiteral(src, innerArg)
-          if (innerObj) return { value: innerObj.value, scan }
-        }
-      }
+      const fromCall = parseCallObjectArgument(
+        src,
+        skipSpaces(src, initIdent.end)
+      )
+      if (fromCall) return { value: fromCall, scan }
     }
     return null
   }
@@ -83,11 +91,9 @@ function parseConfigContentInternal(src: string): {
     const afterIdent = skipSpaces(src, ident.end)
     if (src[afterIdent] === '(') {
       // Case A: export default defineConfig({ ... }) 或 defineConfig(ident)
+      const fromCall = parseCallObjectArgument(src, afterIdent)
+      if (fromCall) return { value: fromCall, scan }
       const argStart = skipSpaces(src, afterIdent + 1)
-      if (src[argStart] === '{') {
-        const obj = parseObjectLiteral(src, argStart)
-        if (obj) return { value: obj.value, scan }
-      }
       const argIdent = readIdentifier(src, argStart)
       if (argIdent) {
         const varPos = scan.topLevelVars.get(argIdent.name)

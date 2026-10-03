@@ -1,3 +1,15 @@
+/**
+ * 空白字符判定 —— 全仓库**唯一维护点**
+ * @description 语义与 JS 正则 `\s` 完全一致（含 `\u00a0` 等 Unicode 空白），只是把散在
+ *              4 个文件里的 `/\s/` 字面量收敛到一处：此前 `core/scanner.ts`、
+ *              `parser/tokenizer.ts`、`utils/minify-function.ts`（两处）与
+ *              `scripts/dts-postprocess.ts` 各自内联同一套判定，改一处要记得改五处。
+ */
+const WHITESPACE_REGEX = /\s/
+
+export const isWhitespaceChar = (ch: string): boolean =>
+  ch !== undefined && WHITESPACE_REGEX.test(ch)
+
 export function isEscaped(src: string, pos: number): boolean {
   let count = 0
   let i = pos - 1

@@ -10,6 +10,7 @@ import {
 } from '../utils/identifier-char'
 import {
   findMatchingBracket,
+  isWhitespaceChar,
   skipBlockComment,
   skipLineComment,
   skipStringLiteral as skipStrLiteral
@@ -209,8 +210,6 @@ export function readAnyExpression(src: string, pos: number): number {
 // 如 hydrateFallbackElement: <Loading />、errorElement: <ErrorBoundary />
 // ============================================================
 
-const WHITESPACE = /\s/
-
 /**
  * 读取 JSX 标签名（支持 Foo.Bar.Baz 成员表达式形式）
  */
@@ -241,7 +240,7 @@ function skipJsxAttributes(
 ): { end: number; selfClosed: boolean } | null {
   let i = pos
   while (i < src.length) {
-    while (i < src.length && WHITESPACE.test(src[i])) i++
+    while (i < src.length && isWhitespaceChar(src[i])) i++
     if (i >= src.length) return null
 
     const ch = src[i]
@@ -275,10 +274,10 @@ function skipJsxAttributes(
     }
     // 等号与属性值
     let j = i
-    while (j < src.length && WHITESPACE.test(src[j])) j++
+    while (j < src.length && isWhitespaceChar(src[j])) j++
     if (src[j] === '=') {
       j++
-      while (j < src.length && WHITESPACE.test(src[j])) j++
+      while (j < src.length && isWhitespaceChar(src[j])) j++
       if (src[j] === '"' || src[j] === "'") {
         j = skipStrLiteral(src, j)
       } else if (src[j] === '{') {
@@ -289,7 +288,7 @@ function skipJsxAttributes(
         // 无引号值（罕见）：读到空白或 >
         while (
           j < src.length &&
-          !WHITESPACE.test(src[j]) &&
+          !isWhitespaceChar(src[j]) &&
           src[j] !== '>' &&
           !(src[j] === '/' && src[j + 1] === '>')
         )
@@ -366,7 +365,7 @@ export function readJsxElement(
       const closeName = readJsxName(src, i + 2)
       if (!closeName) return null
       let j = closeName.end
-      while (j < src.length && WHITESPACE.test(src[j])) j++
+      while (j < src.length && isWhitespaceChar(src[j])) j++
       if (src[j] !== '>') return null
       const top = tagStack[tagStack.length - 1]
       if (closeName.name !== top) return null

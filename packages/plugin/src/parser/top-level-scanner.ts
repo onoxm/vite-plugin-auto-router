@@ -448,14 +448,23 @@ function handleFunctionOrClassDeclaration(
 // 主扫描函数
 // ============================================================================
 
+/**
+ * 空的扫描结果
+ * @description `TopLevelScan` 形状的**唯一构造点**：`scanTopLevel` 的初始化与
+ *              `config-parser` 的「空源码」早退分支原先各写一份字面量，
+ *              给该类型加字段时两处都得改（漏一处不会报错，只会静默少一个字段）。
+ *              返回类型的显式标注使其自校验：接口加字段后这里会直接编译失败。
+ */
+export const createEmptyTopLevelScan = (): TopLevelScan => ({
+  exportDefaultPos: -1,
+  topLevelVars: new Map(),
+  imports: new Map(),
+  hasNamedExport: false,
+  topLevelDefs: []
+})
+
 export function scanTopLevel(src: string): TopLevelScan {
-  const result: TopLevelScan = {
-    exportDefaultPos: -1,
-    topLevelVars: new Map(),
-    imports: new Map(),
-    hasNamedExport: false,
-    topLevelDefs: []
-  }
+  const result: TopLevelScan = createEmptyTopLevelScan()
 
   const readFromSourceCache = new Map<number, string | null>()
 
