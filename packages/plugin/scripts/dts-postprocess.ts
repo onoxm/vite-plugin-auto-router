@@ -1,11 +1,13 @@
 /**
  * 构建产物（.d.ts）后处理
- * @description 从 vite.config.ts 抽出的独立模块：虚拟模块声明拷贝、注释剥离、空行归一。
- *              抽出的理由有二：构建配置只保留「何时调用」，
- *              以及这几个纯字符串函数可以在单测里直接 import 验证边界（如正则字面量）。
+ * @description 从 vite.config.ts 抽出的独立模块：虚拟模块声明的**渲染**、注释剥离、空行归一。
+ *              抽出的理由有三：构建配置只保留「何时调用」；这几个纯字符串函数可以在单测里
+ *              直接 import 验证边界（如正则字面量）；`renderVirtualDts` 让随包发布的
+ *              `dist/src/virtual.d.ts` 由 `src/core/page-config-type.ts` 的常量渲染出来，
+ *              而不是拷贝一份手写文本 —— 生成文件里嵌的 PageConfig 与 TS 看到的 PageConfig
+ *              从此同源（仓库内的 `src/virtual.d.ts` 只是镜像，由用例断言两者一致）。
  */
 import {
-  copyFileSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -14,11 +16,43 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  REACT_PAGE_CONFIG_TYPE,
+  VUE_PAGE_CONFIG_TYPE
+} from '../src/core/page-config-type'
 
 const DIST_DIR = fileURLToPath(new URL('../dist', import.meta.url))
-const SRC_VIRTUAL_DTS = fileURLToPath(
-  new URL('../src/virtual.d.ts', import.meta.url)
-)
+
+/** 把多行类型文本整体缩进 `pad`，使其嵌入 declare module 时排版与镜像一致 */
+const indentBlock = (text: string, pad: string): string =>
+  text.replace(/\n/g, `\n${pad}`)
+
+/**
+ * 渲染随包发布的虚拟模块声明
+ * @description 类型文本取自 `src/core/page-config-type.ts`（生成文件用的同一份常量），
+ *              因此「生成路由文件里的 PageConfig」与「TS 解析 virtual: 模块看到的 PageConfig」
+ *              不可能漂移。仓库内的 `src/virtual.d.ts` 是它的镜像，供未构建时 tsc / IDE 使用。
+ */
+export function renderVirtualDts(): string {
+  return `declare module 'virtual:onoxm-auto-router/react' {
+  import type { RouteObject } from 'react-router'
+
+  export ${indentBlock(REACT_PAGE_CONFIG_TYPE, '  ')}
+
+  export const defineConfig: (config: PageConfig) => PageConfig
+  export const routes: RouteObject[]
+}
+
+declare module 'virtual:onoxm-auto-router/vue' {
+  import type { RouteRecordRaw } from 'vue-router'
+
+  export ${indentBlock(VUE_PAGE_CONFIG_TYPE, '  ')}
+
+  export const defineConfig: (config: PageConfig) => PageConfig
+  export const routes: RouteRecordRaw[]
+}
+`
+}
 
 /**
  * 递归收集目录下所有 .d.ts 文件
@@ -138,13 +172,14 @@ export function normalizeDts(text: string): string {
 
 /**
  * 产物后处理：
- * 1. 拷贝 `src/virtual.d.ts`（vite-plugin-dts 只从 .ts 生成 .d.ts，不拷贝已有声明文件）
+ * 1. 渲染 `dist/src/virtual.d.ts`（vite-plugin-dts 只从 .ts 生成 .d.ts，不产出已有声明文件），
+ *    类型文本来自唯一常量，见 `renderVirtualDts`
  * 2. 仅保留插件选项类型（OnoVitePluginOptionsBase 声明处）的 JSDoc，其余注释全部移除
  */
 export function postProcessDts(distDir: string = DIST_DIR): void {
   const distSrcDir = join(distDir, 'src')
   mkdirSync(distSrcDir, { recursive: true })
-  copyFileSync(SRC_VIRTUAL_DTS, join(distSrcDir, 'virtual.d.ts'))
+  writeFileSync(join(distSrcDir, 'virtual.d.ts'), renderVirtualDts(), 'utf-8')
 
   for (const file of collectDtsFiles(distDir)) {
     const content = readFileSync(file, 'utf-8')

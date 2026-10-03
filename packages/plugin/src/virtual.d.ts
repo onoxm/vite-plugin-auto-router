@@ -1,7 +1,15 @@
 /**
- * 虚拟模块类型声明
+ * 虚拟模块类型声明（**镜像**）
  * @description 声明 virtual:onoxm-auto-router/react 和 virtual:onoxm-auto-router/vue 模块，
- *              使 TypeScript 能正确解析虚拟模块导入并提供类型提示
+ *              使 TypeScript 能正确解析虚拟模块导入并提供类型提示。
+ *
+ *              这份文件不再有「自己的一份 PageConfig 文本」：类型内容的唯一来源是
+ *              `src/core/page-config-type.ts` 的常量 —— 构建时由
+ *              `scripts/dts-postprocess.ts` 的 `renderVirtualDts()` 渲染出
+ *              `dist/src/virtual.d.ts`（这才是随包发布、被 `exports['./virtual']` 指向的文件）。
+ *              本文件只是该渲染结果在仓库内的镜像，用于**未构建**时也能让 tsc / IDE 解析虚拟模块；
+ *              两者是否一致由 packages/test 的 dts-postprocess 用例断言。
+ *              ⚠️ 改类型请改 `src/core/page-config-type.ts`，再同步本文件（漏改会被用例拦住）。
  */
 
 declare module 'virtual:onoxm-auto-router/react' {

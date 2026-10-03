@@ -2,6 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   DEFAULT_CONFIG_PATTERN,
+  DEFAULT_KEEP_HOME,
+  DEFAULT_KEEP_ROOT,
+  DEFAULT_LAZY,
   formatRoutesFile,
   type LogMode,
   useTs
@@ -31,9 +34,9 @@ export const generateRoutesTemplate = async ({
   framework,
   pagesDir,
   projectRoot,
-  keepHome = false,
-  keepRoot = false,
-  lazy = true,
+  keepHome = DEFAULT_KEEP_HOME,
+  keepRoot = DEFAULT_KEEP_ROOT,
+  lazy = DEFAULT_LAZY,
   configPattern = DEFAULT_CONFIG_PATTERN,
   incremental = false,
   changedFiles = [],

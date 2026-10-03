@@ -101,64 +101,33 @@ function stripLineComment(
   return result.join('')
 }
 
-function getLastNonWhitespace(line: string): string {
+/**
+ * 一次遍历取「行内最后两个代码字符」（空格与字符串字面量内部不计入）
+ * @description 原先 `getLastNonWhitespace` 与 `endsWithAssignment` 各遍历同一行一遍，
+ *              只为分别拿到最后 1 个与最后 2 个字符 —— 合并成一次扫描。
+ */
+function getLastCodeChars(line: string): { last: string; secondLast: string } {
   const trimmed = line.trim()
-  if (trimmed.length === 0) return ''
+  if (trimmed.length === 0) return { last: '', secondLast: '' }
 
-  let lastNonSpaceOutsideString = ''
+  let last = ''
+  let secondLast = ''
 
   scanStringAware(trimmed, (ch, _pos, inString) => {
     const isClosingQuote = inString !== null && ch === inString
     if ((!inString || isClosingQuote) && ch !== ' ' && ch !== '\t') {
-      lastNonSpaceOutsideString = ch
+      secondLast = last
+      last = ch
     }
   })
 
-  return lastNonSpaceOutsideString
+  return { last, secondLast }
 }
 
-function endsWithAssignment(line: string): boolean {
-  const trimmed = line.trim()
-  if (trimmed.length === 0) return false
-
-  let lastCodeCharPos = -1
-  let secondLastCodeCharPos = -1
-
-  scanStringAware(trimmed, (ch, pos, inString) => {
-    const isClosingQuote = inString !== null && ch === inString
-    if ((!inString || isClosingQuote) && ch !== ' ' && ch !== '\t') {
-      secondLastCodeCharPos = lastCodeCharPos
-      lastCodeCharPos = pos
-    }
-  })
-
-  if (lastCodeCharPos < 0) return false
-  const lastCodeChar = trimmed[lastCodeCharPos]
-
-  if (
-    lastCodeChar === '>' &&
-    secondLastCodeCharPos >= 0 &&
-    trimmed[secondLastCodeCharPos] === '='
-  ) {
-    return true
-  }
-
-  if (lastCodeChar === '=') {
-    return true
-  }
-
-  return false
-}
-
-function getContextBefore(line: string, openBracePos: number): string {
-  return line.substring(0, openBracePos)
-}
-
-function isInsideObjectLiteral(
-  currentBraceDepth: number,
-  objectDepths: Set<number>
-): boolean {
-  return objectDepths.has(currentBraceDepth)
+/** 行尾是否为赋值（`=` / `=>` 收尾）—— 这类位置补分号会改变语义 */
+function endsWithAssignment(last: string, secondLast: string): boolean {
+  if (last === '=') return true
+  return last === '>' && secondLast === '='
 }
 
 // ============================================================================
@@ -221,11 +190,6 @@ export function ensureTrailingCommaInSingleGeneric(str: string): string {
                 return { continue: true, pos: k }
               }
             }
-          }
-
-          if (k < str.length && str[k] === ',') {
-            parts.push(ch)
-            return
           }
         }
       }
@@ -348,8 +312,7 @@ function scanLineForState(
 
       if (ch === '{') {
         const newDepth = state.braceDepth + 1
-        const beforeContext = getContextBefore(line, pos)
-        if (!isBlockBeforeContext(beforeContext)) {
+        if (!isBlockBeforeContext(line.substring(0, pos))) {
           objectDepths.add(newDepth)
         }
         state.braceDepth = newDepth
@@ -402,7 +365,7 @@ function processBody(content: string): string {
       bracketDepth: state.bracketDepth
     }
 
-    const lastChar = getLastNonWhitespace(line)
+    const { last: lastChar, secondLast } = getLastCodeChars(line)
 
     // 先扫描当前行，更新 state（用于判断括号是否在当前行关闭）
     scanLineForState(line, state, objectDepths)
@@ -421,7 +384,7 @@ function processBody(content: string): string {
     }
 
     if (prevState.braceDepth > 0 && lastChar !== '}') {
-      if (isInsideObjectLiteral(prevState.braceDepth, objectDepths)) {
+      if (objectDepths.has(prevState.braceDepth)) {
         needsSemicolon = false
       }
     }
@@ -442,13 +405,12 @@ function processBody(content: string): string {
       needsSemicolon = false
     }
 
-    if (endsWithAssignment(line)) {
+    if (endsWithAssignment(lastChar, secondLast)) {
       needsSemicolon = false
     }
 
     if (lastChar === '}') {
-      const beforeContext = getContextBefore(line, line.length - 1)
-      const trimmedBefore = beforeContext.trim()
+      const trimmedBefore = line.substring(0, line.length - 1).trim()
       if (trimmedBefore.endsWith('=>') || trimmedBefore.endsWith(')')) {
         needsSemicolon = false
       }

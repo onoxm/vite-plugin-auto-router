@@ -26,12 +26,13 @@ import {
 import {
   createBaseRoutes,
   formatRoutes,
-  replacePaths,
   type RouteObject
 } from './routes-builder'
 import { getRoutesCache } from './routes-cache'
 import type { SharedScanContext } from './scanner'
 import { scanAllFiles } from './scanner'
+// replacePaths 直引真实归属模块：routes-builder 的转发层已删除（见其文件头注释）
+import { replacePaths } from './route-transforms'
 
 export interface GenerateRoutesParams {
   resolvedPagesDir: string

@@ -105,7 +105,7 @@ export function addConfigImport(
   }
 
   // 转换为 POSIX 风格并确保以 ./ 或 ../ 开头
-  const normalized = source.replace(/\\/g, '/')
+  const normalized = normalizePathWithWindows(source)
   const finalSource =
     normalized.startsWith('.') || normalized.startsWith('/')
       ? normalized
@@ -133,6 +133,21 @@ export function addConfigImport(
   }
 }
 
+/** 清理集合 / Map 中带指定前缀的 key（配置文件重解析或删除时用） */
+function deleteKeysWithPrefix(
+  collection: {
+    keys(): IterableIterator<string>
+    delete(key: string): unknown
+  },
+  prefix: string
+): void {
+  const doomed: string[] = []
+  for (const key of collection.keys()) {
+    if (key.startsWith(prefix)) doomed.push(key)
+  }
+  for (const key of doomed) collection.delete(key)
+}
+
 /** 清理指定配置文件在缓存中的所有旧条目，防止增量更新后陈旧的顶层定义残留 */
 function clearConfigFileCache(
   ctx: SharedScanContext,
@@ -140,26 +155,11 @@ function clearConfigFileCache(
 ): void {
   ctx.cachedConfigs.delete(relativeProjectPath)
 
+  // 顶层定义与函数体都以 `${配置文件相对路径}-topLevel-` 为前缀，
+  // 原先两段「按前缀收集再删」各写一遍，合并为一处实现
   const prefix = `${relativeProjectPath}-topLevel-`
-  const defsToRemove: string[] = []
-  for (const defKey of ctx.cachedTopLevelDefs) {
-    if (defKey.startsWith(prefix)) {
-      defsToRemove.push(defKey)
-    }
-  }
-  for (const defKey of defsToRemove) {
-    ctx.cachedTopLevelDefs.delete(defKey)
-  }
-
-  const funcsToRemove: string[] = []
-  for (const defKey of ctx.cachedFunctions.keys()) {
-    if (defKey.startsWith(prefix)) {
-      funcsToRemove.push(defKey)
-    }
-  }
-  for (const defKey of funcsToRemove) {
-    ctx.cachedFunctions.delete(defKey)
-  }
+  deleteKeysWithPrefix(ctx.cachedTopLevelDefs, prefix)
+  deleteKeysWithPrefix(ctx.cachedFunctions, prefix)
 
   // 清理该文件名下的 import 归属；无其他文件引用时一并删除 import 条目，
   // 否则残留的 import 语句会指向可能已不存在的模块

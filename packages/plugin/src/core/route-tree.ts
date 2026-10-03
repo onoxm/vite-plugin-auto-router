@@ -188,13 +188,11 @@ export const handleRootRoute = (
     notFoundRoute && cleanIsRoot(notFoundRoute)
   ].filter((route): route is NonNullable<typeof route> => Boolean(route))
 
-  const result: RouteObject[] = []
+  // 唯一调用点是 `formatRoutes` 的 `routes.some(r => r.isRoot)` 分支，而任何 isRoot 路由都会
+  // 在上面被赋给 rootRoute（多个则抛错），因此 rootRoute 必然存在。历史上并存的
+  // `else if (notFoundRoute)`（把 404 单独顶成顶层路由）在该前置条件下**不可达** ——
+  // 404 已作为 children 的最后一个成员返回，故删除，而不是留一条没人跑的路径。
+  if (!rootRoute) return []
 
-  if (rootRoute) {
-    result.push(cleanIsRoot({ ...rootRoute, children }))
-  } else if (notFoundRoute) {
-    result.push(cleanIsRoot(notFoundRoute))
-  }
-
-  return result
+  return [cleanIsRoot({ ...rootRoute, children })]
 }

@@ -1,6 +1,6 @@
 {
   "name": "@onoxm/vite-plugin-auto-router",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "private": false,
   "description": "a vite plugin for automatically generating react or vue route files",
   "keywords": [
@@ -14,17 +14,8 @@
     "vue",
     "vue-router"
   ],
-  "homepage": "https://gitee.com/onoxm/ono-auto-router",
-  "bugs": {
-    "url": "https://gitee.com/onoxm/ono-auto-router/issues"
-  },
   "license": "MIT",
   "author": "onoxm",
-  "repository": {
-    "type": "git",
-    "url": "git+https://gitee.com/onoxm/ono-auto-router.git",
-    "directory": "packages/plugin"
-  },
   "files": [
     "dist",
     "README.md",

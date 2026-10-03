@@ -12,8 +12,35 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   normalizeDts,
   postProcessDts,
+  renderVirtualDts,
   stripComments
 } from '../../../plugin/scripts/dts-postprocess'
+
+/**
+ * 单一来源契约：随包发布的 virtual.d.ts 由 `src/core/page-config-type.ts` 的常量渲染，
+ * 仓库内的 `src/virtual.d.ts` 只是镜像 —— 两者经同一道后处理（剥注释 + 空行归一）后必须逐字相同，
+ * 否则「生成路由文件里嵌的 PageConfig」与「TS 看到的 PageConfig」就会漂移（P3-9 已核过一次同类漂移）。
+ */
+describe('renderVirtualDts', () => {
+  const shipped = (text: string) => normalizeDts(stripComments(text))
+
+  it('渲染产物与仓库内镜像一致（同一道后处理后逐字相同）', () => {
+    const mirror = readFileSync(
+      new URL('../../../plugin/src/virtual.d.ts', import.meta.url),
+      'utf-8'
+    )
+
+    const rendered = shipped(renderVirtualDts())
+
+    // 防空集断言：先证明渲染确实产出了两个模块声明，再比对内容
+    expect(rendered).toContain(
+      "declare module 'virtual:onoxm-auto-router/react'"
+    )
+    expect(rendered).toContain("declare module 'virtual:onoxm-auto-router/vue'")
+    expect(rendered).toContain('export type PageConfig')
+    expect(rendered).toBe(shipped(mirror))
+  })
+})
 
 describe('stripComments', () => {
   it('移除行注释与块注释，保留三斜线指令', () => {
@@ -88,7 +115,7 @@ describe('postProcessDts', () => {
     distDir = null
   })
 
-  it('拷贝 virtual.d.ts，且只保留选项类型的 JSDoc', () => {
+  it('渲染 virtual.d.ts，且只保留选项类型的 JSDoc', () => {
     distDir = mkdtempSync(join(tmpdir(), 'dts-post-'))
     mkdirSync(join(distDir, 'src', 'core'), { recursive: true })
 
@@ -115,7 +142,10 @@ describe('postProcessDts', () => {
     expect(optionsDts).toContain('/** 选项说明 */')
     expect(otherDts).not.toContain('无关注释')
 
-    // vite-plugin-dts 不拷贝已有声明文件，virtual.d.ts 必须由后处理补上
+    // vite-plugin-dts 只从 .ts 生成 .d.ts，virtual.d.ts 必须由后处理渲染补上
     expect(existsSync(join(distDir, 'src', 'virtual.d.ts'))).toBe(true)
+    expect(
+      readFileSync(join(distDir, 'src', 'virtual.d.ts'), 'utf-8')
+    ).toContain('virtual:onoxm-auto-router/react')
   })
 })

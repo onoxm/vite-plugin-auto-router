@@ -3,20 +3,25 @@ import {
   reactAdapter,
   vueAdapter
 } from '../../../plugin/src/core/framework-adapters'
+// 直引各符号的真实归属模块：routes-builder 的转发层已删除（见其文件头注释）
+import { buildRouteTree } from '../../../plugin/src/core/route-tree'
 import {
-  buildRouteTree,
-  cleanIsRoot,
-  createBaseRoutes,
-  formatRoutes,
   getBasename,
   getComponentExt,
   getCompPathFromConfig,
   getConfigFileName,
   getDirname,
   getRawPathFromConfig,
-  normalizePath,
+  normalizePath
+} from '../../../plugin/src/core/route-paths'
+import {
+  cleanIsRoot,
   removeEmptyChildren,
-  replacePaths,
+  replacePaths
+} from '../../../plugin/src/core/route-transforms'
+import {
+  createBaseRoutes,
+  formatRoutes,
   type FrameworkConfig,
   type RouteObject
 } from '../../../plugin/src/core/routes-builder'
@@ -36,6 +41,22 @@ describe('core/routes', () => {
       expect(vueAdapter.notFoundPath).toBe('/:pathMatch(.*)*')
       expect(vueAdapter.indexKey).toBe('path')
       expect(vueAdapter.indexValue).toBe('')
+    })
+
+    /**
+     * 契约：组件声明块的输出条件只剩「列表非空」一条。
+     * 原实现另有一个框架开关 `hasComponentList`（React true / Vue false），
+     * 它对本适配器恒假、而 Vue 侧根本没有 generateComponentList（列表恒空），
+     * 因此该开关从未改变过行为 —— 已删除。删除的安全前提正是下面这条断言：
+     * 将来若给 Vue 补上组件声明生成，它会变红，提醒回来重新定义输出条件
+     * （不要只是把开关加回来了事）。
+     */
+    it('Vue 不提供 generateComponentList（组件声明块恒为空）', () => {
+      expect(vueAdapter.generateComponentList).toBeUndefined()
+    })
+
+    it('React 提供 generateComponentList（对照，证明上一条断言有判别力）', () => {
+      expect(typeof reactAdapter.generateComponentList).toBe('function')
     })
   })
 
@@ -921,6 +942,30 @@ describe('core/routes', () => {
     it('should handle empty input', () => {
       const formatted = formatRoutes([], reactAdapter as FrameworkConfig)
       expect(formatted).toEqual([])
+    })
+
+    /**
+     * 可达路径的产物固化：`__root__` + `404` 同时存在时，404 必须落在 root 的 children 里。
+     * `handleRootRoute` 里曾并存一个 `else if (notFoundRoute)` 分支，把 404 单独顶成顶层路由；
+     * 但它的前置条件是「没有 rootRoute」，而 `formatRoutes` 只在存在 isRoot 路由时才调用本函数，
+     * 届时 rootRoute 必被赋值 —— 该分支不可达，已删除。本用例把「404 只作为子路由出现」钉死。
+     */
+    it('把 404 放在 __root__ 的 children 内（而不是顶层）', () => {
+      const baseRoutes: (RouteObject & { isRoot?: boolean })[] = [
+        { path: '/__root__', element: 'RootLayout', isRoot: true },
+        { path: '/', element: 'Home' },
+        { path: reactAdapter.notFoundPath, element: 'NotFound' }
+      ]
+
+      const formatted = formatRoutes(
+        baseRoutes,
+        reactAdapter as FrameworkConfig
+      )
+
+      expect(formatted).toHaveLength(1)
+      const children = (formatted[0].children ?? []) as RouteObject[]
+      expect(children).toHaveLength(2)
+      expect(children[children.length - 1].element).toBe('NotFound')
     })
 
     it('should handle single route', () => {

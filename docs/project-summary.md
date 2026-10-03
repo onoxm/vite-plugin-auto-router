@@ -1,12 +1,13 @@
 # ono-auto-router 项目摘要
 
-> 基于仓库当前代码整理；插件包版本 v0.10.0（MIT，作者 onoxm）。
+> 基于仓库当前代码整理；插件包版本 **v0.10.3**（MIT，作者 onoxm）。
+> 口径：本摘要描述**已入库 / 已发布**的状态，**不含未提交的工作区改动**（工作区领先于 HEAD 的改动以 commit 后的版本为准）。
 
 ## 项目定位
 
 ono-auto-router 是一个 pnpm workspace monorepo，对外发布的产物是 npm 包 `@onoxm/vite-plugin-auto-router`：一个同时支持 React 与 Vue 的 Vite 自动路由插件。开发者按目录约定放置页面组件，并在旁边放置可选的路由配置文件，插件在 Vite 构建流程中完成扫描、解析与路由表生成；应用代码从虚拟模块 `virtual:onoxm-auto-router/react`（或 `/vue`）导入 `routes`，交给 react-router / vue-router 使用。路由代码只存在于内存中的虚拟模块里，构建全程零写盘。
 
-仓库共 8 个工作区包，分两个目录组织：`packages/` 放插件本体（plugin）、不接插件的无插件参考实现（react-core / vue-core）与单元测试包（test）；`apps/` 放 4 个接入插件的示例应用（react-test / vue-test / react-js-test / vue-js-test），由 `pnpm-workspace.yaml` 的 `apps/*` + `packages/*` 两个 glob 一并纳入工作区。示例应用既是插件的集成测试环境，也是各接入方式的参考实现。
+仓库共 **7 个已入库的工作区包**：`packages/` 下有插件本体（`plugin`）、单元测试包（`test`）与共享 TypeScript 配置（`ts-config`）；`apps/` 下有 4 个接入插件的示例应用（`react-test` / `vue-test` / `react-js-test` / `vue-js-test`）。两者由 `pnpm-workspace.yaml` 的 `apps/*` + `packages/*` 两个 glob 一并纳入工作区。示例应用既是插件的集成测试环境，也是各接入方式的参考实现。
 
 ## 仓库结构
 
@@ -19,24 +20,28 @@ ono-auto-router/
 │   └── vue-js-test/     # Vue + JS + Tailwind，pagesDir: src/views，默认配置模式
 ├── packages/
 │   ├── plugin/          # @onoxm/vite-plugin-auto-router（发布到 npm 的插件本体，含中英双语 README）
-│   ├── react-core/      # React + TS，不接插件，应用内 import.meta.glob 实现路由
-│   ├── vue-core/        # Vue + TS，不接插件，应用内 import.meta.glob 实现路由
-│   └── test/            # @ono-auto-router/test，Vitest 单元测试
-├── docs/                # 项目摘要文档
+│   ├── test/            # @ono-auto-router/test，Vitest 单元测试
+│   └── ts-config/       # @ono-auto-router/ts-config，共享 TypeScript 配置（private，不发布）
+├── docs/                # 项目摘要、优化记录与路线图
 ├── pnpm-workspace.yaml  # packages: 'apps/*' + 'packages/*'，allowBuilds 禁用 esbuild 构建
 └── package.json
 ```
 
-| 包名                             | 目录                  | 角色                                                      |
-| -------------------------------- | --------------------- | --------------------------------------------------------- |
-| `@onoxm/vite-plugin-auto-router` | `packages/plugin`     | 插件本体，含 core / parser / utils / vite-plugin 四层源码 |
-| `@ono-auto-router/react-core`    | `packages/react-core` | React 运行时参考实现（不依赖插件）                        |
-| `@ono-auto-router/vue-core`      | `packages/vue-core`   | Vue 运行时参考实现（不依赖插件）                          |
-| `@ono-auto-router/react-test`    | `apps/react-test`     | React + TS 集成示例                                       |
-| `@ono-auto-router/vue-test`      | `apps/vue-test`       | Vue + TS 集成示例（views 目录 + meta 配置）               |
-| `@ono-auto-router/react-js-test` | `apps/react-js-test`  | JS 项目集成示例（meta 配置）                              |
-| `@ono-auto-router/vue-js-test`   | `apps/vue-js-test`    | JS 项目集成示例（默认配置模式）                           |
-| `@ono-auto-router/test`          | `packages/test`       | 43 个 Vitest 测试文件，覆盖插件各层                       |
+| 包名                             | 目录                 | 角色                                                      |
+| -------------------------------- | -------------------- | --------------------------------------------------------- |
+| `@onoxm/vite-plugin-auto-router` | `packages/plugin`    | 插件本体，含 core / parser / utils / vite-plugin 四层源码 |
+| `@ono-auto-router/test`          | `packages/test`      | 43 个 Vitest 测试文件，覆盖插件各层                       |
+| `@ono-auto-router/ts-config`     | `packages/ts-config` | 共享 TypeScript 配置（private，不发布）                   |
+| `@ono-auto-router/react-test`    | `apps/react-test`    | React + TS 集成示例                                       |
+| `@ono-auto-router/vue-test`      | `apps/vue-test`      | Vue + TS 集成示例（views 目录 + meta 配置）               |
+| `@ono-auto-router/react-js-test` | `apps/react-js-test` | JS 项目集成示例（meta 配置）                              |
+| `@ono-auto-router/vue-js-test`   | `apps/vue-js-test`   | JS 项目集成示例（默认配置模式）                           |
+
+### 目录命名约定（2026-10-03 定）
+
+`packages/<角色>`：主产物用承载职责的词（`plugin` = Vite 插件 + 生成器），可选增强件按 `preset-<框架>` 命名（规划中，见 `docs/roadmap.md` 的 0.12.x）。
+
+曾考虑把主包目录改成 `router`，以便与后续的可选增强包同级，**核实后不改** —— ① 发布链路对目录名**零依赖**（包名、`exports`、根 scripts、husky、`.changeset`、`pnpm-workspace.yaml` 的 `packages/*`、`apps/*` 全部按包名工作），改名不影响功能与发布；② 成本集中在 `packages/test` 的 42 个文件 76 处相对引用与 `lint-staged.config.mjs` 的 glob（后者漏改是**静默**失效）；③ 消费者看不到目录名，而 `plugin` 已是自洽的角色命名。定案记录见 `docs/roadmap.md` 的「0.12.x 动工现状与待办」。
 
 ## 核心能力
 
@@ -110,16 +115,17 @@ v0.10.0 起虚拟模块是唯一的输出模式（`virtualModule` 等开关选�
 
 ## 插件选项
 
-`OnoVitePluginOptionsBase`（`packages/plugin/src/vite-plugin/types.ts`）共 6 项，全部带英文 JSDoc（含 `@default` 默认值），随发布类型声明一起输出：
+`OnoVitePluginOptionsBase`（`packages/plugin/src/vite-plugin/types.ts`）共 **7** 项，全部带英文 JSDoc（含 `@default` 默认值），随发布类型声明一起输出：
 
-| 选项            | 类型                        | 默认值                         | 说明                                           |
-| --------------- | --------------------------- | ------------------------------ | ---------------------------------------------- |
-| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录（相对项目根）                         |
-| `keepHome`      | `boolean`                   | `false`                        | 保留 `home` 字面路径而不映射为 `/`             |
-| `keepRoot`      | `boolean`                   | `false`                        | 保留 `__root__` 字面路径而不作为根容器         |
-| `lazy`          | `boolean`                   | `true`                         | 懒加载（React.lazy + Suspense / Vue 异步组件） |
-| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件 glob（相对 pagesDir）                 |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台路由预览输出                             |
+| 选项            | 类型                        | 默认值                         | 说明                                                                               |
+| --------------- | --------------------------- | ------------------------------ | ---------------------------------------------------------------------------------- |
+| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录（相对项目根）                                                             |
+| `keepHome`      | `boolean`                   | `false`                        | 保留 `home` 字面路径而不映射为 `/`                                                 |
+| `keepRoot`      | `boolean`                   | `false`                        | 保留 `__root__` 字面路径而不作为根容器                                             |
+| `lazy`          | `boolean`                   | `true`                         | 懒加载（React.lazy + Suspense / Vue 异步组件）                                     |
+| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件 glob（相对 pagesDir）                                                     |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台路由预览输出                                                                 |
+| `injectTypes`   | `boolean`                   | `true`                         | 自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 可让插件完全不改写源码树 |
 
 ## 双框架差异
 
@@ -137,18 +143,14 @@ v0.10.0 起虚拟模块是唯一的输出模式（`virtualModule` 等开关选�
 
 全部 4 个示例应用统一从虚拟模块导入路由，差异只在插件选项与语言：
 
-| 应用          | 技术栈     | 插件选项                                                                    | 路由来源                                                                            | 页面配置文件       |
-| ------------- | ---------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------ |
-| react-core    | React + TS | 不接入                                                                      | 应用内 `import.meta.glob`（`src/router/autoRouter/` 手工实现，入口 `getRoutes.ts`） | `index.config.ts`  |
-| vue-core      | Vue + TS   | 不接入                                                                      | 应用内 `import.meta.glob`（`src/router/autoRouter/createRoutes.ts`）                | `index.config.ts`  |
-| react-test    | React + TS | `lazy: false`                                                               | `virtual:onoxm-auto-router/react`                                                   | `.config.{ts,tsx}` |
-| vue-test      | Vue + TS   | `pagesDir: './src/views'` + `lazy: false` + `configPattern: '**/*.meta.ts'` | `virtual:onoxm-auto-router/vue`                                                     | `.meta.ts`         |
-| react-js-test | React + JS | `lazy: false` + `configPattern: '**/*.meta.{js,jsx}'`                       | `virtual:onoxm-auto-router/react`                                                   | `.meta.{js,jsx}`   |
-| vue-js-test   | Vue + JS   | `pagesDir: 'src/views'` + `lazy: false`                                     | `virtual:onoxm-auto-router/vue`                                                     | 默认模式           |
+| 应用          | 技术栈     | 插件选项                                                                    | 路由来源                          | 页面配置文件       |
+| ------------- | ---------- | --------------------------------------------------------------------------- | --------------------------------- | ------------------ |
+| react-test    | React + TS | `lazy: false`                                                               | `virtual:onoxm-auto-router/react` | `.config.{ts,tsx}` |
+| vue-test      | Vue + TS   | `pagesDir: './src/views'` + `lazy: false` + `configPattern: '**/*.meta.ts'` | `virtual:onoxm-auto-router/vue`   | `.meta.ts`         |
+| react-js-test | React + JS | `lazy: false` + `configPattern: '**/*.meta.{js,jsx}'`                       | `virtual:onoxm-auto-router/react` | `.meta.{js,jsx}`   |
+| vue-js-test   | Vue + JS   | `pagesDir: 'src/views'` + `lazy: false`                                     | `virtual:onoxm-auto-router/vue`   | 默认模式           |
 
 各应用均使用 Tailwind CSS 4（`@tailwindcss/vite`），Vue 应用额外启用 `vite-plugin-vue-setup-extend`；路由入口统一为 `src/router/index.{ts,js}`（`createBrowserRouter` / `createRouter` + 虚拟模块 `routes`）。
-
-react-core 与 vue-core 的价值在于对照：它们用 `import.meta.glob` 手工实现了与插件等价的路由生成，可用于理解插件产出的结构，也验证了"无插件也能达到相同效果"的边界。
 
 ## 测试
 
@@ -173,11 +175,11 @@ react-core 与 vue-core 的价值在于对照：它们用 `import.meta.glob` 手
 - 格式化：oxfmt，单引号、无分号、printWidth 80、LF，忽略 dist 与 lockfile；根命令 `pnpm fmt`
 - 提交规范：commitlint 扩展 `@commitlint/config-conventional`，配合 commitizen / cz-git 提供中文交互式提交（`pnpm commit`）
 - TypeScript：`tsconfig.node.json`（插件与工具链，ES2023 + bundler resolution）、`tsconfig.app.react.json` / `tsconfig.app.vue.json`（两类示例应用，严格模式）
-- 根脚本：`dev:react-test` / `dev:vue-test` / `dev:react-js-test` / `dev:vue-js-test`（示例应用）、`build`（构建 plugin）、`test` / `test:watch` / `test:ui` / `test:coverage`、`fmt`、`commit`（commitizen）、`changeset` / `version-package` / `release` / `preflight`；其中 `release` 会先显式执行 `preflight`（fmt + 覆盖率 + 构建），而 `packages/plugin` 的 `prepublishOnly` 也指向同一份 `preflight`，因此 `pnpm publish` 与 `pnpm release` 两条路径都有质量门禁。（质量门禁**不能**挂在根包的 `prepublish` 上：根包 `private: true`、其钩子不会在子包发布时触发；且 pnpm 11+ 的原生 `publish` 会执行 `prepublish`，会把构建带进 `pnpm install`。）
+- 根脚本：`dev:react-test` / `dev:vue-test` / `dev:react-js-test` / `dev:vue-js-test`（示例应用）、`build`（构建 plugin）、`test` / `test:watch` / `test:ui` / `test:coverage`、`fmt`、`commit`（commitizen）、`changeset` / `version-package` / `release` / `preflight`；其中 `release` 会先显式执行 `preflight`（fmt + 覆盖率 + 构建）；`packages/plugin` 的 `prepublishOnly` **已在 0.10.3 的版本提交里被移除**（原位换成 `typecheck`），因此当前**只有 `pnpm release`（`preflight && changeset publish`）这一条路径会跑门禁** —— 直接执行 `changeset publish` 会跳过 preflight、可能把旧 `dist` 发出去。（质量门禁**不能**挂在根包的 `prepublish` 上：根包 `private: true`、其钩子不会在子包发布时触发；且 pnpm 11+ 的原生 `publish` 会执行 `prepublish`，会把构建带进 `pnpm install`。）
 
 ## 当前状态与注意事项
 
-- 404 路由嵌套进 root：`handleRootRoute`（route-tree.ts）将 notFound 路由追加为 root children 的最后一项（React 为 `{ path: '/*' }`，Vue 为 `{ path: '/:pathMatch(.*)*' }`，均为框架原生支持的嵌套通配形式，匹配优先级不变），root 未生效（无 `__root__` 页面或 `keepRoot: true`）时 404 独立于路由表顶层、不嵌套于任何父路由；react-core / vue-core 参考实现已同步该行为（vue-core 侧因 root children 统一为相对路径，404 子路由去掉前导斜杠），单测见 `packages/test/__tests__/core/routes.test.ts` 的 formatRoutes 用例
+- 404 路由嵌套进 root：`handleRootRoute`（route-tree.ts）将 notFound 路由追加为 root children 的最后一项（React 为 `{ path: '/*' }`，Vue 为 `{ path: '/:pathMatch(.*)*' }`，均为框架原生支持的嵌套通配形式，匹配优先级不变），root 未生效（无 `__root__` 页面或 `keepRoot: true`）时 404 独立于路由表顶层、不嵌套于任何父路由，单测见 `packages/test/__tests__/core/routes.test.ts` 的 formatRoutes 用例（此前 `packages/react-core` / `vue-core` 两个无插件参考实现也同步过该行为 —— vue-core 侧因 root children 统一为相对路径，404 子路由去掉前导斜杠；这两个包后来已被删除）
 - 所有插件选项在 `packages/plugin/src/vite-plugin/types.ts` 中带英文 JSDoc（含 `@default` 默认值），随发布类型声明一起输出，用户在 IDE 中悬停即可查看；源码内其余注释（中文为主）保持原样，仅在打包产物中清除
 - v0.10.0 已完成选项收敛：`routesFile` / `hmr` / `hmrDebounceMs` / `onGenerated` / `virtualModule` / `dryRun` 全部移除，虚拟模块成为唯一输出模式，`log: 'tree' | 'json'` 取代 `dryRun` 的预览能力
 - HMR 基于 Vite `hotUpdate` 钩子实现（该钩子自 Vite 6 引入，官方计划在未来 major 移除 `handleHotUpdate`）；`package.json` 已声明 `peerDependencies`（`vite: ^6.0.0 || ^7.0.0 || ^8.0.0`，react-router / vue-router 为可选 peer），此前 `peerDependenciesMeta` 因缺少对应的 `peerDependencies` 而不生效

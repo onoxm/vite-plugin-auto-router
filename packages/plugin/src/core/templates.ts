@@ -4,27 +4,21 @@
  */
 
 import { stringifyWithCode, toRelativeSpecifier } from '../utils'
+import {
+  DEFINE_CONFIG,
+  REACT_PAGE_CONFIG_TYPE,
+  VUE_PAGE_CONFIG_TYPE
+} from './page-config-type'
 import type { CachedRoute, ConfigImport } from './scanner'
 
 // ============================================================
 // 代码片段模板 - 类型定义 & 工具函数
 // ============================================================
 
-export const REACT_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
-    type?: 'single' | 'wrap'
-  }
->`
-
-export const REACT_DEFINE_CONFIG = `export const defineConfig = (config: PageConfig) => config`
-
-export const VUE_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
-  Omit<RouteRecordRaw, 'component' | 'children'> & {
-    type?: 'single' | 'wrap'
-  }
->`
-
-export const VUE_DEFINE_CONFIG = `export const defineConfig = (config: PageConfig) => config`
+// 类型文本的唯一来源是 ./page-config-type.ts：同一份常量既嵌进生成文件，
+// 也渲染成随包发布的 virtual.d.ts（见 scripts/dts-postprocess.ts）。
+// 这里再导出一次，保持既有引用路径（packages/test 的模板用例按此导入）。
+export { DEFINE_CONFIG, REACT_PAGE_CONFIG_TYPE, VUE_PAGE_CONFIG_TYPE }
 
 // ============================================================
 // 组件信息模板 - 用于生成 import 语句和组件占位符
@@ -37,13 +31,23 @@ export interface ComponentInfoTemplates {
   lazyComponent?: string
 }
 
+/**
+ * 两框架共用的 import 语句：说明符与组件名相同，构成方式完全一致
+ * @description React / Vue 的差异只在 `component` / `lazy` / `lazyComponent`
+ *              三个占位符写法上，静态 import 那一行不该各写一份。
+ */
+const buildImportStatement = (
+  componentName: string,
+  specifier: string
+): string => `import ${componentName} from '${specifier}'`
+
 export const getReactComponentInfoTemplates = (
   componentName: string,
   relativePath: string
 ): ComponentInfoTemplates => {
   const specifier = toRelativeSpecifier(relativePath)
   return {
-    import: `import ${componentName} from '${specifier}'`,
+    import: buildImportStatement(componentName, specifier),
     component: `<${componentName} />`,
     lazy: `const ${componentName} = lazy(() => import('${specifier}'))`,
     lazyComponent: `<Suspense><${componentName} /></Suspense>`
@@ -56,7 +60,7 @@ export const getVueComponentInfoTemplates = (
 ): ComponentInfoTemplates => {
   const specifier = toRelativeSpecifier(relativePath)
   return {
-    import: `import ${componentName} from '${specifier}'`,
+    import: buildImportStatement(componentName, specifier),
     component: `${componentName}`,
     lazyComponent: `() => import('${specifier}')`
   }
@@ -149,25 +153,22 @@ export function renderConfigImports(
     for (const ns of namespaceItems) {
       result.push(`import * as ${ns.name} from '${source}'`)
     }
-    if (defaultName && namedItems.length > 0) {
-      const namedPart = namedItems
-        .map(i =>
-          i.exported && i.exported !== i.name
-            ? `${i.exported} as ${i.name}`
-            : i.name
-        )
-        .join(', ')
+    // `exported as name` 的改名写法只在这里构造一次：default+named 与纯 named 两个分支共用
+    const namedPart =
+      namedItems.length > 0
+        ? namedItems
+            .map(i =>
+              i.exported && i.exported !== i.name
+                ? `${i.exported} as ${i.name}`
+                : i.name
+            )
+            .join(', ')
+        : ''
+    if (defaultName && namedPart) {
       result.push(`import ${defaultName}, { ${namedPart} } from '${source}'`)
     } else if (defaultName) {
       result.push(`import ${defaultName} from '${source}'`)
-    } else if (namedItems.length > 0) {
-      const namedPart = namedItems
-        .map(i =>
-          i.exported && i.exported !== i.name
-            ? `${i.exported} as ${i.name}`
-            : i.name
-        )
-        .join(', ')
+    } else if (namedPart) {
       result.push(`import { ${namedPart} } from '${source}'`)
     }
   }
@@ -180,7 +181,6 @@ interface TemplateFrameworkConfig {
   pageConfigType: string
   defineConfig: string
   routesTypeAnnotation: string
-  hasComponentList: boolean
   shouldOutputImports: (lazy: boolean) => boolean
 }
 
@@ -188,9 +188,8 @@ const REACT_TEMPLATE_CONFIG: TemplateFrameworkConfig = {
   routeTypeName: 'RouteObject',
   routeTypeSource: 'react-router',
   pageConfigType: REACT_PAGE_CONFIG_TYPE,
-  defineConfig: REACT_DEFINE_CONFIG,
+  defineConfig: DEFINE_CONFIG,
   routesTypeAnnotation: ': RouteObject[]',
-  hasComponentList: true,
   shouldOutputImports: () => true
 }
 
@@ -198,9 +197,8 @@ const VUE_TEMPLATE_CONFIG: TemplateFrameworkConfig = {
   routeTypeName: 'RouteRecordRaw',
   routeTypeSource: 'vue-router',
   pageConfigType: VUE_PAGE_CONFIG_TYPE,
-  defineConfig: VUE_DEFINE_CONFIG,
+  defineConfig: DEFINE_CONFIG,
   routesTypeAnnotation: ': RouteRecordRaw[]',
-  hasComponentList: false,
   shouldOutputImports: lazy => !lazy
 }
 
@@ -253,7 +251,12 @@ function generateTemplate(
     }
   }
 
-  if (config.hasComponentList && componentList.length > 0) {
+  // 组件声明块只在列表非空时输出。原先还叠了一个 `hasComponentList` 框架开关，
+  // 但它对 React 恒为 true（列表长度已是充分条件）、对 Vue 恒为 false（Vue 根本没有
+  // generateComponentList，列表恒空），从不改变行为 —— 属死配置，已删除。
+  // 删除的安全前提（「Vue 不提供 generateComponentList」）由 routes.test.ts 的契约用例钉住：
+  // 将来给 Vue 补上组件声明生成时那条用例会变红，提醒重新定义输出条件。
+  if (componentList.length > 0) {
     lines.push('')
     for (const comp of componentList) {
       lines.push(comp)

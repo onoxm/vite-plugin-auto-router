@@ -167,14 +167,19 @@ export const useTs = (projectRoot: string) => {
   return fs.existsSync(path.resolve(projectRoot, 'tsconfig.json'))
 }
 
+/**
+ * 路由文件（虚拟模块）的绝对路径
+ * @description `isTs` 为**必填**：省略时按 tsconfig.json 现探一次的旧兜底分支没有任何调用方，
+ *              却把「怎么判定 TS 项目」这件事变成了两处实现（另一处是 `useTs`）。
+ *              判定只留 `useTs` 一个维护点，调用方算好再传进来。
+ */
 export const formatRoutesFile = (
   framework: 'react' | 'vue',
   projectRoot: string,
-  isTs?: boolean
+  isTs: boolean
 ) => {
-  const ts =
-    isTs !== undefined
-      ? isTs
-      : fs.existsSync(path.resolve(projectRoot, 'tsconfig.json'))
-  return path.resolve(projectRoot, ROUTER_FILE_MAP[framework][ts ? 'ts' : 'js'])
+  return path.resolve(
+    projectRoot,
+    ROUTER_FILE_MAP[framework][isTs ? 'ts' : 'js']
+  )
 }

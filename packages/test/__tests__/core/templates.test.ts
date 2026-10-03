@@ -8,9 +8,8 @@ import type {
   ConfigImport
 } from '../../../plugin/src/core/scanner'
 import {
-  REACT_DEFINE_CONFIG,
+  DEFINE_CONFIG,
   REACT_PAGE_CONFIG_TYPE,
-  VUE_DEFINE_CONFIG,
   VUE_PAGE_CONFIG_TYPE,
   generateReactComponentList,
   generateReactImportList,
@@ -48,9 +47,9 @@ describe('core/templates - 常量定义', () => {
     expect(REACT_PAGE_CONFIG_TYPE).toContain('children')
   })
 
-  it('REACT_DEFINE_CONFIG 应该导出 defineConfig 函数', () => {
-    expect(REACT_DEFINE_CONFIG).toContain('export const defineConfig')
-    expect(REACT_DEFINE_CONFIG).toContain('PageConfig')
+  it('DEFINE_CONFIG 应该导出 defineConfig 函数（React / Vue 共用同一常量）', () => {
+    expect(DEFINE_CONFIG).toContain('export const defineConfig')
+    expect(DEFINE_CONFIG).toContain('PageConfig')
   })
 
   it('VUE_PAGE_CONFIG_TYPE 应该包含 RouteRecordRaw 引用', () => {
@@ -59,11 +58,6 @@ describe('core/templates - 常量定义', () => {
     expect(VUE_PAGE_CONFIG_TYPE).toContain('Omit')
     expect(VUE_PAGE_CONFIG_TYPE).toContain('component')
     expect(VUE_PAGE_CONFIG_TYPE).toContain('children')
-  })
-
-  it('VUE_DEFINE_CONFIG 应该导出 defineConfig 函数', () => {
-    expect(VUE_DEFINE_CONFIG).toContain('export const defineConfig')
-    expect(VUE_DEFINE_CONFIG).toContain('PageConfig')
   })
 })
 

@@ -22,25 +22,11 @@ import {
 } from './route-tree'
 import type { PageConfigBase } from './scanner'
 
-// ============================================================
-// re-export：路径工具、转换函数与路由树构建已拆分到独立文件
-// ============================================================
-
-export {
-  getBasename,
-  getComponentExt,
-  getCompPathFromConfig,
-  getConfigFileName,
-  getDirname,
-  getRawPathFromConfig,
-  normalizePath
-} from './route-paths'
-export {
-  cleanIsRoot,
-  removeEmptyChildren,
-  replacePaths
-} from './route-transforms'
-export { buildRouteTree } from './route-tree'
+// 注：路径工具（route-paths）、转换函数（route-transforms）与路由树构建（route-tree）
+// 已拆分为独立文件，**不再从本文件转发**。这层 re-export 在生产代码里只有 `replacePaths`
+// 一个消费方（generator，现已直引 route-transforms），其余 10 个名字的消费者是
+// packages/test 的 routes 用例 —— 转发会掩盖各符号真实的归属模块，也让「谁依赖谁」看不出
+// 方向。测试已改为直引真实模块，转发层随之删除。
 
 // ============================================================================
 // 类型定义

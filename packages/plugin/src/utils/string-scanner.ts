@@ -93,15 +93,20 @@ export function skipSpacesAndComments(src: string, pos: number): number {
   return pos
 }
 
-export function skipToEndOfStatement(src: string, pos: number): number {
-  while (pos < src.length && src[pos] !== '\n' && src[pos] !== ';') pos++
-  if (src[pos] === ';') pos++
-  return pos
-}
-
+/** 跳到行尾或语句分隔符（`;`）为止，不消费分隔符 */
 export function skipToEndOfLineOrSemicolon(src: string, pos: number): number {
   while (pos < src.length && src[pos] !== '\n' && src[pos] !== ';') pos++
   return pos
+}
+
+/**
+ * 跳到语句结束：与 `skipToEndOfLineOrSemicolon` 的唯一差别是把末尾的 `;` 一并消费掉
+ * @description 两者原先各写一份逐字符循环，只差一个 `if (src[pos] === ';') pos++`；
+ *              这里让「怎么找行尾」只有一处实现，语句级语义在其上叠加一层。
+ */
+export function skipToEndOfStatement(src: string, pos: number): number {
+  const end = skipToEndOfLineOrSemicolon(src, pos)
+  return src[end] === ';' ? end + 1 : end
 }
 
 export interface ScanCallbackResult {

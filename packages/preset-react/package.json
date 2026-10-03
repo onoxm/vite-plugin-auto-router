@@ -1,0 +1,61 @@
+{
+  "name": "@onoxm/auto-router-preset-react",
+  "version": "0.0.0",
+  "private": false,
+  "description": "a vite plugin for automatically generating react or vue route files",
+  "keywords": [
+    "auto-router",
+    "file-based-routing",
+    "plugin",
+    "react",
+    "react-router",
+    "vite",
+    "vite-plugin",
+    "vue",
+    "vue-router"
+  ],
+  "license": "MIT",
+  "author": "onoxm",
+  "files": [
+    "dist",
+    "README.md",
+    "README.zh-CN.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "react-router": "catalog:",
+    "terser": "^5.46.1",
+    "vite-plugin-dts": "^5.0.2"
+  },
+  "peerDependencies": {
+    "react-router": "^7.0.0",
+    "vite": "^6.0.0 || ^7.0.0 || ^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react-router": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

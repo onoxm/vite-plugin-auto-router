@@ -167,7 +167,6 @@ export function readIdentifier(
 export function readAnyExpression(src: string, pos: number): number {
   let i = pos
   let depth = 0
-  let hasOpened = false
   while (i < src.length) {
     const ch = src[i]
     if (ch === '"' || ch === "'" || ch === '`') {
@@ -184,7 +183,6 @@ export function readAnyExpression(src: string, pos: number): number {
     }
     if (ch === '(' || ch === '{' || ch === '[') {
       depth++
-      hasOpened = true
       i++
       continue
     }
@@ -192,7 +190,7 @@ export function readAnyExpression(src: string, pos: number): number {
       if (depth > 0) {
         depth--
         i++
-        if (hasOpened && depth === 0) return i
+        if (depth === 0) return i
         continue
       }
       // depth 为 0：右括号不在本表达式内，表达式到此结束
