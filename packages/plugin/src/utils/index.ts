@@ -19,7 +19,6 @@ export {
 } from './files'
 export {
   findDuplicateProperty,
-  formatFunction,
   formatRoutesFile,
   generateComponentName,
   generateUniqueComponentName,

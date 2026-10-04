@@ -3,7 +3,6 @@ import path from 'node:path'
 import {
   ensureTrailingCommaInSingleGeneric,
   extractIdentifier,
-  formatFunction,
   generateComponentName,
   generateUniqueComponentName,
   getDefaultExportContent,
@@ -17,7 +16,7 @@ import {
   scanWithState,
   warn
 } from '../utils'
-import { code, isCodeFragment } from '../utils/code-fragment'
+import { isCodeFragment } from '../utils/code-fragment'
 import {
   convertFunctionToArrow,
   minifyFunctionSource
@@ -264,24 +263,46 @@ function generateTopLevelDefName(
   return `${prefix}${originalName}`
 }
 
-function replaceTopLevelRefsInContent(
+/**
+ * 把配置里的函数 / CodeFragment 收敛为「占位 key + 缓存源码」，并按需改写顶层定义引用
+ * @description 这一步原先分成两趟：先由本文件的 `replaceTopLevelRefsInContent` 改名、
+ *              把值重新包成 CodeFragment，再由 `utils/helpers` 的 `formatFunction` 再压缩
+ *              一次并换成占位 key。两趟的后果是「函数 / CodeFragment 的遍历」写了两份，
+ *              且同一段源码被 minify 两到三次。合并为一趟后，操作序列与原实现逐步对应
+ *              （顺序见下），因此产物逐字节不变。
+ * @param nameMap 顶层定义改名表；为空表示该配置文件没有顶层定义，跳过改名与随之的二次压缩
+ */
+export function formatFunction(
+  filePath: string,
   content: Record<string, unknown>,
-  nameMap: Map<string, string>
+  cachedFunctions: Map<string, string>,
+  nameMap: Map<string, string> = new Map()
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {}
+
   for (const [key, value] of Object.entries(content)) {
+    let source: string | null = null
+
     if (typeof value === 'function') {
-      let fnStr = minifyFunctionSource(convertFunctionToArrow(value.toString()))
-      fnStr = replaceTopLevelRefs(fnStr, nameMap)
-      result[key] = code(fnStr)
+      source = minifyFunctionSource(convertFunctionToArrow(value.toString()))
     } else if (isCodeFragment(value)) {
-      let source = minifyFunctionSource(value.source)
-      source = replaceTopLevelRefs(source, nameMap)
-      result[key] = code(source)
-    } else {
-      result[key] = value
+      source = minifyFunctionSource(value.source)
     }
+
+    if (source === null) {
+      result[key] = value
+      continue
+    }
+
+    if (nameMap.size > 0) {
+      source = replaceTopLevelRefs(source, nameMap)
+    }
+
+    const functionKey = `${filePath}-${key}`
+    result[key] = functionKey
+    cachedFunctions.set(functionKey, source)
   }
+
   return result
 }
 
@@ -380,6 +401,76 @@ export function replaceVariableReferences(
   return result
 }
 
+/** 增量第一道闸：既不在本次变更列表、又有 mtime 记录 ⇒ 直接复用缓存（连 stat 都跳过） */
+function canReuseFromCache(ctx: SharedScanContext, filePath: string): boolean {
+  return Boolean(
+    ctx.incremental &&
+    ctx.changedFiles &&
+    !ctx.changedFiles.has(filePath) &&
+    ctx.fileModTimes.has(filePath)
+  )
+}
+
+/** 增量第二道闸：拿到 mtime 后复核，文件未比上次处理时更新 ⇒ 复用缓存 */
+function canReuseByMtime(
+  ctx: SharedScanContext,
+  filePath: string,
+  mtime: number
+): boolean {
+  if (!ctx.incremental) return false
+  const cachedMtime = ctx.fileModTimes.get(filePath)
+  return cachedMtime !== undefined && cachedMtime >= mtime
+}
+
+/**
+ * 「并行加载 → 串行处理」的文件遍历骨架，带两道增量缓存闸
+ * @description 组件阶段与配置阶段原先各写一份同样的三段式（阶段1 缓存命中即恢复 →
+ *              阶段2 `Promise.all` 并行 stat/读取 → 阶段3 串行逐个处理并复核 mtime），
+ *              差异只在「跳过条件 / 恢复动作 / 加载内容 / 处理逻辑」四处，收敛到这里的
+ *              回调参数上；两处共用的是**顺序与闸门语义**，这正是容易改歪的部分。
+ *              ⚠️ 串行处理必须严格按输入顺序：组件名唯一化（`_1` 之类后缀）的归属取决于
+ *              处理顺序，顺序一变产物就出现无意义差异（见 P5-5）。
+ */
+async function forEachFileIncremental<T>(
+  ctx: SharedScanContext,
+  files: readonly string[],
+  options: {
+    /** 额外跳过条件（组件阶段用它排除配置文件） */
+    skip?: (filePath: string) => boolean
+    /** 命中第一道闸时的恢复动作 */
+    restoreFromCache: (filePath: string) => void
+    /** 并行阶段：stat 取 mtime，并按需读取 / 解析 */
+    load: (filePath: string) => Promise<{ mtime: number; payload: T }>
+    /** 串行阶段：处理未命中缓存的条目 */
+    apply: (filePath: string, payload: T) => void
+  }
+): Promise<void> {
+  const pending: string[] = []
+  for (const filePath of files) {
+    if (options.skip?.(filePath)) continue
+    if (canReuseFromCache(ctx, filePath)) {
+      options.restoreFromCache(filePath)
+      continue
+    }
+    pending.push(filePath)
+  }
+
+  const loaded = await Promise.all(pending.map(options.load))
+
+  for (let i = 0; i < pending.length; i++) {
+    const filePath = pending[i]
+    const { mtime, payload } = loaded[i]
+
+    if (canReuseByMtime(ctx, filePath, mtime)) {
+      options.restoreFromCache(filePath)
+      continue
+    }
+
+    ctx.fileModTimes.set(filePath, mtime)
+    options.apply(filePath, payload)
+  }
+}
+
 /**
  * 单次目录遍历，同时收集组件和配置文件。
  */
@@ -420,65 +511,42 @@ export async function scanAllFiles(
   const pagesComponent: Record<string, string> = {}
   const identifier = ctx.identifier ?? extractIdentifier(configPattern)
 
-  // 阶段1: 缓存命中直接处理，未命中收集到 filesToStat
-  const filesToStat: string[] = []
-  for (const filePath of filteredComponentFiles) {
-    if (filePath.includes(identifier)) continue
+  await forEachFileIncremental<undefined>(ctx, filteredComponentFiles, {
+    // 配置文件不参与组件收集（.config.tsx 与组件扩展名重叠，交给 configFiles 组）
+    skip: filePath => filePath.includes(identifier),
+    restoreFromCache: filePath =>
+      restoreComponentFromCache(ctx, filePath, pagesComponent),
+    load: async filePath => ({
+      mtime: (await fs.promises.stat(filePath)).mtime.getTime(),
+      payload: undefined
+    }),
+    apply: filePath => {
+      const relativeProjectPath = getRelativeProjectPath(
+        filePath,
+        ctx.projectRoot
+      )
+      const normalizedPath = ctx.normalizeIndexPath(
+        relativeProjectPath,
+        ctx.isTs
+      )
+      const relativeTargetPath = normalizePathWithWindows(
+        getRelativePath(ctx.targetPath, filePath)
+      )
 
-    // 增量优化：未在 changedFiles 中的文件跳过 stat，直接复用缓存
-    if (
-      ctx.incremental &&
-      ctx.changedFiles &&
-      !ctx.changedFiles.has(filePath) &&
-      ctx.fileModTimes.has(filePath)
-    ) {
-      restoreComponentFromCache(ctx, filePath, pagesComponent)
-      continue
+      const baseComponentName = generateComponentName(relativeTargetPath)
+      const componentName = generateUniqueComponentName(
+        baseComponentName,
+        ctx.componentNames
+      )
+      const key = makeComponentKey(ctx.componentKeyPrefix, relativeTargetPath)
+
+      pagesComponent[`/${normalizedPath}`] = key
+      ctx.cachedRoutes.set(key, {
+        path: relativeTargetPath,
+        componentName
+      })
     }
-
-    filesToStat.push(filePath)
-  }
-
-  // 阶段2: 并行 stat
-  const statResults = await Promise.all(
-    filesToStat.map(f => fs.promises.stat(f))
-  )
-
-  // 阶段3: 串行处理（generateUniqueComponentName 依赖顺序）
-  for (let i = 0; i < filesToStat.length; i++) {
-    const filePath = filesToStat[i]
-    const mtime = statResults[i].mtime.getTime()
-    const cachedMtime = ctx.fileModTimes.get(filePath)
-
-    if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
-      restoreComponentFromCache(ctx, filePath, pagesComponent)
-      continue
-    }
-
-    ctx.fileModTimes.set(filePath, mtime)
-
-    const relativeProjectPath = getRelativeProjectPath(
-      filePath,
-      ctx.projectRoot
-    )
-    const normalizedPath = ctx.normalizeIndexPath(relativeProjectPath, ctx.isTs)
-    const relativeTargetPath = normalizePathWithWindows(
-      getRelativePath(ctx.targetPath, filePath)
-    )
-
-    const baseComponentName = generateComponentName(relativeTargetPath)
-    const componentName = generateUniqueComponentName(
-      baseComponentName,
-      ctx.componentNames
-    )
-    const key = makeComponentKey(ctx.componentKeyPrefix, relativeTargetPath)
-
-    pagesComponent[`/${normalizedPath}`] = key
-    ctx.cachedRoutes.set(key, {
-      path: relativeTargetPath,
-      componentName
-    })
-  }
+  })
 
   if (ctx.incremental && ctx.changedFiles) {
     const componentFileSet = new Set(filteredComponentFiles)
@@ -501,116 +569,88 @@ export async function scanAllFiles(
   // 处理配置文件
   const pagesConfig: Record<string, PageConfigBase> = {}
 
-  // 阶段1: 缓存命中直接处理，未命中收集到 filesToProcess
-  const filesToProcess: string[] = []
-  for (const filePath of configFiles) {
-    // 增量优化：未在 changedFiles 中的文件跳过 stat，直接复用缓存
-    if (
-      ctx.incremental &&
-      ctx.changedFiles &&
-      !ctx.changedFiles.has(filePath) &&
-      ctx.fileModTimes.has(filePath)
-    ) {
-      restoreConfigFromCache(ctx, filePath, pagesConfig)
-      continue
-    }
+  await forEachFileIncremental<
+    Awaited<ReturnType<typeof getDefaultExportContent>>
+  >(ctx, configFiles, {
+    restoreFromCache: filePath =>
+      restoreConfigFromCache(ctx, filePath, pagesConfig),
+    load: async filePath => ({
+      mtime: (await fs.promises.stat(filePath)).mtime.getTime(),
+      payload: await getDefaultExportContent(filePath)
+    }),
+    apply: (filePath, parsed) => {
+      const relativeProjectPath = getRelativeProjectPath(
+        filePath,
+        ctx.projectRoot
+      )
+      clearConfigFileCache(ctx, relativeProjectPath)
+      if (parsed) {
+        const { value: content, imports, topLevelDefs, hasNamedExport } = parsed
 
-    filesToProcess.push(filePath)
-  }
-
-  // 阶段2: 并行 stat + 读取 + 解析
-  const configResults = await Promise.all(
-    filesToProcess.map(async f => ({
-      filePath: f,
-      mtime: (await fs.promises.stat(f)).mtime.getTime(),
-      parsed: await getDefaultExportContent(f)
-    }))
-  )
-
-  // 阶段3: 串行处理（共享状态修改需顺序执行）
-  for (const result of configResults) {
-    const { filePath, mtime, parsed } = result
-    const cachedMtime = ctx.fileModTimes.get(filePath)
-
-    if (ctx.incremental && cachedMtime !== undefined && cachedMtime >= mtime) {
-      restoreConfigFromCache(ctx, filePath, pagesConfig)
-      continue
-    }
-
-    ctx.fileModTimes.set(filePath, mtime)
-
-    const relativeProjectPath = getRelativeProjectPath(
-      filePath,
-      ctx.projectRoot
-    )
-    clearConfigFileCache(ctx, relativeProjectPath)
-    if (parsed) {
-      const { value: content, imports, topLevelDefs, hasNamedExport } = parsed
-
-      if (hasNamedExport) {
-        warn(
-          `${filePath} contains named exports, which is not allowed in config files. Skipping this config file.`
-        )
-        continue
-      }
-
-      if (!content) {
-        warn(
-          `${filePath}: default export is not a valid configuration object, skipping.\n` +
-            `  Expected an object literal, defineConfig({...}), or an arrow/function returning an object.`
-        )
-        continue
-      }
-
-      const nameMap = new Map<string, string>()
-      if (topLevelDefs.length > 0) {
-        for (let i = 0; i < topLevelDefs.length; i++) {
-          const def = topLevelDefs[i]
-          const newName = generateTopLevelDefName(relativeProjectPath, def.name)
-          nameMap.set(def.name, newName)
-
-          // 与引用改写共用字符串感知的替换逻辑：正则替换会把定义自身字符串
-          // 字面量里的同名内容一并改掉（`const a = '/a/b'` → `'/admina/b'`）
-          const renamedSource = def.name
-            ? replaceIdentifierOutsideStrings(def.source, def.name, newName)
-            : def.source
-
-          const defKey = `${relativeProjectPath}-topLevel-${i}`
-          ctx.cachedTopLevelDefs.add(defKey)
-          ctx.cachedFunctions.set(
-            defKey,
-            ensureTrailingCommaInSingleGeneric(renamedSource)
+        if (hasNamedExport) {
+          warn(
+            `${filePath} contains named exports, which is not allowed in config files. Skipping this config file.`
           )
+          return
         }
-      }
 
-      if (imports.length > 0) {
-        const configDir = path.dirname(filePath)
-        for (const imp of imports) {
-          addConfigImport(ctx, imp, configDir, relativeProjectPath)
+        if (!content) {
+          warn(
+            `${filePath}: default export is not a valid configuration object, skipping.\n` +
+              `  Expected an object literal, defineConfig({...}), or an arrow/function returning an object.`
+          )
+          return
         }
+
+        const nameMap = new Map<string, string>()
+        if (topLevelDefs.length > 0) {
+          for (let i = 0; i < topLevelDefs.length; i++) {
+            const def = topLevelDefs[i]
+            const newName = generateTopLevelDefName(
+              relativeProjectPath,
+              def.name
+            )
+            nameMap.set(def.name, newName)
+
+            // 与引用改写共用字符串感知的替换逻辑：正则替换会把定义自身字符串
+            // 字面量里的同名内容一并改掉（`const a = '/a/b'` → `'/admina/b'`）
+            const renamedSource = def.name
+              ? replaceIdentifierOutsideStrings(def.source, def.name, newName)
+              : def.source
+
+            const defKey = `${relativeProjectPath}-topLevel-${i}`
+            ctx.cachedTopLevelDefs.add(defKey)
+            ctx.cachedFunctions.set(
+              defKey,
+              ensureTrailingCommaInSingleGeneric(renamedSource)
+            )
+          }
+        }
+
+        if (imports.length > 0) {
+          const configDir = path.dirname(filePath)
+          for (const imp of imports) {
+            addConfigImport(ctx, imp, configDir, relativeProjectPath)
+          }
+        }
+
+        const configKey = `/${relativeProjectPath}`
+        const configData = formatFunction(
+          relativeProjectPath,
+          content,
+          ctx.cachedFunctions,
+          nameMap
+        )
+
+        pagesConfig[configKey] = configData
+        ctx.cachedConfigs.set(relativeProjectPath, configData)
+      } else {
+        warn(
+          `${filePath} does not conform to configuration file requirements, skipping.`
+        )
       }
-
-      const processedContent =
-        nameMap.size > 0
-          ? replaceTopLevelRefsInContent(content, nameMap)
-          : content
-
-      const configKey = `/${relativeProjectPath}`
-      const configData = formatFunction(
-        relativeProjectPath,
-        processedContent,
-        ctx.cachedFunctions
-      )
-
-      pagesConfig[configKey] = configData
-      ctx.cachedConfigs.set(relativeProjectPath, configData)
-    } else {
-      warn(
-        `${filePath} does not conform to configuration file requirements, skipping.`
-      )
     }
-  }
+  })
 
   return { pagesComponent, pagesConfig }
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { minifyFunctionSource } from '../../../plugin/src/utils/minify-function'
+// formatFunction 已随 P7-6 合并到 core/scanner（那里才有 replaceVariableReferences）
+import { formatFunction } from '../../../plugin/src/core/scanner'
 import {
-  formatFunction,
   generateComponentName,
   generateUniqueComponentName,
   findDuplicateProperty,

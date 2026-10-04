@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest'
 import { parseConfigContent } from '../../../plugin/src/parser'
-import { formatFunction } from '../../../plugin/src/utils/helpers'
+import { formatFunction } from '../../../plugin/src/core/scanner'
 
 describe('parseConfigContent + formatFunction 完整流程', () => {
   it('检查 parseConfigContent 返回的 action 字段类型', () => {

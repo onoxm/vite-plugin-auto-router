@@ -7,10 +7,8 @@ import {
   parseConfigContent,
   type ParsedConfigResult
 } from '../parser/config-parser'
-import { isCodeFragment } from './code-fragment'
 import { readFileWithCache } from './files'
 import { logError, warn } from './logger'
-import { convertFunctionToArrow, minifyFunctionSource } from './minify-function'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
 const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g
@@ -101,31 +99,6 @@ export async function getDefaultExportContent(
     )
     return null
   }
-}
-
-export const formatFunction = <T extends Record<string, unknown>>(
-  filePath: string,
-  content: T,
-  cachedFunctions: Map<string, string>
-): Record<string, unknown> => {
-  const result: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(content)) {
-    if (typeof value === 'function') {
-      const functionKey = `${filePath}-${key}`
-      result[key] = functionKey
-      cachedFunctions.set(
-        functionKey,
-        minifyFunctionSource(convertFunctionToArrow(value.toString()))
-      )
-    } else if (isCodeFragment(value)) {
-      const functionKey = `${filePath}-${key}`
-      result[key] = functionKey
-      cachedFunctions.set(functionKey, minifyFunctionSource(value.source))
-    } else {
-      result[key] = value
-    }
-  }
-  return result
 }
 
 export interface DuplicatePropertyConflict<T> {
