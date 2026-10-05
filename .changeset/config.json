@@ -5,7 +5,10 @@
   "format": "auto",
   "changelog": "@changesets/cli/changelog",
   "commit": false,
-  "ignore": [],
+  "ignore": [
+    "@onoxm/auto-router-preset-react",
+    "@onoxm/auto-router-preset-vue"
+  ],
   "fixed": [],
   "linked": [],
   "updateInternalDependencies": "patch"

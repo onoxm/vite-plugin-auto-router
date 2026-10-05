@@ -226,7 +226,7 @@ Vue 侧：**不占段**的布局对应 `{ path: '', component: MarketingLayout, 
 
 ## 实现要点（对应现有代码）
 
-- **路径剥离**：`route-paths.ts` 的 `getRawPathFromConfig` 剥掉 `pagesDir` 前缀后，需过滤掉 `(...)` 目录段（`/order/(detail)/x` → `/order/x`）。顺手一起修掉 `plugin-optimization.md` P1-6 的目录名互为前缀问题，改走 `path.relative`。
+- **路径剥离**：`route-paths.ts` 的 `getRawPathFromConfig` 剥掉 `pagesDir` 前缀后，需过滤掉 `(...)` 目录段（`/order/(detail)/x` → `/order/x`）。目录名互为前缀的问题已在 `plugin-optimization.md` **P1-7** 修复（`route-paths.ts` 改按路径段边界剥离），此处无需再改。
 - **分组链解析**：从原始路径中识别 `(name)` 段，产出「分组链」挂在路由对象上（如 `groupChain: string[]`）。布局文件本身不产生分组段，只继承所在目录的分组链。
 - **布局识别与配置配对**（替代 `wrap` 的关键）：
   - 把 `__layout__` 当作特殊页面参与扫描（沿用现有判定：React 看默认导出，Vue 看 `.vue` / 嵌套 `index.vue`），但**不生成自己的路由条目**，而转为所在目录的容器节点
@@ -265,7 +265,7 @@ Vue 侧：**不占段**的布局对应 `{ path: '', component: MarketingLayout, 
 - 单测覆盖：分组路径剥离、嵌套分组、分组 + 布局、**普通目录布局（占段）**、**布局 + `path` 改名（含 `[currentPath]`）**、分组 + `type: 'wrap'`、无布局的分组、分组内叶子与深层子路由混合、上述各类冲突报错
 - **分层归属测试**（原「金标等价测试」已废弃 —— 两者结构本就不该相同）：断言布局配置落在容器节点、页面配置落在 index 子路由、外壳与页面是两个组件，且 `wrap` 的五项能力在 `__layout__` 下均有对应产物
 - fixture：`apps/react-test` 与 `apps/vue-test` 各加一组 `(group)` + 布局示例；建议再各挑一个现有 `wrap` 页面**实迁一次**，作为迁移参考实现
-- 现有 32 个测试文件全绿（core 11 / parser 9 / utils 8 / vite-plugin 4），`apps/*` 4 个示例行为不变
+- 现有 44 个测试文件全绿（core 15 / parser 10 / utils 13 / vite-plugin 5 / scripts 1），`apps/*` 4 个示例行为不变
 - README 中英双语各补一节，`wrap` 段加弃用提示与迁移对照表
 
 ## 待决策
@@ -883,7 +883,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 # 0.12.x 动工现状与待办（截至 2026-10-03）
 
-包结构已按本节定案动手（工作区未提交），但**只做了骨架**。以下照定案列出缺口；标 ⚠️ 的是与定案**相反**、会白拆包的项。
+包结构已按本节定案动手并提交，但**只做了骨架**。以下照定案列出缺口；标 ⚠️ 的是与定案**相反**、会白拆包的项。
 
 ## 已完成 / 已定案
 
@@ -920,7 +920,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - **⚠️ 主包升版会连带升两个增强包**：`updateInternalDependencies: "patch"` 的含义是「内部依赖只要发生 patch 及以上的提升，就自动更新依赖范围并连带升版」，而 changesets 的依赖图**把 `peerDependencies` 也算内部依赖**。所以只要增强包按上表把主包写进 `peerDependencies`（`~0.12.0`），主包每发一次 patch，两个增强包都会跟着升一个 patch，并自动生成一条依赖更新条目（默认生成器的固定文案）。两种收窄方式各有代价，**0.12.x 定稿时选一个写进本节**：① `updateInternalDependencies` 改 `"minor"` —— 只有主包 minor/major 才连带；② 增强包改用 `workspace:*` —— 发布时 pnpm 会落成确切版本，等于把「同版本」写死，消费方拿到的组合被钉住。
 - **`files` 必须显式含 `CHANGELOG.md`**：npm 的 always-included 清单**不含**它（P4-7 的教训）。两个增强包已从主包拷来这份 `files`，无需再改；文件尚未生成也不影响打包。
 - **`changeset version` 不会替增强包跑 build**：它们的 `build` 要自己接进根 `package.json` 的 `build` / `preflight`（见下节第一条）。
-- **⚠️ 增强包真正有产物之前，不能让它们进发布流程**：现在两者都是 `private: false` + `version 0.0.0`，目录里只有 `package.json` / `LICENSE`，而 `packages/*` 在 pnpm workspace 内 —— `pnpm release` 末尾的 `changeset publish` 会把「未发布过的公开包」都发一遍，于是会尝试把这两个空包推到 npm。落地手段三选一：临时 `private: true`、从 `pnpm-workspace.yaml` 移出、或写进 `.changeset/config.json` 的 `ignore`（**推荐最后一种**：改动最小，且能明确表达「暂时不发布」）。
+- **⚠️ 增强包真正有产物之前，不能让它们进发布流程**：现在两者都是 `private: false` + `version 0.0.0`，目录里只有 `package.json` / `LICENSE`，而 `packages/*` 在 pnpm workspace 内 —— `pnpm release` 末尾的 `changeset publish` 会把「未发布过的公开包」都发一遍，于是会尝试把这两个空包推到 npm。落地手段三选一：临时 `private: true`、从 `pnpm-workspace.yaml` 移出、或写进 `.changeset/config.json` 的 `ignore`（**推荐最后一种**：改动最小，且能明确表达「暂时不发布」）。**已落地（0.10.7）**：两个增强包已写入 `.changeset/config.json` 的 `ignore`。
 
 ## 待补（实现）
 

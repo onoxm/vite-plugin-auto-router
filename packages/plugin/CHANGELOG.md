@@ -1,5 +1,14 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.10.7
+
+### Patch Changes
+
+- 发布链路加固与文档校订，**对外行为不变**。
+  - **补回 `packages/plugin` 的发布门禁**：新增自包含的 `prepublishOnly`（`pnpm run typecheck && pnpm run build`），任何发布路径都会在打包前重建 `dist`，避免发出过期产物；根 `release` 的 `preflight` 门禁保持不变。
+  - **两个尚未实现的增强包移出发布流程**：`.changeset/config.json` 的 `ignore` 加入 `@onoxm/auto-router-preset-react` 与 `@onoxm/auto-router-preset-vue`，避免 `changeset publish` 尝试推送只有 `package.json` + `LICENSE` 的空包。
+  - 文档校订：`roadmap.md` 中过期的测试文件数（32 → 44）与 preset 骨架「工作区未提交」的表述，以及已被 P1-7 修复的 P1-6 失效引用。
+
 ## 0.10.6
 
 ### Patch Changes
