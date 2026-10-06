@@ -142,6 +142,54 @@ export const getRawPathFromConfig = (
 }
 
 // ============================================================================
+// 路由分组（`(name)` 目录段）
+// ============================================================================
+
+/**
+ * 判断单个路径段是否为路由分组目录（形如 `(name)`）
+ * @description 分组目录不占用 URL 段，仅用于组织文件。空名、`.`、`..`
+ *              以及名字内再含括号的写法都不算分组。
+ */
+export const isGroupSegment = (segment: string): boolean => {
+  if (segment.length < 3) return false
+  if (!segment.startsWith('(') || !segment.endsWith(')')) return false
+
+  const name = segment.slice(1, -1)
+  if (name === '' || name === '.' || name === '..') return false
+  return !name.includes('(') && !name.includes(')')
+}
+
+/**
+ * 剥掉路径中的所有分组段，得到最终 URL 路径
+ * @description `/order/(detail)/x` → `/order/x`，`/(marketing)/pricing` → `/pricing`。
+ *              前导斜杠形态保持不变，无分组段时原样返回（含根路径与空串）。
+ */
+export const stripGroupSegments = (pathStr: string): string => {
+  if (pathStr === '' || !pathStr.includes('(')) return pathStr
+
+  const hasLeadingSlash = pathStr.startsWith('/')
+  const segments = pathStr
+    .split('/')
+    .filter(Boolean)
+    .filter(segment => !isGroupSegment(segment))
+
+  if (segments.length === 0) return hasLeadingSlash ? '/' : ''
+  return `${hasLeadingSlash ? '/' : ''}${segments.join('/')}`
+}
+
+/**
+ * 提取路径中的分组链（按出现顺序，去掉外层括号）
+ * @description `/(marketing)/(legal)/terms` → `['marketing', 'legal']`。
+ *              供路由对象携带分组归属，便于建树时合成分组节点。
+ */
+export const extractGroupChain = (pathStr: string): string[] =>
+  pathStr
+    .split('/')
+    .filter(Boolean)
+    .filter(isGroupSegment)
+    .map(segment => segment.slice(1, -1))
+
+// ============================================================================
 // 路径标准化
 // ============================================================================
 

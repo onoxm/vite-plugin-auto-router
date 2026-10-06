@@ -10,13 +10,16 @@
 
 import { extractIdentifier, replaceBracketsWithColon } from '../utils'
 import {
+  extractGroupChain,
   formatPageModule,
   getCompPathFromConfig,
   getRawPathFromConfig,
-  normalizePath
+  normalizePath,
+  stripGroupSegments
 } from './route-paths'
 import {
   assertNoDuplicatePaths,
+  assertNoGroupedNotFound,
   handleRootRoute,
   processRoutes
 } from './route-tree'
@@ -47,6 +50,14 @@ export interface RouteObject {
   children?: RouteObject[]
   type?: 'single' | 'wrap'
   replacePath?: string
+  /**
+   * 分组链
+   * @description 所在分组目录的名字（按层级顺序，去掉外层括号），如
+   *              `order/(detail)/x` → `['detail']`。分组段不进入最终 `path`
+   *              （见 `stripGroupSegments`），该字段仅供组内布局挂载与预览展示
+   *              使用；无分组时不写入。
+   */
+  groupChain?: string[]
   isRoot?: boolean
   [key: string]: unknown
 }
@@ -119,7 +130,11 @@ export const createBaseRoutes = (
 
     const rawPath =
       getRawPathFromConfig(pagePath, `/${pagesDir}`, isTs, identifier) || '/'
-    const processedPath = replaceBracketsWithColon(rawPath)
+    // 分组目录 `(name)` 不占 URL 段：在派生阶段就剥掉分组段，让 `order/(detail)/x`
+    // 与 `order/x` 得到完全一致的最终路径与树形（建树、判重、`[currentPath]` 都只认
+    // 最终路径）。分组归属不丢，另挂到 `groupChain` 上供组内布局使用。
+    const groupChain = extractGroupChain(rawPath)
+    const processedPath = replaceBracketsWithColon(stripGroupSegments(rawPath))
     const routePath = normalizePath(
       processedPath,
       keepHome,
@@ -137,7 +152,8 @@ export const createBaseRoutes = (
           [config.componentKey]: pagesComponent[compPath],
           ...rest
         },
-        replacePath ? { replacePath } : {}
+        replacePath ? { replacePath } : {},
+        groupChain.length > 0 ? { groupChain } : {}
       )
     )
   }
@@ -158,6 +174,10 @@ export const formatRoutes = (
   routes: (RouteObject & { isRoot?: boolean })[],
   config: FrameworkConfig
 ): RouteObject[] => {
+  // 在建树/分流之前先拦掉分组内的 404：isRoot 分支会把 notFoundPath 当成全局 404 路由
+  // 挑走，一旦放行，报错会变成一条与真实原因无关的文案
+  assertNoGroupedNotFound(routes, config)
+
   if (routes.some(r => r.isRoot)) return handleRootRoute(routes, config)
 
   assertNoDuplicatePaths(routes, config)

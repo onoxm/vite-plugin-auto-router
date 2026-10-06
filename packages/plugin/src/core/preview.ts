@@ -76,7 +76,14 @@ function renderRoute(
     compName = 'RootLayout'
   }
 
-  const line = `${prefix}${treeChar}${pathStr}${compName ? '  ' + compName : ''}`
+  // 分组目录不占 URL 段，最终路径里看不出它来自哪里；这里把分组链标注出来，
+  // 让「/pricing 为什么在顶层」这类疑问在预览里一眼可见
+  const groupStr = route.groupChain?.length
+    ? `  [group: ${route.groupChain.join('/')}]`
+    : ''
+  const line = `${prefix}${treeChar}${pathStr}${
+    compName ? '  ' + compName : ''
+  }${groupStr}`
   const lines = [line]
 
   const childPrefix = prefix + (isLast ? '    ' : '│   ')
@@ -143,6 +150,8 @@ export interface RoutesJsonRoute {
   path: string
   index?: boolean
   component?: string
+  /** 分组链（`(a)/(b)` → `['a','b']`）；无分组时不写出 */
+  group?: string[]
   children?: RoutesJsonRoute[]
 }
 
@@ -168,6 +177,10 @@ function serializeRoute(
 
   if (isIndexRoute(route, config, isChild)) {
     entry.index = true
+  }
+
+  if (route.groupChain?.length) {
+    entry.group = route.groupChain
   }
 
   const compName = resolveComponentName(route, config, ctx)

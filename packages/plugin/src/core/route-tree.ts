@@ -25,7 +25,16 @@ const processSingleRoute = (
   }
 
   if (route.type !== 'wrap') {
-    const { path: routePath, children, replacePath, ...extraProps } = route
+    // groupChain 是**路由身份**元数据（这个节点来自哪个分组目录），不是页面配置：
+    // 它必须留在容器节点自身，不能跟着 other extraProps 下推到 index 子路由 ——
+    // 否则预览标注会挂在 `(index)` 行上，功能二的组内布局也失去了载体。
+    const {
+      path: routePath,
+      children,
+      replacePath,
+      groupChain,
+      ...extraProps
+    } = route
     const hasIndexContent = Object.keys(extraProps).length > 0
 
     if (hasIndexContent) {
@@ -38,6 +47,7 @@ const processSingleRoute = (
       return {
         path: routePath,
         ...(replacePath ? { replacePath } : {}),
+        ...(groupChain ? { groupChain } : {}),
         children: [
           indexRoute,
           ...(children ?? []).map((child: RouteObject) =>
@@ -155,8 +165,35 @@ export const assertNoDuplicatePaths = (
   )
 }
 
+/**
+ * 断言没有「分组目录里的 404 / notfound 页面」，有则抛错
+ * @description 分组段不占 URL 段（见 `stripGroupSegments`），`(marketing)/404.tsx`
+ *              的最终 path 与顶层的 `404.tsx` 一样会被 `normalizePath` 判成
+ *              `notFoundPath`。但它物理上位于分组目录内，属于误写：静默当成全局 404
+ *              会让人完全看不出问题，若同时还有顶层 404 还会撞成一条难懂的重复 path 报错。
+ *              这里在进入建树前直接抛错，把问题定位到具体文件。
+ *              只约束分组内；`pages` 下普通子目录的 404（如 `user/404.tsx`）行为不变。
+ */
+export const assertNoGroupedNotFound = (
+  routes: RouteObject[],
+  config: FrameworkConfig
+): void => {
+  const offender = routes.find(
+    route => route.groupChain?.length && route.path === config.notFoundPath
+  )
+  if (!offender) return
+
+  const component = offender[config.componentKey]
+  const source = typeof component === 'string' ? component : '<unknown>'
+  const group = offender.groupChain!.map(name => `(${name})`).join('/')
+
+  throw new Error(
+    `404/notfound cannot live inside a route group: "${source}" is in group "${group}" and would resolve to "${config.notFoundPath}". Move it to the pages root.`
+  )
+}
+
 export const handleRootRoute = (
-  routes: (RouteObject & { isRoot?: boolean })[],
+  routes: RouteObject[],
   config: FrameworkConfig
 ): RouteObject[] => {
   let rootRoute: RouteObject | undefined

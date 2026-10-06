@@ -173,6 +173,37 @@ describe('core/preview', () => {
     })
   })
 
+  describe('formatRoutesPreview - 分组标注', () => {
+    it('should annotate a route that came from a group directory', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/pricing',
+          element: 'element(./pricing.tsx)',
+          groupChain: ['marketing']
+        }
+      ]
+      const ctx = makeCtx()
+      const result = formatRoutesPreview(routes, reactAdapter, ctx)
+      expect(result).toContain('[group: marketing]')
+    })
+
+    it('should join a nested group chain with slash', () => {
+      const routes: RouteObject[] = [
+        { path: '/terms', groupChain: ['marketing', 'legal'] }
+      ]
+      const ctx = makeCtx()
+      const result = formatRoutesPreview(routes, reactAdapter, ctx)
+      expect(result).toContain('[group: marketing/legal]')
+    })
+
+    it('should not annotate routes without a group', () => {
+      const routes: RouteObject[] = [{ path: '/about' }]
+      const ctx = makeCtx()
+      const result = formatRoutesPreview(routes, reactAdapter, ctx)
+      expect(result).not.toContain('[group:')
+    })
+  })
+
   describe('formatRoutesPreview - 组件名解析', () => {
     it('should resolve component name from cachedRoutes', () => {
       const routes: RouteObject[] = [
@@ -399,6 +430,22 @@ describe('core/preview', () => {
       expect(parsed.routes[0].children[0].component).toBe('About')
       expect(parsed.routes[0].children[1].children[0].path).toBe(':id')
       expect(parsed.routes[0].children[1].children[0].component).toBe('User')
+    })
+
+    it('should include the group chain for a grouped route', () => {
+      const routes: RouteObject[] = [
+        { path: '/pricing', groupChain: ['marketing', 'legal'] }
+      ]
+      const ctx = makeCtx()
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.routes[0].group).toEqual(['marketing', 'legal'])
+    })
+
+    it('should omit the group field for a route without a group', () => {
+      const routes: RouteObject[] = [{ path: '/about' }]
+      const ctx = makeCtx()
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.routes[0]).not.toHaveProperty('group')
     })
 
     it('should mark React index routes with index flag', () => {

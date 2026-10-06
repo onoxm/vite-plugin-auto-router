@@ -10,6 +10,7 @@ English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
 - Supports both React and Vue frameworks
 - Convention-based routing, automatically mapped by directory structure
 - Supports dynamic route `[id]` syntax
+- Route groups: wrap a directory name in parentheses to organize pages without adding a URL segment
 - `home` page path automatically converted to `/` (configurable)
 - `__root__` page as root route container, wrapping all other routes (configurable)
 - Zero-config hot module replacement
@@ -86,6 +87,30 @@ The following directory names (plus any directory starting with `.`) are always 
 The second group has nothing to do with pages, so **skipping one emits a warning** listing the skipped directories (each directory is reported once). Obviously-ignored names such as `node_modules` stay silent.
 
 > The name-based rule cannot be turned off. If you really need pages under a directory called `test` or `build`, rename it (e.g. `views/acceptance/`).
+
+### Route Groups `(group)`
+
+A directory whose name is wrapped in parentheses is a **route group**. It is purely organizational and **does not occupy a URL segment**, so you can group pages without changing their final paths:
+
+```
+src/pages/
+├── (marketing)/
+│   ├── pricing.tsx        → /pricing
+│   └── contact.tsx        → /contact
+└── order/
+    └── (detail)/
+        └── [id].tsx       → /order/:id
+```
+
+- `(marketing)/pricing.tsx` and a top-level `pricing.tsx` produce **exactly the same** route — same final path, same position in the tree.
+- Groups can be nested and may appear at any level: the group segments are stripped first, then the remaining segments form the URL.
+- Because the segment is stripped, a group is transparent to duplicate-path detection: `(a)/x` and `(b)/x` both resolve to `/x` and therefore **collide** (the plugin throws a duplicate-path error).
+
+> **⚠️ 404 / notfound must not live inside a group**
+>
+> `(marketing)/404.tsx` resolves to the not-found path just like a top-level `404.tsx`, but a 404 page inside a group is almost always a mistake. The plugin **throws an error** instead of silently treating it as the global 404 (or clashing with an existing one). Move it to the pages root. This rule applies only to group directories — a normal subdirectory such as `pages/user/404.tsx` keeps its current behavior.
+
+> Group membership is surfaced in the preview only (`log: 'tree'` appends `[group: marketing]`; `log: 'json'` adds a `group` field). It is internal metadata and is **never** written into the generated `routes` array.
 
 ### React Project
 

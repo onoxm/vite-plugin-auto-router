@@ -6,18 +6,22 @@ import {
 // 直引各符号的真实归属模块：routes-builder 的转发层已删除（见其文件头注释）
 import { buildRouteTree } from '../../../plugin/src/core/route-tree'
 import {
+  extractGroupChain,
   getBasename,
   getComponentExt,
   getCompPathFromConfig,
   getConfigFileName,
   getDirname,
   getRawPathFromConfig,
-  normalizePath
+  isGroupSegment,
+  normalizePath,
+  stripGroupSegments
 } from '../../../plugin/src/core/route-paths'
 import {
   cleanIsRoot,
   removeEmptyChildren,
-  replacePaths
+  replacePaths,
+  stripGroupChain
 } from '../../../plugin/src/core/route-transforms'
 import {
   createBaseRoutes,
@@ -341,6 +345,262 @@ describe('core/routes', () => {
         getRawPathFromConfig('/app-old/x.conf.mts', '/app', true, '.conf.')
       ).toBe('/app-old/x.conf.mts')
     })
+
+    it('should keep group segments in the raw path (stripping happens later)', () => {
+      // 分组段必须原样留在 raw path 里：建树要用它做父节点索引，
+      // 剥离推迟到输出阶段（见 stripGroupSegments）。改这里等于改了 D1 的约定。
+      expect(
+        getRawPathFromConfig(
+          '/pages/(marketing)/pricing.config.ts',
+          '/pages',
+          true,
+          '.config.'
+        )
+      ).toBe('/(marketing)/pricing')
+    })
+  })
+
+  describe('route group helpers', () => {
+    describe('isGroupSegment', () => {
+      it('should recognize a group segment', () => {
+        expect(isGroupSegment('(marketing)')).toBe(true)
+        expect(isGroupSegment('(legal)')).toBe(true)
+      })
+
+      it('should reject non-group segments', () => {
+        expect(isGroupSegment('marketing')).toBe(false)
+        expect(isGroupSegment('[id]')).toBe(false)
+        expect(isGroupSegment('')).toBe(false)
+        expect(isGroupSegment('()')).toBe(false)
+        expect(isGroupSegment('(a')).toBe(false)
+        expect(isGroupSegment('(.)')).toBe(false)
+        expect(isGroupSegment('(..)')).toBe(false)
+        expect(isGroupSegment('(a(b))')).toBe(false)
+      })
+    })
+
+    describe('stripGroupSegments', () => {
+      it('should strip a top-level group', () => {
+        expect(stripGroupSegments('/(marketing)/pricing')).toBe('/pricing')
+      })
+
+      it('should strip nested groups', () => {
+        expect(stripGroupSegments('/(a)/(b)/x')).toBe('/x')
+      })
+
+      it('should keep the surrounding segments', () => {
+        expect(stripGroupSegments('/order/(detail)/x')).toBe('/order/x')
+      })
+
+      it('should return the input unchanged when there is no group', () => {
+        expect(stripGroupSegments('/user/detail')).toBe('/user/detail')
+        expect(stripGroupSegments('/')).toBe('/')
+        expect(stripGroupSegments('')).toBe('')
+      })
+
+      it('should not treat a bracketed dynamic segment as a group', () => {
+        expect(stripGroupSegments('/user/[id]')).toBe('/user/[id]')
+      })
+    })
+
+    describe('extractGroupChain', () => {
+      it('should return group names in order', () => {
+        expect(extractGroupChain('/(marketing)/(legal)/terms')).toEqual([
+          'marketing',
+          'legal'
+        ])
+      })
+
+      it('should return an empty array when there is no group', () => {
+        expect(extractGroupChain('/user/detail')).toEqual([])
+        expect(extractGroupChain('/')).toEqual([])
+      })
+    })
+  })
+
+  describe('route groups (end-to-end)', () => {
+    const build = (
+      components: Record<string, string>,
+      configs: Record<string, PageConfigBase>
+    ) =>
+      createBaseRoutes({
+        pagesComponent: components,
+        pagesConfig: configs,
+        pagesDir: 'pages',
+        isTs: true,
+        keepHome: false,
+        keepRoot: false,
+        config: reactAdapter as FrameworkConfig,
+        configPattern: '**/*.config.{ts,tsx,js,jsx}'
+      })
+
+    const format = (routes: ReturnType<typeof build>) =>
+      formatRoutes(routes, reactAdapter as FrameworkConfig)
+
+    it('should strip a top-level group from the final path', () => {
+      const routes = build(
+        { '/(marketing)/pricing.tsx': 'element(./pricing)' },
+        { '/(marketing)/pricing.config.ts': {} }
+      )
+
+      expect(routes).toHaveLength(1)
+      expect(routes[0].path).toBe('/pricing')
+      expect(routes[0].groupChain).toEqual(['marketing'])
+    })
+
+    it('should strip nested groups and keep the full chain', () => {
+      const routes = build(
+        { '/(a)/(b)/x.tsx': 'element(./x)' },
+        { '/(a)/(b)/x.config.ts': {} }
+      )
+
+      expect(routes[0].path).toBe('/x')
+      expect(routes[0].groupChain).toEqual(['a', 'b'])
+    })
+
+    it('should keep groupChain on the route node, not push it into the index child', () => {
+      const routes = build(
+        { '/(marketing)/pricing.tsx': 'element(./pricing)' },
+        { '/(marketing)/pricing.config.ts': {} }
+      )
+
+      const formatted = format(routes)
+      expect(formatted[0].groupChain).toEqual(['marketing'])
+
+      const indexChild = formatted[0].children?.find(c => c.index === true)
+      expect(indexChild).toBeDefined()
+      expect(indexChild).not.toHaveProperty('groupChain')
+    })
+
+    it('should not write groupChain for a route without groups', () => {
+      const routes = build(
+        { '/about.tsx': 'element(./about)' },
+        { '/about.config.ts': {} }
+      )
+
+      expect(routes[0].path).toBe('/about')
+      expect(routes[0].groupChain).toBeUndefined()
+    })
+
+    it('should keep the tree shape identical to the equivalent plain path', () => {
+      // `order/(detail)/x` 必须与 `order/x` 一样嵌在 `/order` 之下 ——
+      // 分组目录对树形必须完全透明
+      const shape = (routes: ReturnType<typeof build>) =>
+        format(routes).map(r => ({
+          path: r.path,
+          children: r.children?.map(c => c.path)
+        }))
+
+      // React 的 index 组件按 `normalizedIndexExts` 归一化为 `index.ts`
+      // （见 reactAdapter），组件映射必须用这个 key，否则 checkComponentExists 会丢弃它
+      const plainBaseRoutes = build(
+        {
+          '/order/index.ts': 'element(./order/index)',
+          '/order/x.tsx': 'element(./order/x)'
+        },
+        { '/order/index.config.ts': {}, '/order/x.config.ts': {} }
+      )
+      const groupedBaseRoutes = build(
+        {
+          '/order/index.ts': 'element(./order/index)',
+          '/order/(detail)/x.tsx': 'element(./order/x)'
+        },
+        { '/order/index.config.ts': {}, '/order/(detail)/x.config.ts': {} }
+      )
+      const plain = shape(plainBaseRoutes)
+      const grouped = shape(groupedBaseRoutes)
+
+      // 核心不变量：分组目录对树形完全透明
+      expect(grouped).toEqual(plain)
+      // 且 `x` 确实嵌在 `/order` 之下，而不是被平铺成顶层 `/order/x`
+      expect(grouped.map(r => r.path)).toEqual(['/order'])
+      expect(grouped[0].children).toContain('x')
+    })
+
+    it('should report a conflict when two groups collapse to the same path', () => {
+      const routes = build(
+        { '/(a)/x.tsx': 'element(./a/x)', '/(b)/x.tsx': 'element(./b/x)' },
+        { '/(a)/x.config.ts': {}, '/(b)/x.config.ts': {} }
+      )
+
+      expect(() => format(routes)).toThrow(/duplicate paths/)
+    })
+
+    it('should report a conflict between a group and a literal path that collapse to the same URL', () => {
+      // `(order)/x` 的分组段不占 URL 段 → 最终路径 `/x`，
+      // 与字面量文件 `/x.tsx` 撞车
+      const routes = build(
+        {
+          '/(order)/x.tsx': 'element(./group-order/x)',
+          '/x.tsx': 'element(./x)'
+        },
+        { '/(order)/x.config.ts': {}, '/x.config.ts': {} }
+      )
+
+      expect(() => format(routes)).toThrow(/duplicate paths/)
+    })
+
+    it('should throw when a 404 page lives inside a group', () => {
+      const routes = build(
+        { '/(marketing)/404.tsx': 'element(./marketing/404)' },
+        { '/(marketing)/404.config.ts': {} }
+      )
+
+      expect(() => format(routes)).toThrow(
+        /404\/notfound cannot live inside a route group/
+      )
+      // 报错要能定位到具体文件与分组，而不是一句笼统的「非法路由」
+      expect(() => format(routes)).toThrow(/\(marketing\)/)
+      expect(() => format(routes)).toThrow(/marketing\/404/)
+    })
+
+    it('should throw for a grouped notfound page too (case-insensitive)', () => {
+      const routes = build(
+        { '/(marketing)/NotFound.tsx': 'element(./marketing/nf)' },
+        { '/(marketing)/NotFound.config.ts': {} }
+      )
+
+      expect(() => format(routes)).toThrow(
+        /404\/notfound cannot live inside a route group/
+      )
+    })
+
+    it('should still allow a top-level 404 page', () => {
+      const routes = build(
+        { '/404.tsx': 'element(./404)' },
+        { '/404.config.ts': {} }
+      )
+
+      expect(() => format(routes)).not.toThrow()
+    })
+
+    it('should still allow a 404 page in a plain (non-group) subdirectory', () => {
+      // 本次只约束分组；普通子目录的 404 行为保持原样
+      const routes = build(
+        { '/user/404.tsx': 'element(./user/404)' },
+        { '/user/404.config.ts': {} }
+      )
+
+      expect(() => format(routes)).not.toThrow()
+    })
+
+    it('should support a group together with type: wrap', () => {
+      const routes = build(
+        {
+          '/(marketing)/section.tsx': 'element(./section)',
+          '/(marketing)/section/child.tsx': 'element(./section/child)'
+        },
+        {
+          '/(marketing)/section.config.ts': { type: 'wrap' },
+          '/(marketing)/section/child.config.ts': {}
+        }
+      )
+
+      const section = format(routes).find(r => r.path === '/section')
+
+      expect(section).toBeDefined()
+      expect(section!.children?.some(c => c.path === 'child')).toBe(true)
+    })
   })
 
   describe('normalizePath function', () => {
@@ -559,6 +819,57 @@ describe('core/routes', () => {
       expect(result.children).toBeDefined()
       const childB = result.children?.[1]
       expect(childB).not.toHaveProperty('children')
+    })
+  })
+
+  describe('stripGroupChain function', () => {
+    it('should strip groupChain from flat routes', () => {
+      const routes: RouteObject[] = [
+        { path: '/pricing', element: 'x', groupChain: ['marketing'] }
+      ]
+      const result = stripGroupChain(routes)
+      expect(result[0]).not.toHaveProperty('groupChain')
+      expect(result[0].path).toBe('/pricing')
+    })
+
+    it('should strip groupChain recursively from nested children', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/order',
+          children: [
+            { path: '', index: true, element: 'a', groupChain: ['detail'] },
+            {
+              path: 'x',
+              children: [{ path: '', index: true, groupChain: ['detail', 'a'] }]
+            }
+          ]
+        }
+      ]
+      const result = stripGroupChain(routes)
+      expect(result[0]).not.toHaveProperty('groupChain')
+      expect(result[0].children?.[0]).not.toHaveProperty('groupChain')
+      expect(result[0].children?.[1]).not.toHaveProperty('groupChain')
+      expect(result[0].children?.[1].children?.[0]).not.toHaveProperty(
+        'groupChain'
+      )
+    })
+
+    it('should preserve other props and not mutate the input', () => {
+      const route: RouteObject = {
+        path: '/pricing',
+        element: 'x',
+        groupChain: ['marketing'],
+        children: [{ path: 'child', groupChain: ['marketing'] }]
+      }
+      const routes: RouteObject[] = [route]
+      const result = stripGroupChain(routes)
+
+      expect(result[0]).not.toBe(route)
+      expect(result[0].element).toBe('x')
+      expect(result[0].children?.[0].path).toBe('child')
+      // 入参保持不变：预览已消费过 groupChain
+      expect(route.groupChain).toEqual(['marketing'])
+      expect(route.children?.[0].groupChain).toEqual(['marketing'])
     })
   })
 

@@ -40,6 +40,12 @@ it('实际生成 react-test 的路由代码验证', async () => {
     expect(content).toContain('myLoader()')
     expect(content).not.toContain('<start>')
     expect(content).not.toContain('</end>')
+
+    // 分组目录 `(marketing)` 不占 URL 段：pricing.tsx 最终 path 必须是 /pricing；
+    // groupChain 只服务于组内布局与预览，属于内部元数据，不得写进产物对象字面量
+    // （否则 RouteObject 的 TS 多余属性检查会报错）。
+    expect(content).toContain('"/pricing"')
+    expect(content).not.toContain('groupChain')
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true })
   }
