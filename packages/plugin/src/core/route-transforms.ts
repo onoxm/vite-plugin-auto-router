@@ -45,21 +45,32 @@ export const replacePaths = (routes: RouteObject[]): RouteObject[] => {
 // 清除 isRoot 属性
 // ============================================================================
 
-export const cleanIsRoot = (route: RouteObject): RouteObject => {
-  const { isRoot, type, children, ...rest } = route as RouteObject & {
-    isRoot?: boolean
-    type?: unknown
-  }
+/**
+ * 递归剥掉路由节点上的指定字段
+ * @description `cleanIsRoot` 与 `stripInternalFields` 是同一套遍历（剥字段集 → 递归 children
+ *              → 空 children 早退）的两个实例，只差字段清单；收敛在此，避免两处各自漂移。
+ *              纯函数：返回新树，不改动入参。
+ */
+const stripRouteFields = (
+  route: RouteObject,
+  fields: readonly string[]
+): RouteObject => {
+  const rest = { ...route }
+  for (const field of fields) delete rest[field]
 
-  if (!children?.length) {
-    return rest
-  }
+  const { children } = rest
+  if (!children?.length) return rest
 
   return {
     ...rest,
-    children: children.map(cleanIsRoot)
+    children: children.map(child => stripRouteFields(child, fields))
   }
 }
+
+const IS_ROOT_FIELDS = ['isRoot', 'type'] as const
+
+export const cleanIsRoot = (route: RouteObject): RouteObject =>
+  stripRouteFields(route, IS_ROOT_FIELDS)
 
 // ============================================================================
 // 移除空 children 并处理 index 路由
@@ -124,16 +135,7 @@ export const removeEmptyChildren = (
  *              命中 TS 的多余属性检查（且运行时多出未知属性）。因此必须在**下发到模板
  *              之前**剥掉。纯函数：返回新树，不改动入参。
  */
+const INTERNAL_FIELDS = ['groupChain', 'layoutChain', 'isLayout'] as const
+
 export const stripInternalFields = (routes: RouteObject[]): RouteObject[] =>
-  routes.map(route => {
-    const {
-      groupChain: _groupChain,
-      layoutChain: _layoutChain,
-      isLayout: _isLayout,
-      children,
-      ...rest
-    } = route
-    return children?.length
-      ? { ...rest, children: stripInternalFields(children) }
-      : (rest as RouteObject)
-  })
+  routes.map(route => stripRouteFields(route, INTERNAL_FIELDS))

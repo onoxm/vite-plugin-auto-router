@@ -146,6 +146,10 @@ interface PageEntry {
   rawPath: string
 }
 
+/** 原始路径 / 布局目录 → 最终路由 path：先剥分组段，再把 `[x]` 转成 `:x` */
+const toRoutePath = (rawPath: string): string =>
+  replaceBracketsWithColon(stripGroupSegments(rawPath))
+
 /**
  * 收集布局文件并校验用法，收敛成「目录 → 容器信息」
  * @description 布局文件**不产出独立路由**，而是按**物理目录**收敛成容器信息（见 RouteLayout）。
@@ -162,8 +166,7 @@ interface PageEntry {
 const collectLayouts = (
   entries: PageEntry[],
   pagesComponent: Record<string, string>,
-  pagesDir: string,
-  config: FrameworkConfig
+  pagesDir: string
 ): Map<string, RouteLayout> => {
   // 先按目录聚齐候选再收敛：直接写 Map 会让同目录的后一个布局覆盖前一个，
   // 「多布局」这个错误就被掩盖掉了
@@ -173,7 +176,6 @@ const collectLayouts = (
   >()
 
   for (const { compPath, configPath, pageConfig, rawPath } of entries) {
-    if (config.checkComponentExists && !pagesComponent[compPath]) continue
     if (!isLayoutPath(rawPath)) continue
 
     const dir = getLayoutDir(rawPath)
@@ -260,29 +262,36 @@ export const createBaseRoutes = (
     isTs,
     config,
     identifier
-  ).map(([configPath, pageConfig]) => ({
-    configPath,
-    pageConfig,
-    compPath: getCompPathFromConfig(configPath, isTs, config, identifier),
-    rawPath:
-      getRawPathFromConfig(configPath, `/${pagesDir}`, isTs, identifier) || '/'
-  }))
+  )
+    .map(([configPath, pageConfig]) => ({
+      configPath,
+      pageConfig,
+      compPath: getCompPathFromConfig(configPath, isTs, config, identifier),
+      rawPath:
+        getRawPathFromConfig(configPath, `/${pagesDir}`, isTs, identifier) ||
+        '/'
+    }))
+    // 组件存在性判定只留这一处：布局收集与路由产出都消费 entries，
+    // 各写一份会在「什么算存在」上悄悄漂移
+    .filter(
+      entry =>
+        !config.checkComponentExists || Boolean(pagesComponent[entry.compPath])
+    )
 
   // 布局文件**不生成独立路由**，先按物理目录收敛成容器信息（含「同目录多布局」等校验，
   // 见 collectLayouts）
-  const layoutMap = collectLayouts(entries, pagesComponent, pagesDir, config)
+  const layoutMap = collectLayouts(entries, pagesComponent, pagesDir)
 
   const result: (RouteObject & { isRoot?: boolean })[] = []
 
   for (const { configPath, pageConfig, compPath, rawPath } of entries) {
-    if (config.checkComponentExists && !pagesComponent[compPath]) continue
     if (isLayoutPath(rawPath)) continue
 
     // 分组目录 `(name)` 不占 URL 段：在派生阶段就剥掉分组段，让 `order/(detail)/x`
     // 与 `order/x` 得到完全一致的最终路径与树形（建树、判重、`[currentPath]` 都只认
     // 最终路径）。分组归属不丢，另挂到 `groupChain` 上供组内布局使用。
     const groupChain = extractGroupChain(rawPath)
-    const processedPath = replaceBracketsWithColon(stripGroupSegments(rawPath))
+    const processedPath = toRoutePath(rawPath)
     const routePath = normalizePath(
       processedPath,
       keepHome,
@@ -358,7 +367,7 @@ const splitLayoutConfig = (
  *              `children` 预置为空数组：容器要靠它承接子路由，多处在 `children` 上
  *              直接 push，缺省会导致子路由被静默丢弃。
  */
-export const buildLayoutContainer = (
+const buildLayoutContainer = (
   layout: RouteLayout,
   config: FrameworkConfig
 ): RouteObject => {
@@ -410,9 +419,7 @@ export const applyLayouts = (
     // 只能等建树完成后再按布局链归拢，见 wrapGroupLayouts
     if (layout.dir === '' || isPathlessLayoutDir(layout.dir)) continue
 
-    const containerPath = replaceBracketsWithColon(
-      stripGroupSegments(layout.dir)
-    )
+    const containerPath = toRoutePath(layout.dir)
     containerByDir.set(layout.dir, {
       path: containerPath,
       ...buildLayoutContainer(layout, config)

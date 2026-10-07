@@ -41,30 +41,41 @@ const buildImportStatement = (
   specifier: string
 ): string => `import ${componentName} from '${specifier}'`
 
-export const getReactComponentInfoTemplates = (
-  componentName: string,
-  relativePath: string
-): ComponentInfoTemplates => {
-  const specifier = toRelativeSpecifier(relativePath)
-  return {
-    import: buildImportStatement(componentName, specifier),
+/**
+ * 按框架的占位符写法造一个「组件信息模板」生成器
+ * @description React / Vue 两版的前两行（`toRelativeSpecifier` + 共用的静态 import 行）
+ *              逐字相同，差异只在 `component` / `lazy` / `lazyComponent` 三个占位符。
+ *              收敛在此，与 `createTemplateFormatter` 同为「差异由注入承担」的手法。
+ */
+const createComponentInfoTemplates =
+  (
+    buildParts: (
+      componentName: string,
+      specifier: string
+    ) => Omit<ComponentInfoTemplates, 'import'>
+  ) =>
+  (componentName: string, relativePath: string): ComponentInfoTemplates => {
+    const specifier = toRelativeSpecifier(relativePath)
+    return {
+      import: buildImportStatement(componentName, specifier),
+      ...buildParts(componentName, specifier)
+    }
+  }
+
+export const getReactComponentInfoTemplates = createComponentInfoTemplates(
+  (componentName, specifier) => ({
     component: `<${componentName} />`,
     lazy: `const ${componentName} = lazy(() => import('${specifier}'))`,
     lazyComponent: `<Suspense><${componentName} /></Suspense>`
-  }
-}
+  })
+)
 
-export const getVueComponentInfoTemplates = (
-  componentName: string,
-  relativePath: string
-): ComponentInfoTemplates => {
-  const specifier = toRelativeSpecifier(relativePath)
-  return {
-    import: buildImportStatement(componentName, specifier),
+export const getVueComponentInfoTemplates = createComponentInfoTemplates(
+  (componentName, specifier) => ({
     component: `${componentName}`,
     lazyComponent: `() => import('${specifier}')`
-  }
-}
+  })
+)
 
 // ============================================================
 // import 语句生成

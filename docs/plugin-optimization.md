@@ -28,6 +28,7 @@
 | P5   | 1–7  | 生产构建吞掉生成失败、`indexExts` 死字段漏网、重复路径报错不可定位、忽略目录清单静默且未文档化、组件名碰撞的后缀不确定性、类型注入无法关闭、路径子串替换仍有 5 处                                             | 已修复（2026-09-26）                                                    |
 | P6   | 1–14 | 死代码与复用率：不可达分支 3 处、只被测试消费的转发层 2 处、默认值第三来源、PageConfig 两份文本、同一函数被 minify 2–3 次、若干同构重复实现                                                                   | 已修复（2026-10-03）；2 项不采纳（见后续可评估项）                      |
 | P7   | 1–7  | 复用率遗留项：单字符空白判定 5 处内联、组件占位 key 拼装 3 处、template-formatter 两个逐字相同的包装、parser 取值解析重复、`globMulti` 重复取 key、扫描器两段式同构、配置处理两趟合并（顺带去掉一次冗余压缩） | 已修复（2026-10-03，0.10.4 之后一轮）；`stripComments` 复用评估后不采纳 |
+| P8   | 1–7  | 复用率收敛与死代码：组件存在性判定 2 处、剥字段遍历 2 个实例、组件信息模板共用行（行级克隆检测唯一命中）、断言取来源 2 处、剥分组段+括号转冒号 2 处；顺带收窄 2 个只自用的导出                                | 已修复（2026-10-08）；3 项评估后不采纳（见后续可评估项）                |
 
 ---
 
@@ -137,6 +138,22 @@
 
 **P7 验证链（2026-10-03）**：`tsc -p packages/plugin --noEmit` **0 处错误**；`tsc -p packages/test --noEmit` **19 处**（与 P5 / P6 基线持平，改动前后错误列表逐条相同）。**本轮首次引入「一次性验证台」**：因沙箱内 vitest 起不来，改用 `tsc --module commonjs` 把生成管线编译到 `.tmp-bench/out` 直接执行，对 `apps/react-test` / `apps/vue-test` 两个真实 fixture 取「全量 / 增量 / 重复」三份产物做逐字节哈希比对，并改写 `minifyFunctionSource` 的导出属性来计数与计时（CJS 产物以 `mod.fn(...)` 形式调用，故可拦截）。验证台用完即删、不入库；6 项 P7 的产物哈希全表见「已查证」以外的上表两行。⚠️ **验证台的边界要说清**：它证明的是「在这两个 fixture 上产物逐字节不变 + 增量路径仍然命中缓存」，**不等于全量单测通过** —— 覆盖不到的分支（如各类非法配置的告警路径）仍要本机 `pnpm preflight` 才算过关。
 
+### P8 复用率收敛与死代码（2026-10-08，0.11.0 的 `__layout__` 之后一轮）
+
+> 继续按 P6/P7 的口径在 `packages/plugin/src/core` 内回审：165 个导出符号的「声明 / 再导出 / 真实引用」三分类（区分生产 `src` / `packages/test` / `docs` 三类消费方）+ 6 行窗口行级克隆检测，逐条与 P6/P7 及「已查证并排除」交叉核对，避免重复立项。本轮主题是把「同一件事写了两份」收敛成**单一维护点**（R1–R5）并收窄只自用的导出面（D1/D2）。改动全部行为等价，回归交给既有用例；另补 1 个扫源码契约文件（`__tests__/core/reuse-single-source.test.ts`）把每个收敛点钉死 —— 行为用例对「有人把删掉的那份抄回去」是全绿的，只有源码级计数断言能发现。
+
+| 编号  | 问题                                                                                                                                                                                                                | 改动                                                                                                                                                                                    | 验证                                                                                                                          |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| P8-D1 | `core/route-paths.ts` 的 `LAYOUT_SEGMENT` 全仓仅本文件引用 4 次，`export` 把它无谓地挤进公开面                                                                                                                      | 去掉 `export`，JSDoc 注明「仅本模块使用」                                                                                                                                               | 逐名核对引用来源（生产 0 处 / 测试 0 处）；`tsc -p packages/plugin` 0 处错误                                                  |
+| P8-D2 | `core/routes-builder.ts` 的 `buildLayoutContainer` 仅本文件 3 处调用、测试 0 处，同样只自用                                                                                                                         | 去掉 `export`                                                                                                                                                                           | 三个调用点（`applyLayouts` 两处 + `wrapGroupLevel` 一处）不变；`tsc` 0 处                                                     |
+| P8-R1 | `createBaseRoutes` 里「组件是否存在」的判定写了两份：`collectLayouts` 循环与主路由产出循环各一份逐字相同的 `if (config.checkComponentExists && !pagesComponent[compPath]) continue` —— 改「什么算存在」要同时改两处 | 判定上提到 `entries` 预计算后的 `.filter`（布局收集与路由产出共用同一份 `entries`）；随之 `collectLayouts` 的 `config` 参数不再被使用，签名收敛为 `(entries, pagesComponent, pagesDir)` | 既有 `__layout__` 校验 / 分组目录布局 / `createBaseRoutes` 用例族覆盖；`config` 参数由 `tsc` 的 TS6133 逼出（不删则编译失败） |
+| P8-R2 | `core/route-transforms.ts` 的 `cleanIsRoot` 与 `stripInternalFields` 是同一套遍历（剥字段集 → 递归 children → 空 children 早退）的两个实例，只差字段清单                                                            | 抽 `stripRouteFields(route, fields)`；两个导出各自只登记字段清单（`IS_ROOT_FIELDS` / `INTERNAL_FIELDS`）                                                                                | 既有 `cleanIsRoot` / `stripInternalFields` 用例族覆盖；契约文件另加「两字段清单互不相同」对照例                               |
+| P8-R3 | `core/templates.ts` 里 React / Vue 的组件信息模板前两行（`toRelativeSpecifier` + 静态 import 行）逐字相同，差异只在 `component` / `lazy` / `lazyComponent` 三个占位符（行级克隆检测全仓唯一命中）                   | 抽 `createComponentInfoTemplates(buildParts)`，两个导出改为其实例化 —— 与 `createTemplateFormatter` 同为「差异由注入承担」                                                              | 既有 `templates.test.ts` 两框架用例族覆盖；契约文件另加「同一组件两框架 import 行一致」对照例                                 |
+| P8-R4 | `core/route-tree.ts` 的 `assertNoDuplicatePaths` 与 `assertNoGroupedNotFound` 都要在报错里点名「是哪个文件」，取来源的写法各写一份                                                                                  | 抽 `getRouteSource(route, config)`，两处断言改引                                                                                                                                        | 既有重复路径 / 分组 404 报错用例覆盖；契约文件断言兜底字面量只一处                                                            |
+| P8-R5 | `core/routes-builder.ts` 中「剥分组段 + 括号转冒号」这对变换（`replaceBracketsWithColon(stripGroupSegments(...))`）在 `createBaseRoutes` 与 `applyLayouts` 各写一份                                                 | 抽 `toRoutePath(rawPath)`，两处调用改引                                                                                                                                                 | 分组用例族（产物 path 与树形即其断言对象）覆盖；契约文件断言两个被调函数各只出现一次                                          |
+
+**P8 验证链（2026-10-08）**：`tsc -p packages/plugin --noEmit` **0 处错误**；`tsc -p packages/test --noEmit` **19 处**（与 P5/P6/P7 基线持平，本轮改动/新增文件贡献 0 处）；`pnpm test` **46 文件 / 682 用例通过**（P7 后为 45 / 674，本轮新增 `__tests__/core/reuse-single-source.test.ts` 8 例）；`pnpm fmt` 无差异；`pnpm build` exit 0；`react-test` / `vue-test` / `react-js-test` / `vue-js-test` 四个示例 app 构建均成功。**除契约文件外未新增行为用例** —— 这是刻意的：D1/D2 与 R1–R5 全是行为等价改写，等价性由既有 674 例回归网承担。
+
 **本轮验证链（2026-09-26，全绿）**：`tsc -p packages/plugin` exit 0；`tsc -p packages/test` 19 处既有类型债（较 P4 复审时的基线 30 处下降，降幅全部来自删除复刻测试，新增的两个测试文件贡献 0 处）；全量 vitest **41 文件 / 571 用例通过**；构建 exit 0（4.92s），`dist` 内 `.d.ts` 38 个、48 处相对引用 **0 处悬空**。
 
 **体积代价（P0-1 实测）**：`dist` 未压缩 53.9 KB → 74.1 KB，**+20.2 KB 全部来自 `.d.ts`（9 → 37 个）**，JS 产物一字节未变（49.5 KB，运行时零成本）。npm tarball 经 gzip 后实际下载增量约 **8.3 KB**。（P1-5 ~ P1-7 累计新增运行时逻辑后，`dist` JS 产物为 **50.8 KB**——P1-6b 删掉的正则逻辑基本抵消了 P1-6 的扫描器增量。）
@@ -175,6 +192,8 @@
 30. **静默跳过至少要留下一条可行动的提示，并且要区分「显然的」与「易误解的」。** 全部提示会刷屏（`node_modules` 每次遍历都命中），全不提示则「页面凭空消失」（`views/test/` 被跳过时零日志）。按名字分组、只提示易误解的那批（`test` / `build` / `dist` …）、对「已提示过的路径」去重 —— 三条一起才既安静又不哑。同时这份清单必须写进 README：它的唯一来源是源码里的常量，用户没有别的途径知道。
 31. **给「默认会发生、且会改用户文件」的能力加开关时，默认值必须保持向后兼容，且要和文档同步。** `injectTypes` 默认 `true`（P5-6），而不是顺手改成「只在 dev 注入」—— 后者会让从未跑过 dev 的 CI 项目拿不到类型注入。**别把「提供开关」当成「改默认行为」的机会**，这两件事的风险完全不同。
 32. **契约测试宁可窄而准，也不要宽而假。** P5-7 只扫三个路径处理文件，而不是全仓库禁止 `.replace(变量)` —— 后者会把 `normalizePathWithWindows` 里合法的正则替换（`WINDOWS_SLASH_REGEX`）一起误报，让人学会忽略这条测试。窄范围 + 防空集断言（先证明扫到了源码）+ 允许正则字面量，是可维护的底线。
+33. **行为等价重构的「收敛点」，行为用例是「绿着不管用」的。** 把两份重复实现并成一份之后，**没有一条行为用例会变红**；而将来有人把删掉的那份抄回去，同样全绿（两份恰好一致）。所以「唯一维护点」必须另配**扫源码的计数契约**（`content.match(/…/g)` 长度恒为 1），并自带防空集断言 —— 否则文件改名会让计数恒为 0 而静默通过。这是 P4-11 / P7-1 那套手法在「删除重复」上的推广：**只要断言靠「数数」，先证明数得着。**
+34. **删 `export` 之前，要看该符号是否被某个「已导出类型」的字段引用。** `RouteLayout` 在全仓只被本文件引用，按「引用次数」判它是只自用符号 —— 但它被**已导出**的 `RouteObject.layoutChain?: RouteLayout[]` 引用，去掉 `export` 会触发 TS4033。判据是**看符号有没有出现在已导出类型的形状里**，光数引用点会漏掉这一层；同理，被导出函数签名使用的类型（如 `CreateBaseRoutesInput`）属公开面，不该顺手收窄。
 
 ---
 
@@ -284,7 +303,7 @@ P0-1 修复后产物里有 37 个 `.d.ts`，其中 `src/core/`、`src/parser/`�
 12. ✅ **已修复（P7-4）** —— 原记录：**`parser/config-parser.ts` 的取值解析仍是两份（P6 复审，漏记补录）**：`resolveValueFromVarPos` 与 Case A 的内联版是同一套「读标识符 → 若是调用则取 `(...)` 内首个 `{...}` → 否则查 `topLevelVars` 递归解析」；同文件的空 scan 字面量与 `top-level-scanner` 的初始化对象重复亦属同类（若做这条，一并由 `top-level-scanner` 导出 `createEmptyTopLevelScan()`）。
 13. ✅ **已修复（P7-5）** —— 原记录：**`utils/files.ts::globMulti` 的 `Object.keys(groups)` 重复计算 3 次（P6 复审，微优化）**：预处理、结果初始化、文件分组循环各算一次，可提一次 `const groupKeys = Object.keys(groups) as G[]`。按结论 #12 的口径，属「先量化再决定是否值得动」的量级。
 
-P4 的 11 项、P5 的 7 项、P6 的 14 项均已修复，改动与验证见「已修复记录」对应表格。新增问题请追加到「总览」并同步 `docs/roadmap.md` 的备忘。
+P4 的 11 项、P5 的 7 项、P6 的 14 项、P7 的 7 项、P8 的 7 项均已修复，改动与验证见「已修复记录」对应表格。新增问题请追加到「总览」并同步 `docs/roadmap.md` 的备忘。
 
 ### 已查证并排除的项（P5 复审，2026-09-26）
 
@@ -306,3 +325,12 @@ P4 的 11 项、P5 的 7 项、P6 的 14 项均已修复，改动与验证见「
 - `utils/files.ts::clearFileCache`、`parser/config-parser.ts::parseObjectExpression`：生产零引用、仅测试使用 —— 属「内部导出面 ≠ 生产引用面」，不是缺陷，本轮不动。
 - 扫描出的其余重复块（`parser/tokenizer.ts` 内部两处「跳字符串 / 注释」的相同片段、`config-parser` 与 `top-level-scanner` 的空 scan 字面量等）：前者是同文件内不同函数各自需要的防御性判断；其余未达「重构收益 > 风险」的门槛，不单独立项。
 - `core/preview.ts` 与外部 devServer 的序列化重复、`utils/path.ts::getRelativePath` 返回未归一化平台路径：分别在 `roadmap.md` 与本文档留档，不重复立项（P6-9 只顺手修了 `scanner.ts` 里那一处手写归一）。
+
+### 已查证并排除的项（P8 复审，2026-10-08）
+
+以下均用同一套「导出符号三分类扫描 + 行级克隆检测」核过，**评估后判定不改**，留档避免下一轮重复投入：
+
+- **P8-D3｜`core/routes-builder.ts` 的 `RouteLayout` 同为「仅自用导出」，但不删 `export`**：它被**已导出**的 `RouteObject.layoutChain?: RouteLayout[]` 引用，去掉 `export` 会触发 TS4033（导出的类型引用了私有名）。判据见可迁移结论 #34 —— 只数「本文件 vs 全仓引用次数」会漏掉「出现在已导出类型的形状里」这一层。
+- **P8-D4｜`GenerateRoutesParams` / `RoutesJsonRoute` / `RoutesJsonOutput` / `CreateBaseRoutesInput`**：同样「仅自用」，但属既有的**公开类型面**（被导出函数签名使用），收窄会改变 `.d.ts` 对外形状，判为不动。
+- **P8-R6｜`applyLayouts` 从 routes 重建 layout map**：`createBaseRoutes` 刚算过一份 `layoutMap`，看似可透传复用。但透传要让 `formatRoutes` 携带 `createBaseRoutes` 的中间产物，`formatRoutes` 就不再是纯函数 `routes → routes`（P6-4 立的「依赖方向单向、纯函数层」会被破坏）。重建只遍历一次 `layoutChain`，成本可忽略 —— **保持现状更划算**。
+- **P8-D1 / P8-D2 不额外补契约测试**：本轮为 R1–R5 补了 `reuse-single-source.test.ts`，但**没有**为「`LAYOUT_SEGMENT` / `buildLayoutContainer` 不导出」写断言 —— 「不导出」不是维护点（被人重新 `export` 出去没有行为后果），钉它属测试噪音。契约测试只服务「唯一维护点」，判据见结论 #33。

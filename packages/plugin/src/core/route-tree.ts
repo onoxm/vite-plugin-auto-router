@@ -145,6 +145,19 @@ export const processRoutes = (
   buildRouteTree(routes, config).map(route => processRoute(route, config))
 
 /**
+ * 取路由节点上用于报错的组件来源
+ * @description 两个断言函数都要在报错里点名「是哪个文件」，取来源的写法一致；收敛在此，
+ *              避免一处改了形态（如占位 key 的拼装方式）另一处还是旧写法。
+ */
+const getRouteSource = (
+  route: RouteObject,
+  config: FrameworkConfig
+): string => {
+  const component = route[config.componentKey]
+  return typeof component === 'string' ? component : '<unknown>'
+}
+
+/**
  * 断言路由数组里没有重复的 path，重复即抛错
  * @description 判重与报错的唯一实现点（`formatRoutes` 与 `handleRootRoute` 共用）。
  *              报错必须带上冲突的 path 与来源组件，否则用户拿到的只是一句
@@ -159,10 +172,7 @@ export const assertNoDuplicatePaths = (
   if (!conflict) return
 
   const sources = conflict.items
-    .map(route => {
-      const component = route[config.componentKey]
-      return typeof component === 'string' ? component : '<unknown>'
-    })
+    .map(route => getRouteSource(route, config))
     .join(', ')
 
   throw new Error(
@@ -190,8 +200,7 @@ export const assertNoGroupedNotFound = (
   )
   if (!offender) return
 
-  const component = offender[config.componentKey]
-  const source = typeof component === 'string' ? component : '<unknown>'
+  const source = getRouteSource(offender, config)
   const group = offender.groupChain!.map(name => `(${name})`).join('/')
 
   throw new Error(

@@ -222,8 +222,8 @@ export const extractGroupChain = (pathStr: string): string[] =>
 // 路由布局（`__layout__`）
 // ============================================================================
 
-/** 布局文件的保留名 */
-export const LAYOUT_SEGMENT = '__layout__'
+/** 布局文件的保留名（仅本模块使用，故不导出） */
+const LAYOUT_SEGMENT = '__layout__'
 
 /**
  * 判断文件名（可含扩展名，如 `__layout__.tsx` / `__layout__.config.ts` / `__layout__.vue`）
