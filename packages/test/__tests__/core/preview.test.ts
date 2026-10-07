@@ -204,6 +204,48 @@ describe('core/preview', () => {
     })
   })
 
+  describe('formatRoutesPreview - 布局标注', () => {
+    it('should annotate a layout container node', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/order',
+          element: 'element(./order/__layout__)',
+          isLayout: true
+        }
+      ]
+      const ctx = makeCtx()
+      const result = formatRoutesPreview(routes, reactAdapter, ctx)
+      expect(result).toContain('[layout]')
+    })
+
+    it('should annotate the root layout container (isRoot + isLayout)', () => {
+      const routes: RouteObject[] = [
+        { path: '/', isRoot: true, isLayout: true }
+      ]
+      const ctx = makeCtx()
+      const result = formatRoutesPreview(routes, reactAdapter, ctx)
+      expect(result).toContain('RootLayout')
+      expect(result).toContain('[layout]')
+    })
+
+    it('should not annotate routes that are not layout containers', () => {
+      const routes: RouteObject[] = [{ path: '/about' }]
+      const ctx = makeCtx()
+      const result = formatRoutesPreview(routes, reactAdapter, ctx)
+      expect(result).not.toContain('[layout]')
+    })
+
+    it('should put the layout marker before the group marker', () => {
+      const routes: RouteObject[] = [
+        { path: '/pricing', isLayout: true, groupChain: ['marketing'] }
+      ]
+      const ctx = makeCtx()
+      const result = formatRoutesPreview(routes, reactAdapter, ctx)
+      const line = result.split('\n').find(l => l.includes('/pricing'))!
+      expect(line.indexOf('[layout]')).toBeLessThan(line.indexOf('[group:'))
+    })
+  })
+
   describe('formatRoutesPreview - 组件名解析', () => {
     it('should resolve component name from cachedRoutes', () => {
       const routes: RouteObject[] = [
@@ -446,6 +488,26 @@ describe('core/preview', () => {
       const ctx = makeCtx()
       const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
       expect(parsed.routes[0]).not.toHaveProperty('group')
+    })
+
+    it('should mark a layout container node with layout flag', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/order',
+          isLayout: true,
+          element: 'element(./order/__layout__)'
+        }
+      ]
+      const ctx = makeCtx()
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.routes[0].layout).toBe(true)
+    })
+
+    it('should omit the layout field for a route that is not a layout container', () => {
+      const routes: RouteObject[] = [{ path: '/about' }]
+      const ctx = makeCtx()
+      const parsed = JSON.parse(formatRoutesJson(routes, reactAdapter, ctx))
+      expect(parsed.routes[0]).not.toHaveProperty('layout')
     })
 
     it('should mark React index routes with index flag', () => {

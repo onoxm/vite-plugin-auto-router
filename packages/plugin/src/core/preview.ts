@@ -81,9 +81,13 @@ function renderRoute(
   const groupStr = route.groupChain?.length
     ? `  [group: ${route.groupChain.join('/')}]`
     : ''
+  // 布局容器节点（`isLayout`）的 element/component 是**布局组件**而非页面，最终产物里
+  // 它只是外壳（同目录页面被下推成 index 子路由）。标注出来，否则它与普通页面节点
+  // 在树里长得一样，「为什么 /order 这一层挂的是 __layout__」无从判断。
+  const layoutStr = route.isLayout ? '  [layout]' : ''
   const line = `${prefix}${treeChar}${pathStr}${
     compName ? '  ' + compName : ''
-  }${groupStr}`
+  }${layoutStr}${groupStr}`
   const lines = [line]
 
   const childPrefix = prefix + (isLast ? '    ' : '│   ')
@@ -152,6 +156,8 @@ export interface RoutesJsonRoute {
   component?: string
   /** 分组链（`(a)/(b)` → `['a','b']`）；无分组时不写出 */
   group?: string[]
+  /** 布局容器标记（`__layout__` 织出的目录节点）；非布局节点不写出 */
+  layout?: boolean
   children?: RoutesJsonRoute[]
 }
 
@@ -181,6 +187,10 @@ function serializeRoute(
 
   if (route.groupChain?.length) {
     entry.group = route.groupChain
+  }
+
+  if (route.isLayout) {
+    entry.layout = true
   }
 
   const compName = resolveComponentName(route, config, ctx)

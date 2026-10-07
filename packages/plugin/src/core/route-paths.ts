@@ -141,6 +141,35 @@ export const getRawPathFromConfig = (
   )
 }
 
+/**
+ * 配置文件所在目录（相对 pagesDir，带前导斜杠；pages 根为 `''`）
+ * @description 与 `getRawPathFromConfig` 的区别：对 index 文件两者值相同，但对
+ *              `order/x.config.ts` 这类非 index 文件，本函数返回的是**目录**
+ *              （`/order`），而后者返回的是「目录 + 文件名」（`/order/x`）。
+ *              布局挂载关心的是「文件物理上属于哪个目录」，故单独提供。
+ */
+export const getRawDirFromConfig = (
+  configPath: string,
+  pagesDir: string
+): string => stripDirPrefix(getDirname(configPath), pagesDir)
+
+/**
+ * 列出某目录的全部祖先目录（由外到内，**含 pages 根 `''` 与目录自身**）
+ * @description `'/order/(detail)'` → `['', '/order', '/order/(detail)']`。
+ *              逐层布局查找依赖「由外到内」的顺序，故顺序在此固定下来。
+ */
+export const getAncestorDirs = (dir: string): string[] => {
+  const result = ['']
+  if (dir === '' || dir === '/') return result
+
+  let current = ''
+  for (const segment of dir.split('/').filter(Boolean)) {
+    current += `/${segment}`
+    result.push(current)
+  }
+  return result
+}
+
 // ============================================================================
 // 路由分组（`(name)` 目录段）
 // ============================================================================
@@ -188,6 +217,56 @@ export const extractGroupChain = (pathStr: string): string[] =>
     .filter(Boolean)
     .filter(isGroupSegment)
     .map(segment => segment.slice(1, -1))
+
+// ============================================================================
+// 路由布局（`__layout__`）
+// ============================================================================
+
+/** 布局文件的保留名 */
+export const LAYOUT_SEGMENT = '__layout__'
+
+/**
+ * 判断文件名（可含扩展名，如 `__layout__.tsx` / `__layout__.config.ts` / `__layout__.vue`）
+ * 是否为布局文件
+ * @description 以首个 `.` 之前的部分做整名比对，`my.__layout__.tsx` 这类前缀不同的名字不算。
+ *              Vue adapter 的 `filterComponentFiles` 用它放行嵌套目录里的 `__layout__.vue`
+ *              —— 该过滤只保留 `index.vue` 与顶层文件，否则嵌套布局会被静默丢弃。
+ */
+export const isLayoutFileName = (fileName: string): boolean =>
+  fileName.split('.')[0] === LAYOUT_SEGMENT
+
+/** 判断原始路径是否为布局路径（最后一段是 `__layout__`） */
+export const isLayoutPath = (rawPath: string): boolean => {
+  const segments = rawPath.split('/').filter(Boolean)
+  return segments.length > 0 && segments[segments.length - 1] === LAYOUT_SEGMENT
+}
+
+/**
+ * 布局所在的目录（去掉末尾的 `__layout__` 段）
+ * @description `/order/(detail)/__layout__` → `/order/(detail)`；pages 根布局
+ *              `/__layout__` → `''`。分组段**保留**：布局按物理目录归属
+ *              （`(detail)/__layout__` 与 `detail/__layout__` 是两个不同的布局），
+ *              是否剥段交由容器构造阶段处理。
+ */
+export const getLayoutDir = (rawPath: string): string => {
+  const segments = rawPath.split('/').filter(Boolean)
+  if (segments.length === 0 || segments[segments.length - 1] !== LAYOUT_SEGMENT)
+    return rawPath
+  return segments.length === 1 ? '' : `/${segments.slice(0, -1).join('/')}`
+}
+
+/**
+ * 判断布局目录是否**完全不占 URL 段**（整条目录链都是分组段，如 `/(marketing)`）
+ * @description 两类布局目录的织入路径完全不同：占段目录有目录名派生的 path，
+ *              容器可以照常参与建树（按 path 前缀挂载子路由）；
+ *              不占段目录没有任何 path 可用（分组段已在 `createBaseRoutes` 阶段被剥掉），
+ *              容器只能在建树完成后按 `layoutChain` 归拢 —— 见 `wrapGroupLayouts`。
+ *              pages 根目录（`''`）也算不占段，但它另有根容器语义，由调用方单独处理。
+ */
+export const isPathlessLayoutDir = (dir: string): boolean => {
+  const segments = dir.split('/').filter(Boolean)
+  return segments.length > 0 && segments.every(isGroupSegment)
+}
 
 // ============================================================================
 // 路径标准化

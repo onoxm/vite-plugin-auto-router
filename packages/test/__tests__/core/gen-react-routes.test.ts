@@ -41,11 +41,40 @@ it('实际生成 react-test 的路由代码验证', async () => {
     expect(content).not.toContain('<start>')
     expect(content).not.toContain('</end>')
 
-    // 分组目录 `(marketing)` 不占 URL 段：pricing.tsx 最终 path 必须是 /pricing；
-    // groupChain 只服务于组内布局与预览，属于内部元数据，不得写进产物对象字面量
-    // （否则 RouteObject 的 TS 多余属性检查会报错）。
-    expect(content).toContain('"/pricing"')
+    // 目录级布局 `__layout__`：容器承载布局组件与布局配置（path 改名落在容器上），
+    // 页面降为 index 子路由 —— 与 `type: 'wrap'` 吞掉 index 层不同（a 页已实迁）
+    expect(content).toContain('path: "/ab"')
+    expect(content).toContain('element: <AppsReactTestPagesALayout />')
+    expect(content).toMatch(/index: true,\s*element: <AppsReactTestPagesA \/>/)
+
+    // about 目录实迁：原 `type: 'wrap'` 页面拆成容器壳（__layout__）+ index 页面，
+    // 子树级字段（path 改名、hydration 兜底）落在容器上，content 子路由降为相对段；
+    // 含兜底的容器按既有规则转成 router lazy —— 布局组件因此不走顶层静态 import
+    expect(content).toContain('path: "/about1"')
+    expect(content).toContain(
+      'hydrateFallbackElement: "about fallback fallback"'
+    )
+    expect(content).toMatch(
+      /lazy: \(\) => import\('.*about\/__layout__\.tsx'\)/
+    )
+    expect(content).toMatch(
+      /index: true,\s*element: <AppsReactTestPagesAbout \/>/
+    )
+    expect(content).toContain('path: "content"')
+    expect(content).not.toContain('AppsReactTestPagesAboutLayout')
+
+    // 分组目录 `(marketing)` 不占 URL 段：布局容器即 React Router 的 pathless
+    // layout route（**没有 path 字段**），组内页面降为相对 path
+    expect(content).toMatch(
+      /\{\s*element: <AppsReactTestPagesMarketingLayout \/>/
+    )
+    expect(content).toContain('path: "pricing"')
+
+    // 内部元数据（分组链 / 布局链 / 布局标记）不得写进产物对象字面量
+    // （否则 RouteObject 的 TS 多余属性检查会报错）
     expect(content).not.toContain('groupChain')
+    expect(content).not.toContain('layoutChain')
+    expect(content).not.toContain('isLayout')
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true })
   }

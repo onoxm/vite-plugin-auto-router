@@ -24,15 +24,19 @@ const processSingleRoute = (
     return route
   }
 
-  if (route.type !== 'wrap') {
-    // groupChain 是**路由身份**元数据（这个节点来自哪个分组目录），不是页面配置：
-    // 它必须留在容器节点自身，不能跟着 other extraProps 下推到 index 子路由 ——
-    // 否则预览标注会挂在 `(index)` 行上，功能二的组内布局也失去了载体。
+  // isLayout 容器与 wrap 一样豁免：容器自身的 element/component 是**布局组件**，
+  // 必须留在节点自身当外壳，不能像普通页面那样下推到 index 子路由
+  if (route.type !== 'wrap' && !route.isLayout) {
+    // groupChain / layoutChain 都是**路由身份**元数据（这个节点来自哪个分组目录、
+    // 被哪些布局覆盖），不是页面配置：它们必须留在容器节点自身，不能跟着 other
+    // extraProps 下推到 index 子路由 —— 否则预览标注会挂在 `(index)` 行上，分组目录
+    // 布局的归拢阶段（wrapGroupLayouts）也读不到布局链。
     const {
       path: routePath,
       children,
       replacePath,
       groupChain,
+      layoutChain,
       ...extraProps
     } = route
     const hasIndexContent = Object.keys(extraProps).length > 0
@@ -48,6 +52,7 @@ const processSingleRoute = (
         path: routePath,
         ...(replacePath ? { replacePath } : {}),
         ...(groupChain ? { groupChain } : {}),
+        ...(layoutChain ? { layoutChain } : {}),
         children: [
           indexRoute,
           ...(children ?? []).map((child: RouteObject) =>
@@ -92,7 +97,9 @@ const buildTreeStructure = (routes: RouteObject[]): RouteObject[] => {
     // index 路由可能没有 path（React 的 `{ index: true, element }`），统一按空串处理
     const routePath = route.path ?? ''
     const pathParts = getPathParts(routePath)
-    const currentRoute = { ...route, children: [] }
+    // 保留预置的 children：布局容器会先把同目录 index 页面挂进来（见 applyLayouts），
+    // 若在此重置为 []，该子路由会被悄无声息地丢掉
+    const currentRoute = { ...route, children: route.children ?? [] }
     routeMap.set(routePath, currentRoute)
 
     if (pathParts.length <= 1) {

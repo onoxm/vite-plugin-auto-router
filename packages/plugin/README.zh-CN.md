@@ -11,6 +11,7 @@
 - 约定式路由，按目录结构自动映射
 - 支持动态路由 `[id]` 语法
 - 路由分组：目录名用括号包裹即可组织页面，且不占用 URL 段
+- 目录布局：`__layout__` 文件把目录变为包裹其子树的壳组件，同时**保留 index 层**（推荐替代 `type: 'wrap'`）
 - `home` 页面路径自动转换为 `/`（可配置）
 - `__root__` 页面作为根路由容器，包裹所有其他路由（可配置）
 - 零配置热更新
@@ -112,6 +113,114 @@ src/pages/
 
 > 分组归属只会体现在预览里（`log: 'tree'` 追加 `[group: marketing]`；`log: 'json'` 增加 `group` 字段）。它属于内部元数据，**不会**写进生成的 `routes` 数组。
 
+分组目录同样可以放置 `__layout__.tsx`（或 `.vue`）。该布局会成为分组子树的容器，但与分组本身一样**不占用 URL 段**——React 生成**无 path 的布局路由**（路由对象中不含 `path` 键），Vue 生成 `path: ''`。若要为它指定 URL 段，可在其配置里显式写入 `path`（逃生舱）。详见[目录布局 `__layout__`](#目录布局-__layout__)。
+
+### 目录布局 `__layout__`
+
+在目录中放置 `__layout__.tsx`（React）或 `__layout__.vue`（Vue）文件，即可把该目录变为**布局容器**——一个包裹该目录整棵子树的壳组件。创建方式：添加布局文件，并为其配对配置文件：
+
+| 框架  | 布局文件         | 配置文件               |
+| ----- | ---------------- | ---------------------- |
+| React | `__layout__.tsx` | `__layout__.config.ts` |
+| Vue   | `__layout__.vue` | `__layout__.meta.ts`   |
+
+配置由既有的配置 glob 匹配（React 为 `**/*config.{ts,js}`，Vue 为 `**/*.meta.ts`）。
+
+> **⚠️ 扩展名注意**
+>
+> React 布局配置**必须**使用被 glob 匹配的扩展名——`.config.ts` 或 `.config.js`，**而不是** `.config.tsx`。`__layout__.config.tsx` 不会被识别。
+
+`__layout__` 文件**不会生成自己的路由**，而是把布局组件 + 布局配置编织到目录的容器节点上。
+
+**保留 index 层（与 `type: 'wrap'` 的区别）**
+
+`__layout__` 让壳与页面成为**两个独立文件**：
+
+- 壳组件（`__layout__.tsx`）与子树级配置（`__layout__.config.ts`）落在**容器节点**上。
+- 页面自身组件（`index.tsx`）与其 `index.config.ts` 落在 **index 子路由**上。
+
+而 `type: 'wrap'` 会把页面的额外属性上提到父级、并吞掉 index 层，因此壳与页面无法拆分。
+
+**URL 段**
+
+- 普通目录**继承其 URL 段**：`user/__layout__.tsx` → 容器 `path: 'user'`。
+- **分组目录**（如 `(marketing)/__layout__.tsx`）没有从目录派生的段，因此 React 生成**无 path 的布局路由**（不含 `path` 键），Vue 生成 `path: ''`。
+- **逃生舱：** 在分组目录内，于布局配置中显式写入 `path` 即可指定 URL 段——例如 `(user)/__layout__.config.ts` 写入 `path: '/user'`，行为与 `user/__layout__` 相同。
+
+嵌套分组会产生嵌套容器。`path` 字段（含 `[currentPath]` 占位符）作用于容器节点，与今天的 `wrap` 完全一致。
+
+**目录结构**
+
+```
+src/pages/
+├── __root__.tsx
+├── (marketing)/
+│   ├── __layout__.tsx
+│   ├── pricing.tsx               # → /pricing
+│   └── (legal)/
+│       ├── __layout__.tsx
+│       └── terms.tsx             # → /terms
+├── user/
+│   ├── __layout__.tsx            # → /user
+│   ├── __layout__.config.ts      # 子树级配置（loader / handle / path）
+│   ├── index.tsx                 # → /user（可选）
+│   └── settings.tsx              # → /user/settings
+└── 404.tsx
+```
+
+**生成的路由树 —— React**
+
+```tsx
+// segment directory: user/__layout__.tsx
+{ path: 'user', element: <UserLayout />, /* layout config */,
+  children: [ { index: true, element: <UserIndex />, /* page config */ }, { path: 'settings' } ] }
+// group directory: (marketing)/__layout__.tsx → pathless
+{ element: <MarketingLayout />,
+  children: [ { path: 'pricing' }, { element: <LegalLayout />, children: [{ path: 'terms' }] } ] }
+```
+
+**生成的路由树 —— Vue**
+
+```ts
+// segment directory
+{ path: 'user', component: UserLayout, children: [ { path: '', component: UserIndex }, { path: 'settings' } ] }
+// group directory → empty path
+{ path: '', component: MarketingLayout, children: [ { path: 'pricing' } ] }
+```
+
+> **Vue 注意：** vue-router 没有 `index` 概念；对 `/user` 的精确匹配通过一个 `path` 为空的默认子路由来表达。
+
+**根 `__layout__`**
+
+pages 根目录下的 `__layout__` 会成为**根容器并取代 `__root__`**（顶层 `404`/`notfound` 会嵌套其中，与 `__root__` 时完全一致）。根 `__layout__` 与 `__root__` **不能共存**——插件会抛错。设置 `keepRoot: true` 后，`__root__` 会作为普通路由保留，因此不冲突。
+
+> **⚠️ 错误**
+>
+> 插件会在以下情况抛错：
+>
+> - 多个布局文件解析到**同一目录**。
+> - 布局配置文件中出现 **`type` 字段**——布局始终是壳组件，请移除该字段。
+> - 路由分组内的布局配置中使用了 **`[currentPath]`**——分组目录没有派生路径，请改用字面量路径。
+
+**从 `type: 'wrap'` 迁移**
+
+迁移对照表：
+
+| 维度       | `type: 'wrap'`                 | `__layout__`                                              |
+| ---------- | ------------------------------ | --------------------------------------------------------- |
+| URL 段     | 继承页面所在目录（上提）       | 继承目录；分组 → 无 path                                  |
+| 壳 vs 页面 | 一个文件——页面同时充当壳       | 两个文件——`__layout__` 壳与页面分离                       |
+| index 层   | 被吞掉（index 层被移除）       | **被保留**（index 子路由保留）                            |
+| 配置文件   | `index.config.ts` 同时承载两者 | `__layout__.config.ts`（子树）+ `index.config.ts`（页面） |
+| 状态       | 已废弃——可用，但新代码不推荐   | 推荐                                                      |
+
+迁移步骤：
+
+1. 把 `index.tsx` 中的壳标记移到 `__layout__.tsx`。
+2. 把子树级字段（`loader` / `handle` / `path` 等）从 `index.config.ts` 移到 `__layout__.config.ts`，并去掉 `type: 'wrap'`。
+3. 若想在该目录路径上保留精确页面，新增一个 `index.tsx`。
+4. 若目录只有子页面（自身没有页面），则无需新增 `index.tsx`。
+
 ### React 项目
 
 #### 安装依赖
@@ -153,13 +262,14 @@ src/
 - **`home` 页面**：路径会自动转换为 `/`，作为首页路由
 - **`__root__` 页面**：作为根路由容器，包裹所有其他路由
 - **`404` 或 `notfound` 页面**：路径会自动转换为 `/*`，作为 404 路由；当 `__root__` 生效为根容器时（默认），它嵌套为根路由的最后一个子路由，404 页因此复用根布局；其余情况（无 `__root__` 页面或 `keepRoot: true`），它独立位于路由表顶层，不嵌套于任何父路由
+- **pages 根目录的 `__layout__.tsx`**：根目录下的 `__layout__` 作为**根容器并取代 `__root__`**；二者**不能共存**（插件会抛错）。详见[目录布局 `__layout__`](#目录布局-__layout__)
 
 #### 页面配置
 
 继承自 [React Router RouteObject](https://reactrouter.com/start/data/route-object)，并进行以下修改：
 
 - **移除**: `Component`, `element`, `children`
-- **新增**: `type?: 'single' | 'wrap'`
+- **新增**: `type?: 'single' | 'wrap'`（已废弃）
 
 > **⚠️ 重要提示**
 >
@@ -238,6 +348,8 @@ export const routes: RouteObject[] = [
 ```
 
 ##### type: 'wrap'
+
+> **⚠️ 新代码已不推荐。** `type: 'wrap'` 在 0.11.x 中行为不变（无警告、无行为变更），但新代码请优先使用[目录布局 `__layout__`](#目录布局-__layout__)——它会保留 index 层。计划在 1.0 之后移除。
 
 当 `type` 配置为 `wrap` 时，该页面组件会作为父路由容器包裹其下的子路由：
 
@@ -440,13 +552,14 @@ src/
 - **`home` 页面**：路径会自动转换为 `/`，作为首页路由
 - **`__root__` 页面**：作为根路由容器，包裹所有其他路由
 - **`404` 或 `notfound` 页面**：路径会自动转换为 `/:pathMatch(.*)*`，作为 404 路由；当 `__root__` 生效为根容器时（默认），它嵌套为根路由的最后一个子路由，404 页因此复用根布局；其余情况（无 `__root__` 页面或 `keepRoot: true`），它独立位于路由表顶层，不嵌套于任何父路由
+- **views 根目录的 `__layout__.vue`**：根目录下的 `__layout__` 作为**根容器并取代 `__root__`**；二者**不能共存**（插件会抛错）。详见[目录布局 `__layout__`](#目录布局-__layout__)
 
 #### 页面配置
 
 继承自 [Vue Router RouteRecordRaw](https://router.vuejs.org/api/#routerecordraw)，并进行以下修改：
 
 - **移除**: `component`, `children`
-- **新增**: `type?: 'single' | 'wrap'`
+- **新增**: `type?: 'single' | 'wrap'`（已废弃）
 
 > **⚠️ 重要提示**
 >
@@ -525,6 +638,8 @@ export const routes: RouteRecordRaw[] = [
 ```
 
 ##### type: 'wrap'
+
+> **⚠️ 新代码已不推荐。** `type: 'wrap'` 在 0.11.x 中行为不变（无警告、无行为变更），但新代码请优先使用[目录布局 `__layout__`](#目录布局-__layout__)——它会保留 index 层。计划在 1.0 之后移除。
 
 当 `type` 配置为 `wrap` 时，该页面组件会作为父路由容器包裹其下的子路由：
 
@@ -689,7 +804,7 @@ export default defineConfig({
 
 | 选项   | 类型                 | 默认值      | 说明                                                  |
 | ------ | -------------------- | ----------- | ----------------------------------------------------- |
-| `type` | `'single' \| 'wrap'` | `'single'`  | 路由类型                                              |
+| `type` | `'single' \| 'wrap'` | `'single'`  | 路由类型（已废弃 —— 请使用 `__layout__`）             |
 | `path` | `string`             | `undefined` | 路由路径，支持使用 `[currentPath]` 占位符引用当前路径 |
 | `*`    | `any`                | `any`       | 继承自路由配置                                        |
 

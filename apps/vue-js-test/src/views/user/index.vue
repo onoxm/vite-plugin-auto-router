@@ -1,11 +1,5 @@
-<script setup>
-  import { RouterView } from 'vue-router'
-</script>
-
 <template>
-  <h1>this is user page</h1>
-
-  <RouterView />
+  <h1>this is user index page</h1>
 </template>
 
 <style lang="scss" scoped></style>

@@ -9,6 +9,7 @@ import {
   replaceBasename,
   stripDirPrefix
 } from '../utils/path'
+import { isLayoutFileName } from './route-paths'
 import type { FrameworkConfig } from './routes-builder'
 import type { CachedRoute } from './scanner'
 import {
@@ -90,17 +91,23 @@ export const vueAdapter: GeneratorConfig = {
   indexKey: 'path',
   indexValue: '',
   normalizedIndexExts: ['index.ts', 'index.js'],
+  // vue-router 的 RouteRecordRaw 要求 path 必填，不占段容器只能写空串；
+  // React Router 用「没有 path 的 layout route」表达同一件事，故 reactAdapter 不给
+  pathlessLayoutPath: '',
   normalizeIndexPath: normalizeVueIndexPath,
   filterComponentFiles: (pageDir: string, files: string[]) => {
     const normalizedDir = normalizePathWithWindows(pageDir)
     return files.filter(filePath => {
-      const isIndexFile = filePath.endsWith('index.vue')
       // 按段边界剥离，而不是把目录名当子串直接替换掉：后者遇到
       // 「目录名以 pageDir 为前缀」的布局（如 `<pages>-old/...`）会把路径截错
       const relativePath = stripDirPrefix(
         normalizePathWithWindows(filePath),
         normalizedDir
       )
+      // 嵌套目录里的 `__layout__.vue` 必须放行：下面两条规则只保留 `index.vue`
+      // 与顶层文件，否则 `(group)/__layout__.vue`、`order/__layout__.vue` 会被静默丢弃
+      if (isLayoutFileName(relativePath.split('/').pop() ?? '')) return true
+      const isIndexFile = filePath.endsWith('index.vue')
       const isTopLevelFile = relativePath.split('/').length === 2
       return isIndexFile || isTopLevelFile
     })

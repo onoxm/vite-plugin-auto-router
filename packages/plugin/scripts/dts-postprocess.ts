@@ -176,14 +176,21 @@ export function normalizeDts(text: string): string {
  * 产物后处理：
  * 1. 渲染 `dist/src/virtual.d.ts`（vite-plugin-dts 只从 .ts 生成 .d.ts，不产出已有声明文件），
  *    类型文本来自唯一常量，见 `renderVirtualDts`
- * 2. 仅保留插件选项类型（OnoVitePluginOptionsBase 声明处）的 JSDoc，其余注释全部移除
+ * 2. 仅保留插件选项类型（OnoVitePluginOptionsBase 声明处）与上面渲染出的 `virtual.d.ts`
+ *    的 JSDoc，其余注释全部移除
+ * @description `virtual.d.ts` 必须豁免剥注释：它的 JSDoc 是**用户可见的类型提示**
+ *              （如 PageConfig 的 `type` 字段上的 `@deprecated`）。用户项目里
+ *              `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />` 指向的
+ *              正是这份产物，剥掉就等于没写。
  */
 export function postProcessDts(distDir: string = DIST_DIR): void {
   const distSrcDir = join(distDir, 'src')
   mkdirSync(distSrcDir, { recursive: true })
-  writeFileSync(join(distSrcDir, 'virtual.d.ts'), renderVirtualDts(), 'utf-8')
+  const virtualDtsPath = join(distSrcDir, 'virtual.d.ts')
+  writeFileSync(virtualDtsPath, renderVirtualDts(), 'utf-8')
 
   for (const file of collectDtsFiles(distDir)) {
+    if (file === virtualDtsPath) continue
     const content = readFileSync(file, 'utf-8')
     if (/interface\s+OnoVitePluginOptionsBase/.test(content)) continue
     const stripped = normalizeDts(stripComments(content))

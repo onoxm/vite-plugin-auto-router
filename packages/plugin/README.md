@@ -11,6 +11,7 @@ English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
 - Convention-based routing, automatically mapped by directory structure
 - Supports dynamic route `[id]` syntax
 - Route groups: wrap a directory name in parentheses to organize pages without adding a URL segment
+- Directory layouts: a `__layout__` file turns a directory into a shell wrapping its subtree while **preserving the index layer** (recommended over `type: 'wrap'`)
 - `home` page path automatically converted to `/` (configurable)
 - `__root__` page as root route container, wrapping all other routes (configurable)
 - Zero-config hot module replacement
@@ -112,6 +113,112 @@ src/pages/
 
 > Group membership is surfaced in the preview only (`log: 'tree'` appends `[group: marketing]`; `log: 'json'` adds a `group` field). It is internal metadata and is **never** written into the generated `routes` array.
 
+A group directory can also hold a `__layout__.tsx` (or `.vue`). The layout becomes a container for the group's subtree but, like the group itself, **does not occupy a URL segment** — React emits a **pathless layout route** (a route object without a `path` key) and Vue emits `path: ''`. To give it a URL segment, set an explicit `path` in its config (the escape hatch). See [Directory Layouts `__layout__`](#directory-layouts-__layout__).
+
+### Directory Layouts `__layout__`
+
+A file named `__layout__.tsx` (React) or `__layout__.vue` (Vue) placed inside a directory turns that directory into a **layout container** — a shell component that wraps the directory's entire subtree. Create one by adding the layout file and pairing it with a config file:
+
+| Framework | Layout file      | Config file            |
+| --------- | ---------------- | ---------------------- |
+| React     | `__layout__.tsx` | `__layout__.config.ts` |
+| Vue       | `__layout__.vue` | `__layout__.meta.ts`   |
+
+The config is matched by the existing config globs (`**/*config.{ts,js}` for React, `**/*.meta.ts` for Vue).
+
+> **⚠️ Extension caveat**
+>
+> The React layout config **must** use a glob-matched extension — `.config.ts` or `.config.js`, **not** `.config.tsx`. A `__layout__.config.tsx` will not be picked up.
+
+A `__layout__` file **does not generate its own route**. Instead it weaves a layout component plus layout config onto the directory's container node.
+
+**Preserves the index layer (vs `type: 'wrap'`)**
+
+`__layout__` keeps the shell and the page as **two separate files**:
+
+- The shell component (`__layout__.tsx`) and the subtree-level config (`__layout__.config.ts`) land on the **container node**.
+- The page's own component (`index.tsx`) and its own `index.config.ts` land on the **index child route**.
+
+`type: 'wrap'` instead hoists the page's extra props onto the parent and swallows the index layer, so shell and page cannot be separated.
+
+**URL segment**
+
+- A normal directory **inherits its URL segment**: `user/__layout__.tsx` → container `path: 'user'`.
+- A **group directory** (e.g. `(marketing)/__layout__.tsx`) has no directory-derived segment, so React emits a **pathless layout route** (no `path` key) and Vue emits `path: ''`.
+- **Escape hatch:** inside a group directory, write an explicit `path` in the layout config to set the URL segment — e.g. `(user)/__layout__.config.ts` with `path: '/user'` behaves just like `user/__layout__`.
+
+Nested groups produce nested containers. The `path` field (including the `[currentPath]` placeholder) works on the container node exactly like `wrap` does today.
+
+**Directory structure**
+
+```
+src/pages/
+├── __root__.tsx
+├── (marketing)/
+│   ├── __layout__.tsx
+│   ├── pricing.tsx               # → /pricing
+│   └── (legal)/
+│       ├── __layout__.tsx
+│       └── terms.tsx             # → /terms
+├── user/
+│   ├── __layout__.tsx            # → /user
+│   ├── __layout__.config.ts      # subtree-level config (loader / handle / path)
+│   ├── index.tsx                 # → /user (optional)
+│   └── settings.tsx              # → /user/settings
+└── 404.tsx
+```
+
+**Generated tree — React**
+
+```tsx
+// segment directory: user/__layout__.tsx
+{ path: 'user', element: <UserLayout />, /* layout config */,
+  children: [ { index: true, element: <UserIndex />, /* page config */ }, { path: 'settings' } ] }
+// group directory: (marketing)/__layout__.tsx → pathless
+{ element: <MarketingLayout />,
+  children: [ { path: 'pricing' }, { element: <LegalLayout />, children: [{ path: 'terms' }] } ] }
+```
+
+**Generated tree — Vue**
+
+```ts
+// segment directory
+{ path: 'user', component: UserLayout, children: [ { path: '', component: UserIndex }, { path: 'settings' } ] }
+// group directory → empty path
+{ path: '', component: MarketingLayout, children: [ { path: 'pricing' } ] }
+```
+
+> **Note for Vue:** vue-router has no `index` concept; an exact match on `/user` is expressed by a default child route with an empty `path`.
+
+**Root `__layout__`**
+
+A `__layout__` in the pages root becomes the **root container** and **replaces `__root__`** (top-level `404`/`notfound` nests inside it, exactly as with `__root__`). Root `__layout__` and `__root__` **cannot coexist** — the plugin throws an error. With `keepRoot: true`, `__root__` is kept as a plain route, so there is no conflict.
+
+> **⚠️ Errors**
+>
+> The plugin throws for:
+>
+> - **Multiple layout files** resolving to the same directory.
+> - A **`type` field** inside a layout config file — a layout is always a shell; remove the field.
+> - **`[currentPath]`** inside a layout config in a route group — a group directory has no derived path; use a literal path instead.
+
+**Migration from `type: 'wrap'`**
+
+| Aspect        | `type: 'wrap'`                                   | `__layout__`                                                |
+| ------------- | ------------------------------------------------ | ----------------------------------------------------------- |
+| URL segment   | Inherits the page's directory (hoisted)          | Inherits the directory; group → pathless                    |
+| Shell vs page | One file — the page doubles as the shell         | Two files — `__layout__` shell + page stay separate         |
+| Index layer   | Swallowed (index layer removed)                  | **Preserved** (index child route kept)                      |
+| Config files  | `index.config.ts` carries both                   | `__layout__.config.ts` (subtree) + `index.config.ts` (page) |
+| Status        | Deprecated — works, not recommended for new code | Recommended                                                 |
+
+Migration recipe:
+
+1. Move the shell markup from `index.tsx` into `__layout__.tsx`.
+2. Move subtree-level fields (`loader` / `handle` / `path`, etc.) from `index.config.ts` into `__layout__.config.ts` and drop `type: 'wrap'`.
+3. Add a new `index.tsx` if you want an exact page at the directory path.
+4. If the directory only has children (no page of its own), no new `index.tsx` is needed.
+
 ### React Project
 
 #### Install Dependencies
@@ -153,13 +260,14 @@ src/
 - **`home` page**: Path automatically converted to `/`, used as home route
 - **`__root__` page**: Used as root route container, wrapping all other routes
 - **`404` or `notfound` page**: Path automatically converted to `/*`, used as the 404 route; when `__root__` is active as the root container (the default), it is nested as the last child route of the root route, so the 404 page reuses the root layout; otherwise (no `__root__` page, or `keepRoot: true`), it is a standalone top-level route, not nested under any parent
+- **pages-root `__layout__.tsx`**: A `__layout__` at the pages root acts as the **root container and replaces `__root__`**; the two **must not coexist** (the plugin throws). See [Directory Layouts `__layout__`](#directory-layouts-__layout__)
 
 #### Page Configuration
 
 Inherits from [React Router RouteObject](https://reactrouter.com/start/data/route-object), with the following modifications:
 
 - **Removed**: `Component`, `element`, `children`
-- **Added**: `type?: 'single' | 'wrap'`
+- **Added**: `type?: 'single' | 'wrap'` (deprecated)
 
 > **⚠️ Important Note**
 >
@@ -238,6 +346,8 @@ export const routes: RouteObject[] = [
 ```
 
 ##### type: 'wrap'
+
+> **⚠️ Deprecated for new code.** `type: 'wrap'` still works unchanged in 0.11.x (no warning, no behavior change), but prefer [directory layouts `__layout__`](#directory-layouts-__layout__) for new code — they preserve the index layer. Removal is planned after 1.0.
 
 When `type` is set to `wrap`, the page component will act as a parent route container wrapping its child routes:
 
@@ -440,13 +550,14 @@ src/
 - **`home` page**: Path automatically converted to `/`, used as home route
 - **`__root__` page**: Used as root route container, wrapping all other routes
 - **`404` or `notfound` page**: Path automatically converted to `/:pathMatch(.*)*`, used as the 404 route; when `__root__` is active as the root container (the default), it is nested as the last child route of the root route, so the 404 page reuses the root layout; otherwise (no `__root__` page, or `keepRoot: true`), it is a standalone top-level route, not nested under any parent
+- **pages-root `__layout__.vue`**: A `__layout__` at the views root acts as the **root container and replaces `__root__`**; the two **must not coexist** (the plugin throws). See [Directory Layouts `__layout__`](#directory-layouts-__layout__)
 
 #### Page Configuration
 
 Inherits from [Vue Router RouteRecordRaw](https://router.vuejs.org/api/#routerecordraw), with the following modifications:
 
 - **Removed**: `component`, `children`
-- **Added**: `type?: 'single' | 'wrap'`
+- **Added**: `type?: 'single' | 'wrap'` (deprecated)
 
 > **⚠️ Important Note**
 >
@@ -525,6 +636,8 @@ export const routes: RouteRecordRaw[] = [
 ```
 
 ##### type: 'wrap'
+
+> **⚠️ Deprecated for new code.** `type: 'wrap'` still works unchanged in 0.11.x (no warning, no behavior change), but prefer [directory layouts `__layout__`](#directory-layouts-__layout__) for new code — they preserve the index layer. Removal is planned after 1.0.
 
 When `type` is set to `wrap`, the page component will act as a parent route container wrapping its child routes:
 
@@ -689,7 +802,7 @@ Injection rules:
 
 | Option | Type                 | Default     | Description                                                                |
 | ------ | -------------------- | ----------- | -------------------------------------------------------------------------- |
-| `type` | `'single' \| 'wrap'` | `'single'`  | Route type                                                                 |
+| `type` | `'single' \| 'wrap'` | `'single'`  | Route type (deprecated — prefer `__layout__`)                              |
 | `path` | `string`             | `undefined` | Route path, supports `[currentPath]` placeholder to reference current path |
 | `*`    | `any`                | `any`       | Inherits from router config                                                |
 

@@ -115,7 +115,7 @@ describe('postProcessDts', () => {
     distDir = null
   })
 
-  it('渲染 virtual.d.ts，且只保留选项类型的 JSDoc', () => {
+  it('渲染 virtual.d.ts，并只保留选项类型与 virtual.d.ts 自身的 JSDoc', () => {
     distDir = mkdtempSync(join(tmpdir(), 'dts-post-'))
     mkdirSync(join(distDir, 'src', 'core'), { recursive: true })
 
@@ -144,8 +144,12 @@ describe('postProcessDts', () => {
 
     // vite-plugin-dts 只从 .ts 生成 .d.ts，virtual.d.ts 必须由后处理渲染补上
     expect(existsSync(join(distDir, 'src', 'virtual.d.ts'))).toBe(true)
-    expect(
-      readFileSync(join(distDir, 'src', 'virtual.d.ts'), 'utf-8')
-    ).toContain('virtual:onoxm-auto-router/react')
+    const virtualDts = readFileSync(
+      join(distDir, 'src', 'virtual.d.ts'),
+      'utf-8'
+    )
+    expect(virtualDts).toContain('virtual:onoxm-auto-router/react')
+    // 豁免剥注释：用户项目正是引用这份产物，@deprecated 被剥掉就等于没写
+    expect(virtualDts).toContain('@deprecated')
   })
 })

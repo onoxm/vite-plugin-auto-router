@@ -15,6 +15,11 @@
 /** React 侧：配置字段继承自 React Router 的 `RouteObject` */
 export const REACT_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
   Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+    /**
+     * @deprecated \`'wrap'\` is superseded by a directory-level \`__layout__\`
+     * file (\`__layout__.tsx\` / \`__layout__.vue\`). It keeps working unchanged
+     * in 0.11.x and is planned for removal after 1.0. \`'single'\` is still valid.
+     */
     type?: 'single' | 'wrap'
   }
 >`
@@ -22,6 +27,11 @@ export const REACT_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
 /** Vue 侧：配置字段继承自 vue-router 的 `RouteRecordRaw` */
 export const VUE_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
+    /**
+     * @deprecated \`'wrap'\` is superseded by a directory-level \`__layout__\`
+     * file (\`__layout__.tsx\` / \`__layout__.vue\`). It keeps working unchanged
+     * in 0.11.x and is planned for removal after 1.0. \`'single'\` is still valid.
+     */
     type?: 'single' | 'wrap'
   }
 >`

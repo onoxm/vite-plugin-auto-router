@@ -80,7 +80,7 @@ export const removeEmptyChildren = (
     removeEmptyChildren(child, config)
   )
 
-  if (route.type === 'wrap') {
+  if (route.type === 'wrap' || route.isLayout) {
     return { ...route, children: processedChildren }
   }
 
@@ -112,22 +112,28 @@ export const removeEmptyChildren = (
 }
 
 // ============================================================================
-// 剥离内部分组链
+// 剥离内部元数据（分组链 / 布局链 / 布局标记）
 // ============================================================================
 
 /**
- * 递归移除路由树上的 `groupChain` 字段
- * @description `groupChain` 是分组目录的**内部载体**：建树与预览需要它，但它不属于
- *              React Router / vue-router 的路由契约。生成代码时会用
- *              `stringifyWithCode` 把整棵路由树序列化成对象字面量，任何残留字段都会
- *              原样写进 `RouteObject[]` / `RouteRecordRaw[]` 的成员里 —— 命中 TS 的
- *              多余属性检查（且运行时多出未知属性）。因此必须在**下发到模板之前**剥掉。
- *              纯函数：返回新树，不改动入参。
+ * 递归移除路由树上的 `groupChain` / `layoutChain` / `isLayout` 字段
+ * @description 这三个都是**内部载体**：分组归属、逐层布局、布局容器标记在建树与预览
+ *              阶段需要它们，但它们都不属于 React Router / vue-router 的路由契约。
+ *              生成代码时会用 `stringifyWithCode` 把整棵路由树序列化成对象字面量，任何
+ *              残留字段都会原样写进 `RouteObject[]` / `RouteRecordRaw[]` 的成员里 ——
+ *              命中 TS 的多余属性检查（且运行时多出未知属性）。因此必须在**下发到模板
+ *              之前**剥掉。纯函数：返回新树，不改动入参。
  */
-export const stripGroupChain = (routes: RouteObject[]): RouteObject[] =>
+export const stripInternalFields = (routes: RouteObject[]): RouteObject[] =>
   routes.map(route => {
-    const { groupChain: _groupChain, children, ...rest } = route
+    const {
+      groupChain: _groupChain,
+      layoutChain: _layoutChain,
+      isLayout: _isLayout,
+      children,
+      ...rest
+    } = route
     return children?.length
-      ? { ...rest, children: stripGroupChain(children) }
+      ? { ...rest, children: stripInternalFields(children) }
       : (rest as RouteObject)
   })

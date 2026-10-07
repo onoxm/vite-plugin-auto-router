@@ -7,13 +7,18 @@ import {
 import { buildRouteTree } from '../../../plugin/src/core/route-tree'
 import {
   extractGroupChain,
+  getAncestorDirs,
   getBasename,
   getComponentExt,
   getCompPathFromConfig,
   getConfigFileName,
   getDirname,
+  getLayoutDir,
+  getRawDirFromConfig,
   getRawPathFromConfig,
   isGroupSegment,
+  isLayoutFileName,
+  isLayoutPath,
   normalizePath,
   stripGroupSegments
 } from '../../../plugin/src/core/route-paths'
@@ -21,11 +26,13 @@ import {
   cleanIsRoot,
   removeEmptyChildren,
   replacePaths,
-  stripGroupChain
+  stripInternalFields
 } from '../../../plugin/src/core/route-transforms'
 import {
+  applyLayouts,
   createBaseRoutes,
   formatRoutes,
+  wrapGroupLayouts,
   type FrameworkConfig,
   type RouteObject
 } from '../../../plugin/src/core/routes-builder'
@@ -45,6 +52,31 @@ describe('core/routes', () => {
       expect(vueAdapter.notFoundPath).toBe('/:pathMatch(.*)*')
       expect(vueAdapter.indexKey).toBe('path')
       expect(vueAdapter.indexValue).toBe('')
+    })
+
+    /**
+     * 契约：Vue 的组件过滤只保留 `index.vue` 与顶层文件，这会连嵌套布局一起丢。
+     * `__layout__.vue` 需要单独放行，否则 `order/__layout__.vue` 静默消失，
+     * 布局功能在 Vue 侧对嵌套目录完全失效。
+     */
+    it('vueAdapter.filterComponentFiles 放行嵌套目录里的 __layout__.vue', () => {
+      const filter = vueAdapter.filterComponentFiles!
+      const files = [
+        'src/views/index.vue',
+        'src/views/about.vue',
+        'src/views/about/index.vue',
+        'src/views/order/__layout__.vue',
+        'src/views/order/detail.vue',
+        'src/views/(marketing)/__layout__.vue'
+      ]
+
+      expect(filter('src/views', files)).toEqual([
+        'src/views/index.vue',
+        'src/views/about.vue',
+        'src/views/about/index.vue',
+        'src/views/order/__layout__.vue',
+        'src/views/(marketing)/__layout__.vue'
+      ])
     })
 
     /**
@@ -822,14 +854,31 @@ describe('core/routes', () => {
     })
   })
 
-  describe('stripGroupChain function', () => {
+  describe('stripInternalFields function', () => {
     it('should strip groupChain from flat routes', () => {
       const routes: RouteObject[] = [
         { path: '/pricing', element: 'x', groupChain: ['marketing'] }
       ]
-      const result = stripGroupChain(routes)
+      const result = stripInternalFields(routes)
       expect(result[0]).not.toHaveProperty('groupChain')
       expect(result[0].path).toBe('/pricing')
+    })
+
+    it('should strip layoutChain / isLayout as well', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/order',
+          element: 'layout',
+          isLayout: true,
+          layoutChain: [{ dir: '/order', component: 'layout', config: {} }],
+          children: [{ path: '', index: true, element: 'x', layoutChain: [] }]
+        }
+      ]
+      const result = stripInternalFields(routes)
+      expect(result[0]).not.toHaveProperty('isLayout')
+      expect(result[0]).not.toHaveProperty('layoutChain')
+      expect(result[0].element).toBe('layout')
+      expect(result[0].children?.[0]).not.toHaveProperty('layoutChain')
     })
 
     it('should strip groupChain recursively from nested children', () => {
@@ -845,7 +894,7 @@ describe('core/routes', () => {
           ]
         }
       ]
-      const result = stripGroupChain(routes)
+      const result = stripInternalFields(routes)
       expect(result[0]).not.toHaveProperty('groupChain')
       expect(result[0].children?.[0]).not.toHaveProperty('groupChain')
       expect(result[0].children?.[1]).not.toHaveProperty('groupChain')
@@ -862,7 +911,7 @@ describe('core/routes', () => {
         children: [{ path: 'child', groupChain: ['marketing'] }]
       }
       const routes: RouteObject[] = [route]
-      const result = stripGroupChain(routes)
+      const result = stripInternalFields(routes)
 
       expect(result[0]).not.toBe(route)
       expect(result[0].element).toBe('x')
@@ -870,6 +919,498 @@ describe('core/routes', () => {
       // 入参保持不变：预览已消费过 groupChain
       expect(route.groupChain).toEqual(['marketing'])
       expect(route.children?.[0].groupChain).toEqual(['marketing'])
+    })
+  })
+
+  describe('applyLayouts function', () => {
+    const makeBase = (
+      components: Record<string, string>,
+      configs: Record<string, PageConfigBase>,
+      adapter: typeof reactAdapter | typeof vueAdapter = reactAdapter
+    ) =>
+      createBaseRoutes({
+        pagesComponent: components,
+        pagesConfig: configs,
+        pagesDir: 'pages',
+        isTs: true,
+        keepHome: false,
+        keepRoot: false,
+        config: adapter as FrameworkConfig,
+        configPattern: '**/*.config.{ts,tsx,js,jsx}'
+      })
+
+    it('无布局时原样返回（引用不变，保证既有产物逐字节不变）', () => {
+      const routes: RouteObject[] = [{ path: '/about', element: 'x' }]
+      expect(applyLayouts(routes, reactAdapter as FrameworkConfig)).toBe(routes)
+    })
+
+    it('同目录 __layout__ 织成容器，index 页面并入 index 子路由（React）', () => {
+      const base = makeBase(
+        {
+          '/index.ts': 'element(./index)',
+          '/order/__layout__.tsx': 'element(./order/__layout__)',
+          '/order/index.ts': 'element(./order/index)',
+          '/order/detail.tsx': 'element(./order/detail)'
+        },
+        {
+          '/index.config.ts': {},
+          '/order/__layout__.config.ts': { title: 'OrderLayout' },
+          '/order/index.config.ts': {},
+          '/order/detail.config.ts': {}
+        }
+      )
+      const routes = applyLayouts(base, reactAdapter as FrameworkConfig)
+
+      // 布局文件不产出独立路由
+      expect(routes.some(r => r.path === '/__layout__')).toBe(false)
+
+      const order = routes.find(r => r.path === '/order')!
+      expect(order.isLayout).toBe(true)
+      expect(order.element).toBe('element(./order/__layout__)')
+      // 布局配置下发到容器（path/type 除外）
+      expect(order.title).toBe('OrderLayout')
+      // 同目录 index 页面并入容器，不再是独立路由
+      expect(order.children).toEqual([
+        { index: true, element: 'element(./order/index)' }
+      ])
+      // 路由身份字段不下推到 index 子路由
+      expect(order.children![0]).not.toHaveProperty('layoutChain')
+      expect(order.children![0]).not.toHaveProperty('isRoot')
+      // 更深层页面保持独立，交给建树阶段挂到容器下
+      expect(routes.find(r => r.path === '/order/detail')!.element).toBe(
+        'element(./order/detail)'
+      )
+    })
+
+    it('Vue 的 index 子路由用空 path 表达（indexKey/indexValue 差异）', () => {
+      const base = makeBase(
+        {
+          '/order/__layout__.vue': 'component(./order/__layout__)',
+          // Vue 的 index.vue 在扫描阶段会被归一化成 index.ts（normalizeIndexPath）
+          '/order/index.ts': 'component(./order/index)'
+        },
+        {
+          '/order/__layout__.config.ts': {},
+          '/order/index.config.ts': {}
+        },
+        vueAdapter
+      )
+      const routes = applyLayouts(base, vueAdapter as FrameworkConfig)
+      const order = routes.find(r => r.path === '/order')!
+      expect(order.component).toBe('component(./order/__layout__)')
+      expect(order.children).toEqual([
+        { path: '', component: 'component(./order/index)' }
+      ])
+    })
+
+    it('__layout__ 优先于同目录页面的 type:"wrap"（容器 element 是布局）', () => {
+      const base = makeBase(
+        {
+          '/order/__layout__.tsx': 'element(./order/__layout__)',
+          '/order/index.ts': 'element(./order/index)'
+        },
+        {
+          '/order/__layout__.config.ts': {},
+          '/order/index.config.ts': { type: 'wrap' }
+        }
+      )
+      const routes = applyLayouts(base, reactAdapter as FrameworkConfig)
+      const order = routes.find(r => r.path === '/order')!
+
+      // wrap 页面被布局接管：容器承载布局组件，页面降为 index 子路由
+      expect(order.element).toBe('element(./order/__layout__)')
+      expect(order.children![0].element).toBe('element(./order/index)')
+    })
+
+    it('根布局转成 isRoot 根容器（接替 __root__），404 与普通页面随之嵌入', () => {
+      const base = makeBase(
+        {
+          '/__layout__.tsx': 'element(./__layout__)',
+          '/index.ts': 'element(./index)',
+          '/about.tsx': 'element(./about)',
+          '/404.tsx': 'element(./404)'
+        },
+        {
+          '/__layout__.config.ts': {},
+          '/index.config.ts': {},
+          '/about.config.ts': {},
+          '/404.config.ts': {}
+        }
+      )
+      const formatted = formatRoutes(base, reactAdapter as FrameworkConfig)
+
+      expect(formatted.length).toBe(1)
+      const root = formatted[0]
+      expect(root.element).toBe('element(./__layout__)')
+      const children = root.children!
+      expect(children[0].index).toBe(true)
+      // 404 嵌进布局（与 __root__ 行为一致）
+      expect(children[children.length - 1].path).toBe('/*')
+      expect(children[children.length - 1].element).toBe('element(./404)')
+      expect(children.some(c => c.path === '/about')).toBe(true)
+    })
+
+    it('嵌套布局：外层容器下挂内层容器，各层 element 为各自的布局组件', () => {
+      const base = makeBase(
+        {
+          '/order/__layout__.tsx': 'element(./order/__layout__)',
+          '/order/index.ts': 'element(./order/index)',
+          '/order/detail/__layout__.tsx': 'element(./order/detail/__layout__)',
+          '/order/detail/index.ts': 'element(./order/detail/index)',
+          '/order/detail/x.tsx': 'element(./order/detail/x)'
+        },
+        {
+          '/order/__layout__.config.ts': {},
+          '/order/index.config.ts': {},
+          '/order/detail/__layout__.config.ts': {},
+          '/order/detail/index.config.ts': {},
+          '/order/detail/x.config.ts': {}
+        }
+      )
+      const formatted = formatRoutes(base, reactAdapter as FrameworkConfig)
+
+      const order = formatted.find(r => r.path === '/order')!
+      expect(order.element).toBe('element(./order/__layout__)')
+      expect(order.children![0]).toEqual({
+        index: true,
+        element: 'element(./order/index)'
+      })
+
+      const detail = order.children!.find(c => c.path === 'detail')!
+      expect(detail.element).toBe('element(./order/detail/__layout__)')
+      expect(detail.children![0]).toEqual({
+        index: true,
+        element: 'element(./order/detail/index)'
+      })
+    })
+  })
+
+  describe('__layout__ 校验', () => {
+    const build = (
+      components: Record<string, string>,
+      configs: Record<string, PageConfigBase>,
+      keepRoot = false
+    ) =>
+      createBaseRoutes({
+        pagesComponent: components,
+        pagesConfig: configs,
+        pagesDir: 'src/pages',
+        isTs: true,
+        keepHome: false,
+        keepRoot,
+        config: reactAdapter as FrameworkConfig,
+        configPattern: '**/*.config.{ts,tsx,js,jsx}'
+      })
+
+    /**
+     * 布局在收集阶段被收敛成「目录 → 一个容器」，后写覆盖前写会让先写的布局
+     * 静默失效。这里用「`__layout__.tsx` 与 `__layout__/index.tsx`」触发 ——
+     * index 文件的原始路径就是其所在目录（`/order/__layout__`），
+     * 两个文件最终都收敛到 `/order` 这一个布局目录。
+     */
+    it('同一目录被多个布局占用时报错，并列出全部来源', () => {
+      const run = () =>
+        build(
+          {
+            '/order/__layout__.tsx': 'element(./order/__layout__)',
+            '/order/__layout__/index.ts': 'element(./order/__layout__/index)'
+          },
+          {}
+        )
+
+      expect(run).toThrow(
+        /Multiple layout files resolve to the same directory "\/order"/
+      )
+      // 报错要能定位到具体文件，否则用户不知道删哪一个
+      expect(run).toThrow(/\/order\/__layout__\.tsx/)
+      expect(run).toThrow(/\/order\/__layout__\/index\.ts/)
+    })
+
+    it('布局配置里写 type 直接报错（single 与 wrap 都不允许）', () => {
+      // 「是不是外壳」由布局文件是否存在决定，配置不再表达这件事；
+      // 放行 `type: 'single'` 会让人误以为能把布局变回普通页面
+      for (const type of ['single', 'wrap'] as const) {
+        expect(() =>
+          build(
+            {
+              '/order/__layout__.tsx': 'element(./order/__layout__)',
+              '/order/x.tsx': 'element(./order/x)'
+            },
+            {
+              '/order/__layout__.config.ts': { type },
+              '/order/x.config.ts': {}
+            }
+          )
+        ).toThrow(/"type" is not allowed in a layout config file/)
+      }
+    })
+
+    it('纯分组目录的布局配置用 [currentPath] 报错（无目录名可派生）', () => {
+      expect(() =>
+        build(
+          {
+            '/(user)/__layout__.tsx': 'element(./user/__layout__)',
+            '/(user)/profile.tsx': 'element(./user/profile)'
+          },
+          {
+            '/(user)/__layout__.config.ts': { path: '[currentPath]/v2' },
+            '/(user)/profile.config.ts': {}
+          }
+        )
+      ).toThrow(
+        /"\[currentPath\]" cannot be used in a layout config inside a route group/
+      )
+    })
+
+    it('占段目录的布局配置仍可用 [currentPath]（有目录名可派生）', () => {
+      // 与上一条互为对照：占段目录有派生的 URL 段，改名照旧可用
+      const routes = build(
+        {
+          '/order/__layout__.tsx': 'element(./order/__layout__)',
+          '/order/x.tsx': 'element(./order/x)'
+        },
+        {
+          '/order/__layout__.config.ts': { path: '[currentPath]/v2' },
+          '/order/x.config.ts': {}
+        }
+      )
+
+      const formatted = formatRoutes(routes, reactAdapter as FrameworkConfig)
+      expect(formatted.find(r => r.path === '/order')?.replacePath).toBe(
+        '[currentPath]/v2'
+      )
+    })
+
+    it('根布局与 __root__ 并存时报错（会产出两个根容器）', () => {
+      expect(() =>
+        build(
+          {
+            '/__layout__.tsx': 'element(./__layout__)',
+            '/__root__.tsx': 'element(./__root__)'
+          },
+          { '/__layout__.config.ts': {}, '/__root__.config.ts': {} }
+        )
+      ).toThrow(/A root layout cannot coexist with "__root__"/)
+    })
+
+    it('keepRoot: true 时根布局与 __root__ 不冲突（__root__ 降级为普通路由）', () => {
+      // keepRoot 的语义就是「不要把 __root__ 当根容器」，此时它只是 /__root__ 普通页面，
+      // 根容器由 __layout__ 提供
+      const routes = build(
+        {
+          '/__layout__.tsx': 'element(./__layout__)',
+          '/__root__.tsx': 'element(./__root__)',
+          '/index.ts': 'element(./index)'
+        },
+        {
+          '/__layout__.config.ts': {},
+          '/__root__.config.ts': {},
+          '/index.config.ts': {}
+        },
+        true
+      )
+
+      const formatted = formatRoutes(routes, reactAdapter as FrameworkConfig)
+      expect(formatted).toHaveLength(1)
+      expect(formatted[0].element).toBe('element(./__layout__)')
+      expect(formatted[0].children!.some(c => c.path === '/__root__')).toBe(
+        true
+      )
+    })
+  })
+
+  describe('分组目录布局（不占段容器）', () => {
+    const build = (
+      components: Record<string, string>,
+      configs: Record<string, PageConfigBase>,
+      adapter: typeof reactAdapter | typeof vueAdapter = reactAdapter
+    ) =>
+      createBaseRoutes({
+        pagesComponent: components,
+        pagesConfig: configs,
+        pagesDir: 'pages',
+        isTs: true,
+        keepHome: false,
+        keepRoot: false,
+        config: adapter as FrameworkConfig,
+        configPattern: '**/*.config.{ts,tsx,js,jsx}'
+      })
+
+    /** 走完整管道并剥掉内部元数据，得到「下发模板」的最终产物 */
+    const normalize = (
+      components: Record<string, string>,
+      configs: Record<string, PageConfigBase>,
+      adapter: typeof reactAdapter | typeof vueAdapter = reactAdapter
+    ) =>
+      stripInternalFields(
+        replacePaths(
+          formatRoutes(
+            build(components, configs, adapter),
+            adapter as FrameworkConfig
+          )
+        )
+      )
+
+    it('整棵路由树无分组布局时原样返回（引用不变）', () => {
+      const routes: RouteObject[] = [{ path: '/about', element: 'x' }]
+      expect(wrapGroupLayouts(routes, reactAdapter as FrameworkConfig)).toBe(
+        routes
+      )
+      // 只有占段布局（有 path 前缀）也不该走归拢分支
+      const segmented: RouteObject[] = [
+        {
+          path: '/order',
+          element: 'Layout',
+          isLayout: true,
+          layoutChain: [{ dir: '/order', component: 'L', config: {} }],
+          children: []
+        }
+      ]
+      expect(wrapGroupLayouts(segmented, reactAdapter as FrameworkConfig)).toBe(
+        segmented
+      )
+    })
+
+    it('React：分组布局产出「无 path 的 pathless layout route」', () => {
+      const normalized = normalize(
+        {
+          '/(marketing)/__layout__.tsx': 'element(./marketing/__layout__)',
+          '/(marketing)/pricing.tsx': 'element(./marketing/pricing)'
+        },
+        {
+          '/(marketing)/__layout__.config.ts': {},
+          '/(marketing)/pricing.config.ts': {}
+        }
+      )
+
+      expect(normalized).toHaveLength(1)
+      const container = normalized[0]
+      // 不占段：React 不给 path
+      expect(container.path).toBeUndefined()
+      expect(container.element).toBe('element(./marketing/__layout__)')
+      // 内部元数据已剥离
+      expect(container.isLayout).toBeUndefined()
+      expect(container.groupChain).toBeUndefined()
+
+      // 子路由 path 相对化，index 层保留（页面配置落在这一层）
+      const pricing = container.children!.find(c => c.path === 'pricing')!
+      expect(pricing.children).toEqual([
+        { path: '', index: true, element: 'element(./marketing/pricing)' }
+      ])
+    })
+
+    it('Vue：不占段容器用空 path 表达', () => {
+      const normalized = normalize(
+        {
+          '/(marketing)/__layout__.vue': 'component(./marketing/__layout__)',
+          '/(marketing)/pricing.vue': 'component(./marketing/pricing)'
+        },
+        {
+          '/(marketing)/__layout__.config.ts': {},
+          '/(marketing)/pricing.config.ts': {}
+        },
+        vueAdapter
+      )
+
+      expect(normalized).toHaveLength(1)
+      expect(normalized[0].path).toBe('')
+      expect(normalized[0].component).toBe('component(./marketing/__layout__)')
+    })
+
+    it('嵌套分组：容器套容器，各层 element 为各自的布局组件', () => {
+      const normalized = normalize(
+        {
+          '/(marketing)/__layout__.tsx': 'element(./marketing/__layout__)',
+          '/(marketing)/pricing.tsx': 'element(./marketing/pricing)',
+          '/(marketing)/(legal)/__layout__.tsx':
+            'element(./marketing/legal/__layout__)',
+          '/(marketing)/(legal)/terms.tsx': 'element(./marketing/legal/terms)'
+        },
+        {
+          '/(marketing)/__layout__.config.ts': {},
+          '/(marketing)/pricing.config.ts': {},
+          '/(marketing)/(legal)/__layout__.config.ts': {},
+          '/(marketing)/(legal)/terms.config.ts': {}
+        }
+      )
+
+      expect(normalized).toHaveLength(1)
+      const outer = normalized[0]
+      expect(outer.element).toBe('element(./marketing/__layout__)')
+      expect(outer.path).toBeUndefined()
+
+      const inner = outer.children!.find(
+        c => c.element === 'element(./marketing/legal/__layout__)'
+      )!
+      expect(inner).toBeDefined()
+      expect(inner.path).toBeUndefined()
+      expect(inner.children!.find(c => c.path === 'terms')).toBeDefined()
+      // 外层分组的直接页面仍挂在最外层容器下
+      expect(outer.children!.find(c => c.path === 'pricing')).toBeDefined()
+    })
+
+    it('深层页面保留完整相对路径（不丢中间段）', () => {
+      const normalized = normalize(
+        {
+          '/(marketing)/__layout__.tsx': 'element(./marketing/__layout__)',
+          '/(marketing)/order/list.tsx': 'element(./marketing/order/list)'
+        },
+        {
+          '/(marketing)/__layout__.config.ts': {},
+          '/(marketing)/order/list.config.ts': {}
+        }
+      )
+
+      // `(marketing)/order/list` 在不占段容器里必须是 `order/list`，
+      // 只取末段会丢一层、URL 变成 /list
+      expect(normalized[0].children!.map(c => c.path)).toContain('order/list')
+    })
+
+    /**
+     * 分组布局用配置里的 `path` 显式指定 URL 段，效果应等价于「占段目录布局」。
+     * 这是 roadmap 里承诺的逃生口，两者归一化后必须逐字段一致。
+     */
+    it('(group) + path 与占段 group 的产物一致', () => {
+      const groupVersion = normalize(
+        {
+          '/(group)/__layout__.tsx': 'element(./group/__layout__)',
+          '/(group)/pricing.tsx': 'element(./group/pricing)'
+        },
+        {
+          '/(group)/__layout__.config.ts': { path: '/group' },
+          '/(group)/pricing.config.ts': {}
+        }
+      )
+      const segmentVersion = normalize(
+        {
+          '/group/__layout__.tsx': 'element(./group/__layout__)',
+          '/group/pricing.tsx': 'element(./group/pricing)'
+        },
+        {
+          '/group/__layout__.config.ts': {},
+          '/group/pricing.config.ts': {}
+        }
+      )
+
+      expect(groupVersion).toEqual(segmentVersion)
+    })
+
+    it('分组布局配置的 path 改写作用在容器节点（子路由随之跟随）', () => {
+      const normalized = normalize(
+        {
+          '/(marketing)/__layout__.tsx': 'element(./marketing/__layout__)',
+          '/(marketing)/pricing.tsx': 'element(./marketing/pricing)'
+        },
+        {
+          '/(marketing)/__layout__.config.ts': { path: '/promo' },
+          '/(marketing)/pricing.config.ts': {}
+        }
+      )
+
+      expect(normalized[0].path).toBe('/promo')
+      expect(
+        normalized[0].children!.find(c => c.path === 'pricing')
+      ).toBeDefined()
     })
   })
 
@@ -918,6 +1459,47 @@ describe('core/routes', () => {
       ]
       const tree = buildRouteTree(routes, vueAdapter as FrameworkConfig)
       expect(tree.length).toBeGreaterThan(0)
+    })
+  })
+
+  describe('__layout__ 路径工具', () => {
+    it('isLayoutFileName 以首个 . 之前的部分整名比对', () => {
+      expect(isLayoutFileName('__layout__.tsx')).toBe(true)
+      expect(isLayoutFileName('__layout__.config.ts')).toBe(true)
+      expect(isLayoutFileName('__layout__.vue')).toBe(true)
+      expect(isLayoutFileName('my.__layout__.tsx')).toBe(false)
+      expect(isLayoutFileName('layout.tsx')).toBe(false)
+    })
+
+    it('isLayoutPath 只看最后一段', () => {
+      expect(isLayoutPath('/__layout__')).toBe(true)
+      expect(isLayoutPath('/order/(detail)/__layout__')).toBe(true)
+      expect(isLayoutPath('/order/__layout__/x')).toBe(false)
+      expect(isLayoutPath('/')).toBe(false)
+    })
+
+    it('getLayoutDir 去掉末尾 __layout__ 段，保留分组段', () => {
+      expect(getLayoutDir('/__layout__')).toBe('')
+      expect(getLayoutDir('/order/__layout__')).toBe('/order')
+      expect(getLayoutDir('/(marketing)/__layout__')).toBe('/(marketing)')
+    })
+
+    it('getAncestorDirs 由外到内，含根与目录自身', () => {
+      expect(getAncestorDirs('')).toEqual([''])
+      expect(getAncestorDirs('/')).toEqual([''])
+      expect(getAncestorDirs('/order/(detail)')).toEqual([
+        '',
+        '/order',
+        '/order/(detail)'
+      ])
+    })
+
+    it('getRawDirFromConfig 返回文件所在目录（index 与非 index 一致）', () => {
+      expect(getRawDirFromConfig('/order/x.config.ts', '/pages')).toBe('/order')
+      expect(getRawDirFromConfig('/order/index.config.ts', '/pages')).toBe(
+        '/order'
+      )
+      expect(getRawDirFromConfig('/index.config.ts', '/pages')).toBe('')
     })
   })
 
@@ -992,6 +1574,86 @@ describe('core/routes', () => {
         expect(r.path).toBeDefined()
         expect(typeof r.path).toBe('string')
       })
+    })
+
+    it('布局文件不产出路由，逐层挂到同目录及更深目录的路由 layoutChain 上', () => {
+      const components = {
+        '/__layout__.tsx': 'element(./__layout__)',
+        '/index.ts': 'element(./index)',
+        '/order/__layout__.tsx': 'element(./order/__layout__)',
+        '/order/index.ts': 'element(./order/index)',
+        '/order/detail/index.ts': 'element(./order/detail/index)'
+      }
+      const configs: Record<string, PageConfigBase> = {
+        '/__layout__.config.ts': {},
+        '/index.config.ts': {},
+        '/order/__layout__.config.ts': { title: 'OrderLayout' },
+        '/order/index.config.ts': {},
+        '/order/detail/index.config.ts': {}
+      }
+
+      const routes = createBaseRoutes({
+        pagesComponent: components,
+        pagesConfig: configs,
+        pagesDir: 'pages',
+        isTs: true,
+        keepHome: false,
+        keepRoot: false,
+        config: reactAdapter as FrameworkConfig,
+        configPattern: '**/*.config.{ts,tsx,js,jsx}'
+      })
+
+      // 两条 `__layout__` 一条都不占路由
+      expect(routes.map(r => r.path)).toEqual(['/', '/order', '/order/detail'])
+
+      const home = routes.find(r => r.path === '/')!
+      expect(home.layoutChain?.map(l => l.dir)).toEqual([''])
+
+      // 根布局排首位，其后是目录自身布局；布局配置原样带到描述里
+      const order = routes.find(r => r.path === '/order')!
+      expect(order.layoutChain?.map(l => l.dir)).toEqual(['', '/order'])
+      expect(order.layoutChain?.[1].component).toBe(
+        'element(./order/__layout__)'
+      )
+      expect(order.layoutChain?.[1].config).toEqual({ title: 'OrderLayout' })
+
+      // 更深目录继承外层全部布局（由外到内），自身无布局时不追加
+      const detail = routes.find(r => r.path === '/order/detail')!
+      expect(detail.layoutChain?.map(l => l.dir)).toEqual(['', '/order'])
+    })
+
+    it('分组目录里的布局按物理目录归属，并与 groupChain 并存', () => {
+      const components = {
+        '/(marketing)/__layout__.tsx': 'element(./(marketing)/__layout__)',
+        '/(marketing)/pricing.tsx': 'element(./(marketing)/pricing)',
+        '/about.tsx': 'element(./about)'
+      }
+      const configs: Record<string, PageConfigBase> = {
+        '/(marketing)/__layout__.config.ts': {},
+        '/(marketing)/pricing.config.ts': {},
+        '/about.config.ts': {}
+      }
+
+      const routes = createBaseRoutes({
+        pagesComponent: components,
+        pagesConfig: configs,
+        pagesDir: 'pages',
+        isTs: true,
+        keepHome: false,
+        keepRoot: false,
+        config: reactAdapter as FrameworkConfig,
+        configPattern: '**/*.config.{ts,tsx,js,jsx}'
+      })
+
+      // 分组段剥掉后路径是 /pricing，但布局仍按物理目录 /(marketing) 归属
+      const pricing = routes.find(r => r.path === '/pricing')!
+      expect(pricing.groupChain).toEqual(['marketing'])
+      expect(pricing.layoutChain?.map(l => l.dir)).toEqual(['/(marketing)'])
+
+      // 分组外的页面既没有 groupChain，也拿不到分组布局
+      const about = routes.find(r => r.path === '/about')!
+      expect(about.groupChain).toBeUndefined()
+      expect(about.layoutChain).toBeUndefined()
     })
 
     it('should handle custom config path override (end-to-end pipeline)', () => {

@@ -1,11 +1,3 @@
-import { Outlet } from 'react-router'
-
 export default () => {
-  return (
-    <>
-      <h1>This is about page</h1>
-
-      <Outlet />
-    </>
-  )
+  return <h1>this is about index page</h1>
 }

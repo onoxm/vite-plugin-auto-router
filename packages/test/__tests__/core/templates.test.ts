@@ -59,6 +59,13 @@ describe('core/templates - 常量定义', () => {
     expect(VUE_PAGE_CONFIG_TYPE).toContain('component')
     expect(VUE_PAGE_CONFIG_TYPE).toContain('children')
   })
+
+  it('PageConfig 的 type 字段带 @deprecated 标注（wrap 由 __layout__ 取代）', () => {
+    for (const type of [REACT_PAGE_CONFIG_TYPE, VUE_PAGE_CONFIG_TYPE]) {
+      expect(type).toContain('@deprecated')
+      expect(type).toContain('__layout__')
+    }
+  })
 })
 
 describe('core/templates - getReactComponentInfoTemplates', () => {
@@ -1078,5 +1085,107 @@ describe('core/templates - generateVueTemplate with configImports 集成', () =>
 
     expect(template).toContain('RouteRecordRaw')
     expect(template).toContain('defineConfig')
+  })
+})
+
+describe('core/templates - __layout__ 布局组件 import 通道', () => {
+  // 布局文件在扫描阶段与普通页面一样登记进 cachedRoutes，因此 import / lazy 声明天然
+  // 覆盖它。这组用例把该前提钉死：roadmap 曾假设布局「不在 cachedRoutes 的常规路径里，
+  // 需要单独通道」—— 若将来真把它移出缓存，这里会变红，提醒补上导入通道。
+  const layout = {
+    key: 'element(../pages/order/__layout__.tsx)',
+    componentName: 'OrderLayout',
+    path: '../pages/order/__layout__.tsx'
+  }
+  const index = {
+    key: 'element(../pages/order/index.tsx)',
+    componentName: 'OrderIndex',
+    path: '../pages/order/index.tsx'
+  }
+  const routes = [
+    {
+      path: '/order',
+      element: layout.key,
+      children: [{ index: true, element: index.key }]
+    }
+  ]
+
+  it('React eager：布局组件生成静态 import，容器 element 被替换为布局元素', () => {
+    const cachedRoutes = createCachedRoutes([layout, index])
+    const importList = generateReactImportList(false, cachedRoutes)
+    expect(importList).toContain(
+      "import OrderLayout from '../pages/order/__layout__.tsx'"
+    )
+
+    const template = generateReactTemplate({
+      routes,
+      importList,
+      componentList: [],
+      isTs: false,
+      lazy: false
+    })
+    const out = formatReactTemplate(
+      template,
+      cachedRoutes,
+      new Map<string, string>(),
+      false
+    )
+
+    expect(out).toContain('<OrderLayout />')
+    expect(out).toContain('<OrderIndex />')
+    expect(out).not.toContain(layout.key)
+  })
+
+  it('React lazy：布局组件生成 lazy 声明与 Suspense 元素', () => {
+    const cachedRoutes = createCachedRoutes([layout, index])
+    const componentList = generateReactComponentList(true, cachedRoutes)
+    expect(componentList).toContain(
+      "const OrderLayout = lazy(() => import('../pages/order/__layout__.tsx'))"
+    )
+
+    const template = generateReactTemplate({
+      routes,
+      importList: generateReactImportList(true, cachedRoutes),
+      componentList,
+      isTs: false,
+      lazy: true
+    })
+    const out = formatReactTemplate(
+      template,
+      cachedRoutes,
+      new Map<string, string>(),
+      true
+    )
+
+    expect(out).toContain('<Suspense><OrderLayout /></Suspense>')
+  })
+
+  it('Vue eager：布局组件生成静态 import 并被替换为组件标识符', () => {
+    const vueLayout = {
+      key: 'component(../views/order/__layout__.vue)',
+      componentName: 'OrderLayout',
+      path: '../views/order/__layout__.vue'
+    }
+    const cachedRoutes = createCachedRoutes([vueLayout])
+    const importList = generateVueImportList(false, cachedRoutes)
+    expect(importList).toContain(
+      "import OrderLayout from '../views/order/__layout__.vue'"
+    )
+
+    const template = generateVueTemplate({
+      routes: [{ path: '/order', component: vueLayout.key }],
+      importList,
+      componentList: [],
+      isTs: false,
+      lazy: false
+    })
+    const out = formatVueTemplate(
+      template,
+      cachedRoutes,
+      new Map<string, string>(),
+      false
+    )
+
+    expect(out).toContain('component: OrderLayout')
   })
 })

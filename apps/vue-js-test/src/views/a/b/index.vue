@@ -1,7 +1,5 @@
 <template>
-  <div>this is a/b view</div>
-
-  <router-view></router-view>
+  <div>this is a/b index view</div>
 </template>
 
 <style scoped></style>

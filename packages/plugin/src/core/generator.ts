@@ -32,7 +32,7 @@ import { getRoutesCache } from './routes-cache'
 import type { SharedScanContext } from './scanner'
 import { scanAllFiles } from './scanner'
 // replacePaths 直引真实归属模块：routes-builder 的转发层已删除（见其文件头注释）
-import { replacePaths, stripGroupChain } from './route-transforms'
+import { replacePaths, stripInternalFields } from './route-transforms'
 
 export interface GenerateRoutesParams {
   resolvedPagesDir: string
@@ -188,9 +188,9 @@ export async function generateRoutes({
     logRoutesJson(json)
   }
 
-  // 预览已经用过 groupChain（分组归属是调试信息的一部分），此处才剥离：
-  // 它是内部分组载体，不属于路由契约，绝不能进入生成代码的对象字面量
-  const outputRoutes = stripGroupChain(processedRoutes)
+  // 预览已经用过 groupChain/layoutChain/isLayout（分组归属与布局节点是调试信息的一部分），
+  // 此处才剥离：它们都是内部载体，不属于路由契约，绝不能进入生成代码的对象字面量
+  const outputRoutes = stripInternalFields(processedRoutes)
 
   const importList = config.generateImportList(lazy, cachedRoutes)
   const componentList = config.generateComponentList

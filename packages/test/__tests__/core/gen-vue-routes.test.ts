@@ -27,11 +27,34 @@ it('实际生成 vue-test 的路由代码验证', async () => {
       }
     })
 
-    // 分组目录 `(marketing)` 不占 URL 段：pricing.vue 最终 path 必须是 /pricing；
-    // groupChain 只服务于组内布局与预览，属于内部元数据，不得写进产物对象字面量
-    // （否则 RouteRecordRaw 的 TS 多余属性检查会报错）。
-    expect(content).toContain('"/pricing"')
+    // 分组目录 `(marketing)` 不占 URL 段：不占段容器用空 path 表达，组内页面降为相对 path
+    expect(content).toMatch(
+      /path: "",\s*component: AppsVueTestViewsMarketingLayout/
+    )
+    expect(content).toContain('path: "pricing"')
+
+    // 目录级布局 `__layout__`：容器承载布局组件与布局配置（name 落在容器上），
+    // index 层保留（空 path 的默认子路由）—— 与 `type: 'wrap'` 不同（a 视图已实迁）
+    expect(content).toContain('component: AppsVueTestViewsALayout')
+    expect(content).toMatch(/path: "",\s*component: AppsVueTestViewsA\b/)
+
+    // user 目录实迁：容器 + index 页面（空 path 默认子路由），[userId] 降为相对段
+    expect(content).toMatch(
+      /path: "\/user",\s*component: AppsVueTestViewsUserLayout/
+    )
+    expect(content).toMatch(/path: "",\s*component: AppsVueTestViewsUser\b/)
+
+    // a/b 目录实迁：嵌套布局容器，path 改名 [currentPath]a、name 落在容器上
+    expect(content).toMatch(
+      /path: "ba",\s*component: AppsVueTestViewsABLayout,\s*name: "b"/
+    )
+    expect(content).toMatch(/path: "",\s*component: AppsVueTestViewsAB\b/)
+
+    // 内部元数据（分组链 / 布局链 / 布局标记）不得写进产物对象字面量
+    // （否则 RouteRecordRaw 的 TS 多余属性检查会报错）
     expect(content).not.toContain('groupChain')
+    expect(content).not.toContain('layoutChain')
+    expect(content).not.toContain('isLayout')
   } finally {
     fs.rmSync(outDir, { recursive: true, force: true })
   }
