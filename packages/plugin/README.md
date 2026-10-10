@@ -2,7 +2,7 @@
 
 A Vite plugin for automatically generating React or Vue route files.
 
-English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
+English | [中文](./README.zh-CN.md)
 
 ## ✨ Features
 
@@ -13,10 +13,10 @@ English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
 - Route groups: wrap a directory name in parentheses to organize pages without adding a URL segment
 - Directory layouts: a `__layout__` file turns a directory into a shell wrapping its subtree while **preserving the index layer** (recommended over `type: 'wrap'`)
 - `home` page path automatically converted to `/` (configurable)
-- `__root__` page as root route container, wrapping all other routes (configurable)
+- `__root__` page as root route container, wrapping all other routes (configurable) — **deprecated**, prefer root-level `__layout__`
 - Zero-config hot module replacement
 - Supports page-level configuration files
-- **Virtual module only**: route code is **always** served in-memory via `virtual:onoxm-auto-router/{react|vue}`, zero file-system writes
+- **Virtual module only**: route code is **always** served in-memory via `virtual:onoxm-auto-router/{react|vue}` and **never** written to disk — no generated artifacts are left in your project
 - Auto-injects `vite-env.d.ts` type declarations, out-of-the-box TypeScript support
 - Full IntelliSense: every plugin option ships with English JSDoc (including defaults) in the published type declarations — just hover in your IDE
 - TypeScript type safety
@@ -117,20 +117,20 @@ A group directory can also hold a `__layout__.tsx` (or `.vue`). The layout becom
 
 ### Directory Layouts `__layout__`
 
-A file named `__layout__.tsx` (React) or `__layout__.vue` (Vue) placed inside a directory turns that directory into a **layout container** — a shell component that wraps the directory's entire subtree. Create one by adding the layout file and pairing it with a config file:
+A file named `__layout__.tsx` (React) or `__layout__.vue` (Vue) placed inside a directory turns that directory into a **layout container** — a shell component that wraps the directory's entire subtree. Create one by adding the layout file; a matching config file is **optional**:
 
 | Framework | Layout file      | Config file            |
 | --------- | ---------------- | ---------------------- |
 | React     | `__layout__.tsx` | `__layout__.config.ts` |
 | Vue       | `__layout__.vue` | `__layout__.meta.ts`   |
 
-The config is matched by the existing config globs (`**/*config.{ts,js}` for React, `**/*.meta.ts` for Vue).
+The config is matched by `configPattern` — the default is `/**/*.config.{js,ts,jsx,tsx}`. For Vue, the example below overrides it to `/**/*.meta.ts`.
 
 > **⚠️ Extension caveat**
 >
 > The React layout config **must** use a glob-matched extension — `.config.ts` or `.config.js`, **not** `.config.tsx`. A `__layout__.config.tsx` will not be picked up.
 
-A `__layout__` file **does not generate its own route**. Instead it weaves a layout component plus layout config onto the directory's container node.
+A `__layout__` file **does not generate its own route**. Instead it attaches a layout component plus layout config to the directory's container node.
 
 **Preserves the index layer (vs `type: 'wrap'`)**
 
@@ -258,8 +258,10 @@ src/
 #### Special Pages
 
 - **`home` page**: Path automatically converted to `/`, used as home route
-- **`__root__` page**: Used as root route container, wrapping all other routes
-- **`404` or `notfound` page**: Path automatically converted to `/*`, used as the 404 route; when `__root__` is active as the root container (the default), it is nested as the last child route of the root route, so the 404 page reuses the root layout; otherwise (no `__root__` page, or `keepRoot: true`), it is a standalone top-level route, not nested under any parent
+- **`__root__` page**: Used as root route container, wrapping all other routes. **Deprecated** — superseded by a root-level `__layout__` file (`pages/__layout__.tsx` / `pages/__layout__.vue`), which becomes the root container. `__root__` and `keepRoot` are planned for removal after 0.12.0.
+- **`404` or `notfound` page**: Path automatically converted to `/*`, used as the 404 route.
+  - When `__root__` is the active root container (the default), the 404 route is nested as the **last child** of the root route, so the 404 page reuses the root layout.
+  - Otherwise (no `__root__` page, or `keepRoot: true`), it is a standalone top-level route, not nested under any parent.
 - **pages-root `__layout__.tsx`**: A `__layout__` at the pages root acts as the **root container and replaces `__root__`**; the two **must not coexist** (the plugin throws). See [Directory Layouts `__layout__`](#directory-layouts-__layout__)
 
 #### Page Configuration
@@ -347,7 +349,7 @@ export const routes: RouteObject[] = [
 
 ##### type: 'wrap'
 
-> **⚠️ Deprecated for new code.** `type: 'wrap'` still works unchanged in 0.11.x (no warning, no behavior change), but prefer [directory layouts `__layout__`](#directory-layouts-__layout__) for new code — they preserve the index layer. Removal is planned after 1.0.
+> **⚠️ Deprecated for new code.** `type: 'wrap'` still works unchanged in 0.11.x–0.12.x (no warning, no behavior change), but prefer [directory layouts `__layout__`](#directory-layouts-__layout__) for new code — they preserve the index layer. Removal is planned after 0.12.0.
 
 When `type` is set to `wrap`, the page component will act as a parent route container wrapping its child routes:
 
@@ -446,7 +448,7 @@ export default defineConfig({
 **Usage 2: HydrateFallback (component reference)**
 
 ```tsx
-// src/pages/index.config.tsx
+// src/pages/index.config.ts (component reference works with .ts/.js)
 import Loading from '../components/Loading'
 
 export default defineConfig({
@@ -548,9 +550,11 @@ src/
 #### Special Pages
 
 - **`home` page**: Path automatically converted to `/`, used as home route
-- **`__root__` page**: Used as root route container, wrapping all other routes
-- **`404` or `notfound` page**: Path automatically converted to `/:pathMatch(.*)*`, used as the 404 route; when `__root__` is active as the root container (the default), it is nested as the last child route of the root route, so the 404 page reuses the root layout; otherwise (no `__root__` page, or `keepRoot: true`), it is a standalone top-level route, not nested under any parent
-- **pages-root `__layout__.vue`**: A `__layout__` at the views root acts as the **root container and replaces `__root__`**; the two **must not coexist** (the plugin throws). See [Directory Layouts `__layout__`](#directory-layouts-__layout__)
+- **`__root__` page**: Used as root route container, wrapping all other routes. **Deprecated** — superseded by a root-level `__layout__` file (`pages/__layout__.tsx` / `pages/__layout__.vue`), which becomes the root container. `__root__` and `keepRoot` are planned for removal after 0.12.0.
+- **`404` or `notfound` page**: Path automatically converted to `/:pathMatch(.*)*`, used as the 404 route.
+  - When `__root__` is the active root container (the default), the 404 route is nested as the **last child** of the root route, so the 404 page reuses the root layout.
+  - Otherwise (no `__root__` page, or `keepRoot: true`), it is a standalone top-level route, not nested under any parent.
+- **views-root `__layout__.vue`**: A `__layout__` at the views root acts as the **root container and replaces `__root__`**; the two **must not coexist** (the plugin throws). See [Directory Layouts `__layout__`](#directory-layouts-__layout__)
 
 #### Page Configuration
 
@@ -637,7 +641,7 @@ export const routes: RouteRecordRaw[] = [
 
 ##### type: 'wrap'
 
-> **⚠️ Deprecated for new code.** `type: 'wrap'` still works unchanged in 0.11.x (no warning, no behavior change), but prefer [directory layouts `__layout__`](#directory-layouts-__layout__) for new code — they preserve the index layer. Removal is planned after 1.0.
+> **⚠️ Deprecated for new code.** `type: 'wrap'` still works unchanged in 0.11.x–0.12.x (no warning, no behavior change), but prefer [directory layouts `__layout__`](#directory-layouts-__layout__) for new code — they preserve the index layer. Removal is planned after 0.12.0.
 
 When `type` is set to `wrap`, the page component will act as a parent route container wrapping its child routes:
 
@@ -710,16 +714,16 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option          | Type                        | Default                          | Description                                                                                                                  |
-| --------------- | --------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                        | Framework type (usually determined by the import path; no need to set manually)                                              |
-| `pagesDir`      | `string`                    | `'./src/pages'`                  | Pages directory                                                                                                              |
-| `keepHome`      | `boolean`                   | `false`                          | Whether to keep `home` page path                                                                                             |
-| `keepRoot`      | `boolean`                   | `false`                          | Whether to keep `__root__` page path                                                                                         |
-| `lazy`          | `boolean`                   | `true`                           | Whether to enable lazy loading                                                                                               |
-| `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                           |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON          |
-| `injectTypes`   | `boolean`                   | `true`                           | Inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to never touch your source files |
+| Option          | Type                        | Default                          | Description                                                                                                                                             |
+| --------------- | --------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                        | Framework type (usually determined by the import path; no need to set manually)                                                                         |
+| `pagesDir`      | `string`                    | `'./src/pages'`                  | Pages directory                                                                                                                                         |
+| `keepHome`      | `boolean`                   | `false`                          | Whether to keep `home` page path                                                                                                                        |
+| `keepRoot`      | `boolean`                   | `false`                          | Whether to keep `__root__` page path. **Deprecated** — `keepRoot` only exists to control the deprecated `__root__` behavior and will be removed with it |
+| `lazy`          | `boolean`                   | `true`                           | Whether to enable lazy loading                                                                                                                          |
+| `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                                                      |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON                                     |
+| `injectTypes`   | `boolean`                   | `true`                           | Inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to never touch your source files                            |
 
 #### log Usage Example
 

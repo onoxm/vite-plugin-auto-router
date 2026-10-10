@@ -26,7 +26,7 @@ export interface OnoVitePluginOptionsBase {
    * @default false
    * @deprecated The `__root__` page is superseded by a root-level `__layout__`
    * file (`pages/__layout__.tsx` / `pages/__layout__.vue`), which becomes the
-   * root container. `__root__` and `keepRoot` are planned for removal after 1.0.
+   * root container. `__root__` and `keepRoot` are planned for removal after 0.12.0.
    */
   keepRoot?: boolean
   /**

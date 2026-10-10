@@ -2,7 +2,7 @@
 
 一个用于自动生成 React 或 Vue 路由文件的 Vite 插件。
 
-[English](https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router) | 中文
+[English](./README.md) | 中文
 
 ## ✨ 特性
 
@@ -13,10 +13,10 @@
 - 路由分组：目录名用括号包裹即可组织页面，且不占用 URL 段
 - 目录布局：`__layout__` 文件把目录变为包裹其子树的壳组件，同时**保留 index 层**（推荐替代 `type: 'wrap'`）
 - `home` 页面路径自动转换为 `/`（可配置）
-- `__root__` 页面作为根路由容器，包裹所有其他路由（可配置）
+- `__root__` 页面作为根路由容器，包裹所有其他路由（可配置）—— **已废弃**，推荐改用根目录 `__layout__`
 - 零配置热更新
 - 支持页面级配置文件
-- **强制虚拟模块**：路由代码**始终**通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供，项目中不会残留任何生成产物
+- **仅虚拟模块**：路由代码**始终**通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供，**不会写入磁盘**，项目中不会残留任何生成产物
 - 自动注入 `vite-env.d.ts` 类型声明，TypeScript 类型安全开箱即用
 - 完整的 IDE 智能提示：所有插件选项附带英文 JSDoc 注释（含默认值），随发布的类型声明一起输出，悬停即可查看
 - TypeScript 类型安全
@@ -117,20 +117,20 @@ src/pages/
 
 ### 目录布局 `__layout__`
 
-在目录中放置 `__layout__.tsx`（React）或 `__layout__.vue`（Vue）文件，即可把该目录变为**布局容器**——一个包裹该目录整棵子树的壳组件。创建方式：添加布局文件，并为其配对配置文件：
+在目录中放置 `__layout__.tsx`（React）或 `__layout__.vue`（Vue）文件，即可把该目录变为**布局容器**——一个包裹该目录整棵子树的壳组件。只需添加布局文件；配套的配置文件是**可选**的：
 
 | 框架  | 布局文件         | 配置文件               |
 | ----- | ---------------- | ---------------------- |
 | React | `__layout__.tsx` | `__layout__.config.ts` |
 | Vue   | `__layout__.vue` | `__layout__.meta.ts`   |
 
-配置由既有的配置 glob 匹配（React 为 `**/*config.{ts,js}`，Vue 为 `**/*.meta.ts`）。
+配置文件由 `configPattern` 匹配——默认值为 `/**/*.config.{js,ts,jsx,tsx}`。下面的 Vue 示例将其覆盖为 `/**/*.meta.ts`。
 
 > **⚠️ 扩展名注意**
 >
 > React 布局配置**必须**使用被 glob 匹配的扩展名——`.config.ts` 或 `.config.js`，**而不是** `.config.tsx`。`__layout__.config.tsx` 不会被识别。
 
-`__layout__` 文件**不会生成自己的路由**，而是把布局组件 + 布局配置编织到目录的容器节点上。
+`__layout__` 文件**不会生成自己的路由**，而是把布局组件 + 布局配置挂载到目录的容器节点上。
 
 **保留 index 层（与 `type: 'wrap'` 的区别）**
 
@@ -260,16 +260,18 @@ src/
 #### 特殊页面
 
 - **`home` 页面**：路径会自动转换为 `/`，作为首页路由
-- **`__root__` 页面**：作为根路由容器，包裹所有其他路由
-- **`404` 或 `notfound` 页面**：路径会自动转换为 `/*`，作为 404 路由；当 `__root__` 生效为根容器时（默认），它嵌套为根路由的最后一个子路由，404 页因此复用根布局；其余情况（无 `__root__` 页面或 `keepRoot: true`），它独立位于路由表顶层，不嵌套于任何父路由
+- **`__root__` 页面**：作为根路由容器，包裹所有其他路由。**已废弃**——由根目录 `__layout__` 文件（`pages/__layout__.tsx` / `pages/__layout__.vue`）取代，它会成为根容器。`__root__` 与 `keepRoot` 计划在 0.12.0 之后移除。
+- **`404` 或 `notfound` 页面**：路径会自动转换为 `/*`，作为 404 路由。
+  - 当 `__root__` 生效为根容器时（默认），404 路由会嵌套为根路由的**最后一个子路由**，404 页因此复用根布局。
+  - 其余情况（无 `__root__` 页面或 `keepRoot: true`），它独立位于路由表顶层，不嵌套于任何父路由。
 - **pages 根目录的 `__layout__.tsx`**：根目录下的 `__layout__` 作为**根容器并取代 `__root__`**；二者**不能共存**（插件会抛错）。详见[目录布局 `__layout__`](#目录布局-__layout__)
 
 #### 页面配置
 
 继承自 [React Router RouteObject](https://reactrouter.com/start/data/route-object)，并进行以下修改：
 
-- **移除**: `Component`, `element`, `children`
-- **新增**: `type?: 'single' | 'wrap'`（已废弃）
+- **移除**：`Component`, `element`, `children`
+- **新增**：`type?: 'single' | 'wrap'`（已废弃）
 
 > **⚠️ 重要提示**
 >
@@ -349,7 +351,7 @@ export const routes: RouteObject[] = [
 
 ##### type: 'wrap'
 
-> **⚠️ 新代码已不推荐。** `type: 'wrap'` 在 0.11.x 中行为不变（无警告、无行为变更），但新代码请优先使用[目录布局 `__layout__`](#目录布局-__layout__)——它会保留 index 层。计划在 1.0 之后移除。
+> **⚠️ 新代码已不推荐。** `type: 'wrap'` 在 0.11.x–0.12.x 中行为不变（无警告、无行为变更），但新代码请优先使用[目录布局 `__layout__`](#目录布局-__layout__)——它会保留 index 层。计划在 0.12.0 之后移除。
 
 当 `type` 配置为 `wrap` 时，该页面组件会作为父路由容器包裹其下的子路由：
 
@@ -448,7 +450,7 @@ export default defineConfig({
 **用法 2：HydrateFallback（组件引用）**
 
 ```tsx
-// src/pages/index.config.tsx
+// src/pages/index.config.ts（组件引用可用 .ts/.js）
 import Loading from '../components/Loading'
 
 export default defineConfig({
@@ -550,16 +552,18 @@ src/
 #### 特殊页面
 
 - **`home` 页面**：路径会自动转换为 `/`，作为首页路由
-- **`__root__` 页面**：作为根路由容器，包裹所有其他路由
-- **`404` 或 `notfound` 页面**：路径会自动转换为 `/:pathMatch(.*)*`，作为 404 路由；当 `__root__` 生效为根容器时（默认），它嵌套为根路由的最后一个子路由，404 页因此复用根布局；其余情况（无 `__root__` 页面或 `keepRoot: true`），它独立位于路由表顶层，不嵌套于任何父路由
+- **`__root__` 页面**：作为根路由容器，包裹所有其他路由。**已废弃**——由根目录 `__layout__` 文件（`pages/__layout__.tsx` / `pages/__layout__.vue`）取代，它会成为根容器。`__root__` 与 `keepRoot` 计划在 0.12.0 之后移除。
+- **`404` 或 `notfound` 页面**：路径会自动转换为 `/:pathMatch(.*)*`，作为 404 路由。
+  - 当 `__root__` 生效为根容器时（默认），404 路由会嵌套为根路由的**最后一个子路由**，404 页因此复用根布局。
+  - 其余情况（无 `__root__` 页面或 `keepRoot: true`），它独立位于路由表顶层，不嵌套于任何父路由。
 - **views 根目录的 `__layout__.vue`**：根目录下的 `__layout__` 作为**根容器并取代 `__root__`**；二者**不能共存**（插件会抛错）。详见[目录布局 `__layout__`](#目录布局-__layout__)
 
 #### 页面配置
 
 继承自 [Vue Router RouteRecordRaw](https://router.vuejs.org/api/#routerecordraw)，并进行以下修改：
 
-- **移除**: `component`, `children`
-- **新增**: `type?: 'single' | 'wrap'`（已废弃）
+- **移除**：`component`, `children`
+- **新增**：`type?: 'single' | 'wrap'`（已废弃）
 
 > **⚠️ 重要提示**
 >
@@ -639,7 +643,7 @@ export const routes: RouteRecordRaw[] = [
 
 ##### type: 'wrap'
 
-> **⚠️ 新代码已不推荐。** `type: 'wrap'` 在 0.11.x 中行为不变（无警告、无行为变更），但新代码请优先使用[目录布局 `__layout__`](#目录布局-__layout__)——它会保留 index 层。计划在 1.0 之后移除。
+> **⚠️ 新代码已不推荐。** `type: 'wrap'` 在 0.11.x–0.12.x 中行为不变（无警告、无行为变更），但新代码请优先使用[目录布局 `__layout__`](#目录布局-__layout__)——它会保留 index 层。计划在 0.12.0 之后移除。
 
 当 `type` 配置为 `wrap` 时，该页面组件会作为父路由容器包裹其下的子路由：
 
@@ -712,16 +716,16 @@ export const routes: RouteRecordRaw[] = [
 
 ### 插件配置
 
-| 选项            | 类型                        | 默认值                         | 说明                                                                                    |
-| --------------- | --------------------------- | ------------------------------ | --------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                        |
-| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录                                                                                |
-| `keepHome`      | `boolean`                   | `false`                        | 是否保留 `home` 页面                                                                    |
-| `keepRoot`      | `boolean`                   | `false`                        | 是否保留 `__root__` 页面                                                                |
-| `lazy`          | `boolean`                   | `true`                         | 是否启用懒加载                                                                          |
-| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                            |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览：`'tree'` 输出可读树形结构，`'json'` 输出格式化（2 空格缩进）的 JSON |
-| `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件  |
+| 选项            | 类型                        | 默认值                         | 说明                                                                                                |
+| --------------- | --------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                                    |
+| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录                                                                                            |
+| `keepHome`      | `boolean`                   | `false`                        | 是否保留 `home` 页面                                                                                |
+| `keepRoot`      | `boolean`                   | `false`                        | 是否保留 `__root__` 页面。**已废弃**——`keepRoot` 仅用于控制已废弃的 `__root__` 行为，将随它一并移除 |
+| `lazy`          | `boolean`                   | `true`                         | 是否启用懒加载                                                                                      |
+| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                                        |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览：`'tree'` 输出可读树形结构，`'json'` 输出格式化（2 空格缩进）的 JSON             |
+| `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件              |
 
 #### log 使用示例
 
@@ -750,7 +754,7 @@ autoRouter({
 >
 > 插件会在 Vite 启动后的 `configResolved` 钩子中，自动将 `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />` 注入到 `vite-env.d.ts`。如果你的构建脚本先跑 `tsc` 再跑 `vite build`（如 `tsc -b && vite build`），**第一次**构建可能会因为 `tsc` 无法解析 `virtual:onoxm-auto-router/*` 而失败。
 >
-> **解决方法：**先单独运行一次 `vite dev` 或 `vite build`，插件会自动创建 `vite-env.d.ts`，之后将该文件提交到版本控制。后续所有构建都能正常通过。
+> **解决方法：** 先单独运行一次 `vite dev` 或 `vite build`，插件会自动创建 `vite-env.d.ts`，之后将该文件提交到版本控制。后续所有构建都能正常通过。
 
 在应用代码中直接从虚拟模块导入：
 

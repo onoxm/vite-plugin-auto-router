@@ -20,7 +20,7 @@ declare module 'virtual:onoxm-auto-router/react' {
       /**
        * @deprecated `'wrap'` is superseded by a directory-level `__layout__`
        * file (`__layout__.tsx` / `__layout__.vue`). It keeps working unchanged
-       * in 0.11.x and is planned for removal after 1.0. `'single'` is still valid.
+       * in 0.11.x–0.12.x and is planned for removal after 0.12.0. `'single'` is still valid.
        */
       type?: 'single' | 'wrap'
     }
@@ -38,7 +38,7 @@ declare module 'virtual:onoxm-auto-router/vue' {
       /**
        * @deprecated `'wrap'` is superseded by a directory-level `__layout__`
        * file (`__layout__.tsx` / `__layout__.vue`). It keeps working unchanged
-       * in 0.11.x and is planned for removal after 1.0. `'single'` is still valid.
+       * in 0.11.x–0.12.x and is planned for removal after 0.12.0. `'single'` is still valid.
        */
       type?: 'single' | 'wrap'
     }
