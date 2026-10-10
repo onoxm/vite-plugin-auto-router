@@ -74,7 +74,7 @@ export const reactAdapter: GeneratorConfig = {
   notFoundPath: '/*',
   indexKey: 'index',
   indexValue: true,
-  normalizedIndexExts: ['index.ts', 'index.js'],
+  normalizedIndexExts: [INDEX_TS_SUFFIX, INDEX_JS_SUFFIX],
   checkComponentExists: true,
   normalizeIndexPath: normalizeReactIndexPath,
   generateTemplate: generateReactTemplate,
@@ -90,7 +90,7 @@ export const vueAdapter: GeneratorConfig = {
   notFoundPath: '/:pathMatch(.*)*',
   indexKey: 'path',
   indexValue: '',
-  normalizedIndexExts: ['index.ts', 'index.js'],
+  normalizedIndexExts: [INDEX_TS_SUFFIX, INDEX_JS_SUFFIX],
   // vue-router 的 RouteRecordRaw 要求 path 必填，不占段容器只能写空串；
   // React Router 用「没有 path 的 layout route」表达同一件事，故 reactAdapter 不给
   pathlessLayoutPath: '',
