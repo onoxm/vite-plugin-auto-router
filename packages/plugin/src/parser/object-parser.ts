@@ -1,5 +1,6 @@
 import { code } from '../utils/code-fragment'
 import { minifyFunctionSource } from '../utils/minify-function'
+import { skipRegexLiteral } from '../utils/string-scanner'
 import {
   findMatchingBracket,
   readAnyExpression,
@@ -72,7 +73,7 @@ function parseArrowBody(
     }
   }
   // Fallback: scan for simple expressions (identifiers, numbers, etc.)
-  // Skip strings and stop at comments to avoid including them in the value
+  // Skip strings, comments and regex literals to avoid including them in the value
   while (pos < src.length) {
     const ch = src[pos]
     if (ch === '"' || ch === "'" || ch === '`') {
@@ -82,6 +83,15 @@ function parseArrowBody(
     // Stop at comments — they are not part of the value
     if (ch === '/' && src[pos + 1] === '/') break
     if (ch === '/' && src[pos + 1] === '*') break
+    // 正则字面量整体跳过：`() => /"/.test(x)` 里的引号不是字符串定界符，
+    // 漏掉它会让兜底循环一路扫到对象末尾之外
+    if (ch === '/') {
+      const afterRegex = skipRegexLiteral(src, pos)
+      if (afterRegex > pos) {
+        pos = afterRegex
+        continue
+      }
+    }
     if (ch === ',' || ch === '}' || ch === ';') break
     pos++
   }
@@ -387,7 +397,7 @@ function parseIdentifierValue(
 }
 
 /**
- * 通用 value 解析：字符串 / 数字 / 布尔 / null / 对象 / 数组 / 函数 / 模板 / 标识符
+ * 通用 value 解析：字符串 / 数字 / 布尔 / null / 对象 / 数组 / 函数 / 模板 / 正则 / 标识符
  */
 export function parseAnyValue(
   src: string,
@@ -403,6 +413,12 @@ export function parseAnyValue(
 
   const literalResult = parseLiteralValue(src, pos)
   if (literalResult) return literalResult
+
+  // 正则字面量（如 meta: { pattern: /"/ }）：原样作为源码片段输出
+  if (ch === '/') {
+    const end = skipRegexLiteral(src, pos)
+    if (end > pos) return { value: wrapSource(src.slice(pos, end)), end }
+  }
 
   // JSX 元素（如 <Loading />、<ErrorBoundary>...</ErrorBoundary>）
   // 用于支持 React Router 的 hydrateFallbackElement / errorElement 等 ReactNode 属性

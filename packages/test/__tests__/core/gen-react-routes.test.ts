@@ -57,6 +57,9 @@ it('实际生成 react-test 的路由代码验证', async () => {
     expect(content).toMatch(
       /lazy: \(\) => import\('.*about\/__layout__\.tsx'\)/
     )
+    // about/index.tsx 的源码里含带引号的正则字面量（回归夹具）：扫描器若不把正则整体
+    // 跳过，正则里的 `"` 会被当字符串定界符吞掉下面的 `export default`，本页随之被
+    // hasDefaultExport 预检剔除 —— 这条 index 断言就是该回归的哨兵
     expect(content).toMatch(
       /index: true,\s*element: <AppsReactTestPagesAbout \/>/
     )

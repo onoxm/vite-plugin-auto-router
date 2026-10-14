@@ -249,3 +249,31 @@ describe('minify function source - 跨行模板字面量', () => {
     ).toBe('function () { return 1; }')
   })
 })
+
+/**
+ * 压缩链路不识别正则字面量时，正则内部的空白会被当成代码空白压掉
+ * （`/a  b/` 匹配两个空格，压成 `/a b/` 就换了一个正则），回调也不该改写其内容。
+ */
+describe('minify function source - 正则字面量', () => {
+  it('正则内部的连续空白原样保留', () => {
+    expect(minifyFunctionSource('() => /a  b/.test(x)')).toBe(
+      '() => /a  b/.test(x)'
+    )
+  })
+
+  it('块体里的正则同样保留内部空白', () => {
+    const src = `function () {
+  return /a  b/.test(x)
+}`
+    expect(minifyFunctionSource(src)).toBe(
+      'function () { return /a  b/.test(x); }'
+    )
+  })
+
+  it('对照：正则里的引号 / 括号 / 花括号不被改写', () => {
+    expect(minifyFunctionSource('() => /"/.test(x)')).toBe('() => /"/.test(x)')
+    expect(
+      minifyFunctionSource('function () { return /(?:a){2}/.test(x) }')
+    ).toBe('function () { return /(?:a){2}/.test(x); }')
+  })
+})

@@ -13,6 +13,7 @@ import {
   isWhitespaceChar,
   skipBlockComment,
   skipLineComment,
+  skipRegexLiteral,
   skipStringLiteral as skipStrLiteral
 } from '../utils/string-scanner'
 
@@ -164,6 +165,8 @@ export function readIdentifier(
  * 从 pos 位置读取一个"顶层表达式"到其自然结尾
  * 用于 () => await { ... } 或类似场景，正确处理嵌套对象、数组、括号
  * 终止条件：遇到顶级的逗号 / 分号 / 任意右括号（`)`、`]`、`}`）或字符串末尾
+ * @description 字符串、注释、正则字面量都要整体跳过 —— 正则里的 `,` `;` `)` 等
+ *              不是表达式的终止符（`/a,b/` 曾在这里被截成 `/a`），见 `skipRegexLiteral`
  */
 export function readAnyExpression(src: string, pos: number): number {
   let i = pos
@@ -181,6 +184,14 @@ export function readAnyExpression(src: string, pos: number): number {
     if (ch === '/' && src[i + 1] === '*') {
       i = skipBlockComment(src, i)
       continue
+    }
+    if (ch === '/') {
+      // 上面的注释分支已排除 `//` `/*`，这里的 `/` 只可能是正则或除号
+      const afterRegex = skipRegexLiteral(src, i)
+      if (afterRegex > i) {
+        i = afterRegex
+        continue
+      }
     }
     if (ch === '(' || ch === '{' || ch === '[') {
       depth++

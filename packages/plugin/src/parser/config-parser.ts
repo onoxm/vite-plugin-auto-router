@@ -4,6 +4,7 @@
  *              default export 检测、对象字面量解析等能力
  */
 import { isCodeFragment } from '../utils/code-fragment'
+import { skipRegexLiteral } from '../utils/string-scanner'
 import {
   captureFunctionSource,
   parseAnyValue,
@@ -159,6 +160,8 @@ function parseConfigContentInternal(src: string): {
  * 轻量级检测：源代码中是否包含 export default
  * - 跳过注释（//... 和 /* ... *\/）
  * - 跳过字符串字面量（'...' "..." `...`）
+ * - 跳过正则字面量（/.../flags）—— 正则里的 `"` `'` 不是字符串定界符，
+ *   当成定界符会让扫描器把后面的代码吞进「字符串」里（详见 `skipRegexLiteral`）
  * - 不创建 Map/Set/识别 import（比 scanTopLevel 更轻）
  * 用于组件文件的快速预检
  */
@@ -175,6 +178,15 @@ export function hasDefaultExportInContent(content: string): boolean {
     if (pos >= len) break
 
     const ch = content[pos]
+
+    if (ch === '/') {
+      // 上面那轮 skipSpaces 已经处理过 `//` `/*`，这里的 `/` 只可能是正则或除号
+      const afterRegex = skipRegexLiteral(content, pos)
+      if (afterRegex > pos) {
+        pos = afterRegex
+        continue
+      }
+    }
 
     if (ch === '"' || ch === "'") {
       const str = readStringLiteral(content, pos)

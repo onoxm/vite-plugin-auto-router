@@ -1,4 +1,5 @@
 import {
+  skipRegexLiteral,
   skipToEndOfLineOrSemicolon,
   skipToEndOfStatement
 } from '../utils/string-scanner'
@@ -463,6 +464,13 @@ export const createEmptyTopLevelScan = (): TopLevelScan => ({
   topLevelDefs: []
 })
 
+/**
+ * 顶层扫描：识别 import / export / 顶层变量与函数声明
+ * @description 字符串、注释（`skipSpaces` 已在每轮开头处理）与正则字面量都要整体跳过。
+ *              正则里的 `"` 会被当成字符串定界符，而 `readStringLiteral` 找不到闭合引号时
+ *              返回 null，本循环随即 `break` —— 其后的 `export default` 就再也扫不到
+ *              （见 `skipRegexLiteral`）。
+ */
 export function scanTopLevel(src: string): TopLevelScan {
   const result: TopLevelScan = createEmptyTopLevelScan()
 
@@ -486,6 +494,15 @@ export function scanTopLevel(src: string): TopLevelScan {
       if (newPos === pos) break
       pos = newPos
       continue
+    }
+
+    if (ch === '/') {
+      // 上面的 skipSpaces 已排除 `//` `/*`，这里的 `/` 只可能是正则或除号
+      const afterRegex = skipRegexLiteral(src, pos)
+      if (afterRegex > pos) {
+        pos = afterRegex
+        continue
+      }
     }
 
     const ident = readIdentifier(src, pos)

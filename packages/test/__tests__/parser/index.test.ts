@@ -453,6 +453,31 @@ describe('parser/index - 场景 10：hasDefaultExportInContent 精确检测', ()
     ).toBe(false)
   })
 
+  // 回归：正则字面量里的引号不是字符串定界符。把 `"` 当定界符会让扫描器从第 3 个引号
+  // 起吞掉后续代码，`export default` 落在「字符串」里 → 组件被判定为无默认导出 → 页面被跳过
+  it('正则字面量里的引号不吞掉后续 export default', () => {
+    const content = `const RE = /(?:from|import)\\s*"(\\/[^"]+)"/g
+
+export default function Page() {
+  return <div>page</div>
+}`
+    expect(hasDefaultExportInContent(content)).toBe(true)
+  })
+
+  it('正则字面量里的引号不吞掉 export { x as default }', () => {
+    const content = `const RE = /(?:from|import)\\s*"(\\/[^"]+)"/g
+const x = { name: 'home' }
+export { x as default }`
+    expect(hasDefaultExportInContent(content)).toBe(true)
+  })
+
+  it('除号不误判为正则字面量的开始', () => {
+    expect(
+      hasDefaultExportInContent(`const half = total / 2
+export default { name: 'home' }`)
+    ).toBe(true)
+  })
+
   it('检测 export { x as default } 语法', () => {
     expect(
       hasDefaultExportInContent(`const x = { name: 'home' }
@@ -516,5 +541,45 @@ describe('parser/index - 场景 12：async 函数复杂场景（调试）', () =
     const result = parseConfigContent(src)
     const loader = unwrap(result!.value!.loader)
     expect(loader).toBe('async ({ params }) => await { params }')
+  })
+})
+
+/**
+ * 回归：`readAnyExpression` 曾把正则字面量里的 `,` 当成表达式终止符，
+ * 箭头函数体的取值被截断后，正则剩下的部分会被对象解析器当成下一个属性。
+ */
+describe('parser/index - 场景 13：箭头函数体里的正则字面量', () => {
+  it('正则里的逗号不截断箭头函数体', () => {
+    const src = `export default {
+  loader: async () => await /a,b/
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(unwrap(result.loader)).toContain('/a,b/')
+  })
+
+  it('对照：普通除法仍按表达式读到底，未被误判为正则', () => {
+    const src = `export default {
+  loader: async () => await { ratio: total / 2 }
+}`
+    const result = expectResult(parseConfigContent(src))
+    expect(unwrap(result.loader)).toContain('total / 2')
+  })
+})
+
+/**
+ * 正则字面量作为配置值：`parseAnyValue` 原先没有这一分支，整个配置对象会因此解析失败，
+ * 且失败是静默的（`parseConfigContent` 返回 null → 该 config 被丢弃、连 warning 都没有）。
+ */
+describe('parser/index - 场景 14：正则字面量作为配置值', () => {
+  it('正则字面量（含引号与花括号）原样作为源码片段输出', () => {
+    const src = `export default { name: 'home', pattern: /[{]"/g }`
+    const result = expectResult(parseConfigContent(src))
+    expect(unwrap(result.pattern)).toBe('/[{]"/g')
+  })
+
+  it('箭头表达式体直接是正则（`=> /re/`）不被截断', () => {
+    const src = `export default { name: 'home', loader: async () => /a"/.test(x) }`
+    const result = expectResult(parseConfigContent(src))
+    expect(unwrap(result.loader)).toContain('/a"/')
   })
 })

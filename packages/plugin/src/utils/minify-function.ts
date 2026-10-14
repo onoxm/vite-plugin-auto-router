@@ -9,6 +9,7 @@ import { isIdentifierChar } from './identifier-char'
 import { scanBracketDepthBackward } from './scan-state'
 import {
   isWhitespaceChar,
+  type ScanContext,
   scanStringAware,
   skipBlockComment,
   skipStringLiteral
@@ -54,10 +55,7 @@ function minifyWhitespace(src: string): string {
  *                        这段属于字符串文本，其中的 `//`、`/*` 是内容而非注释，
  *                        必须整段透传，直到本行内出现闭合定界符为止。
  */
-function stripLineComment(
-  line: string,
-  initialInString: '"' | "'" | '`' | null
-): string {
+function stripLineComment(line: string, initialInString: ScanContext): string {
   const result: string[] = []
   let pos = 0
   let openString = initialInString
@@ -291,7 +289,7 @@ function findFunctionBlock(
 function scanLineForState(
   line: string,
   state: {
-    inString: '"' | "'" | '`' | null
+    inString: ScanContext
     braceDepth: number
     parenDepth: number
     bracketDepth: number
@@ -339,7 +337,7 @@ function processBody(content: string): string {
   const lines = content.split(/\r?\n/)
 
   const state = {
-    inString: null as '"' | "'" | '`' | null,
+    inString: null as ScanContext,
     braceDepth: 0,
     parenDepth: 0,
     bracketDepth: 0

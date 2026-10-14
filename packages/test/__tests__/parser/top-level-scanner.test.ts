@@ -147,4 +147,20 @@ describe('parser/top-level-scanner - 顶层声明关键字识别', () => {
       ])
     })
   })
+
+  /**
+   * 回归：主循环遇到未闭合的字符串定界符会 `break`，而正则字面量里的 `"` 正是
+   * 这种「看起来像定界符」的字符 —— 不把正则整体跳过，后面的语句就再也扫不到。
+   */
+  describe('正则字面量', () => {
+    it('顶层正则里的引号不吞掉后续声明', () => {
+      const result = scanTopLevel('/"/.test(name)\nconst after = 1')
+      expect(result.topLevelVars.has('after')).toBe(true)
+    })
+
+    it('顶层正则里的引号不吞掉 export default 的位置', () => {
+      const result = scanTopLevel('/"/.test(name)\nexport default {}')
+      expect(result.exportDefaultPos).toBeGreaterThan(0)
+    })
+  })
 })
