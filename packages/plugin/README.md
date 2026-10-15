@@ -326,15 +326,9 @@ export const routes: RouteObject[] = [
           },
           {
             path: ':id',
-            children: [
-              {
-                path: '',
-                index: true,
-                action: async () => {},
-                loader: async ({ params }) => await { params },
-                element: <PagesUserId />
-              }
-            ]
+            action: async () => {},
+            loader: async ({ params }) => await { params },
+            element: <PagesUserId />
           }
         ]
       },
@@ -396,15 +390,9 @@ export const routes: RouteObject[] = [
         children: [
           {
             path: ':id',
-            children: [
-              {
-                path: '',
-                index: true,
-                action: async () => {},
-                loader: async ({ params }) => await { params },
-                element: <PagesUserId />
-              }
-            ]
+            action: async () => {},
+            loader: async ({ params }) => await { params },
+            element: <PagesUserId />
           }
         ]
       },
@@ -474,14 +462,8 @@ export const defineConfig = (config: PageConfig) => config
 export const routes: RouteObject[] = [
   {
     path: '/',
-    children: [
-      {
-        path: '',
-        index: true,
-        hydrateFallbackElement: <Loading />,  // or HydrateFallback: Loading
-        lazy: () => import('./pages/index.tsx').then(m => ({ Component: m.default }))
-      }
-    ]
+    hydrateFallbackElement: <Loading />,  // or HydrateFallback: Loading
+    lazy: () => import('./pages/index.tsx').then(m => ({ Component: m.default }))
   }
 ]
 ```
@@ -601,13 +583,8 @@ export const defineConfig = (config: PageConfig) => config
 export const routes: RouteRecordRaw[] = [
   {
     path: '/',
-    children: [
-      {
-        path: '',
-        name: 'home',
-        component: ViewsHome
-      }
-    ]
+    name: 'home',
+    component: ViewsHome
   },
   {
     path: '/user',
@@ -618,23 +595,13 @@ export const routes: RouteRecordRaw[] = [
       },
       {
         path: ':id',
-        children: [
-          {
-            path: '',
-            component: ViewsUserId
-          }
-        ]
+        component: ViewsUserId
       }
     ]
   },
   {
     path: '/:pathMatch(.*)*',
-    children: [
-      {
-        path: '',
-        component: Views404
-      }
-    ]
+    component: Views404
   }
 ]
 ```
@@ -675,13 +642,8 @@ export const defineConfig = (config: PageConfig) => config
 export const routes: RouteRecordRaw[] = [
   {
     path: '/',
-    children: [
-      {
-        path: '',
-        name: 'home',
-        component: ViewsHome
-      }
-    ]
+    name: 'home',
+    component: ViewsHome
   },
   {
     path: '/user',
@@ -689,23 +651,13 @@ export const routes: RouteRecordRaw[] = [
     children: [
       {
         path: ':id',
-        children: [
-          {
-            path: '',
-            component: ViewsUserId
-          }
-        ]
+        component: ViewsUserId
       }
     ]
   },
   {
     path: '/:pathMatch(.*)*',
-    children: [
-      {
-        path: '',
-        component: Views404
-      }
-    ]
+    component: Views404
   }
 ]
 ```

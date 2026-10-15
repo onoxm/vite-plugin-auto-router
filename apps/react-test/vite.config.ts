@@ -10,7 +10,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     autoRoutes({
-      lazy: false
+      lazy: false,
+      log: 'tree'
     })
   ],
   build: {

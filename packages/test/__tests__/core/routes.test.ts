@@ -498,10 +498,33 @@ describe('core/routes', () => {
 
       const formatted = format(routes)
       expect(formatted[0].groupChain).toEqual(['marketing'])
+      // 叶子页面不再拆出 index 子路由：页面配置留在节点自身，分组身份自然也留在这里
+      expect(formatted[0].children).toBeUndefined()
+      expect((formatted[0] as any).element).toBe('element(./pricing)')
+    })
 
-      const indexChild = formatted[0].children?.find(c => c.index === true)
+    it('should keep groupChain on the container node when the page has real children', () => {
+      // 有真子节点时仍会拆出 index 子路由，此时分组身份必须留在外壳节点上
+      const routes = build(
+        {
+          '/(marketing)/order.tsx': 'element(./marketing/order)',
+          '/(marketing)/order/detail.tsx': 'element(./marketing/order/detail)'
+        },
+        {
+          '/(marketing)/order.config.ts': {},
+          '/(marketing)/order/detail.config.ts': {}
+        }
+      )
+
+      const formatted = format(routes)
+      const order = formatted[0]
+      expect(order.path).toBe('/order')
+      expect(order.groupChain).toEqual(['marketing'])
+
+      const indexChild = order.children?.find(c => c.index === true)
       expect(indexChild).toBeDefined()
       expect(indexChild).not.toHaveProperty('groupChain')
+      expect((indexChild as any).element).toBe('element(./marketing/order)')
     })
 
     it('should not write groupChain for a route without groups', () => {
@@ -1292,11 +1315,10 @@ describe('core/routes', () => {
       expect(container.isLayout).toBeUndefined()
       expect(container.groupChain).toBeUndefined()
 
-      // 子路由 path 相对化，index 层保留（页面配置落在这一层）
+      // 子路由 path 相对化；叶子成员直接挂在成员节点自身（不再套 index 外壳）
       const pricing = container.children!.find(c => c.path === 'pricing')!
-      expect(pricing.children).toEqual([
-        { path: '', index: true, element: 'element(./marketing/pricing)' }
-      ])
+      expect(pricing.element).toBe('element(./marketing/pricing)')
+      expect(pricing.children).toBeUndefined()
     })
 
     it('Vue：不占段容器用空 path 表达', () => {
@@ -1315,6 +1337,10 @@ describe('core/routes', () => {
       expect(normalized).toHaveLength(1)
       expect(normalized[0].path).toBe('')
       expect(normalized[0].component).toBe('component(./marketing/__layout__)')
+      // 成员同样是叶子：组件留在成员节点自身，path 相对化
+      const pricing = normalized[0].children!.find(c => c.path === 'pricing')!
+      expect(pricing.component).toBe('component(./marketing/pricing)')
+      expect(pricing.children).toBeUndefined()
     })
 
     it('嵌套分组：容器套容器，各层 element 为各自的布局组件', () => {
@@ -1688,17 +1714,18 @@ describe('core/routes', () => {
       expect(formatted.length).toBe(1)
       expect(formatted[0].path).toBe('/about')
       expect((formatted[0] as any).replacePath).toBe('/custom-about')
-      expect(formatted[0].children).toBeDefined()
-      expect((formatted[0].children![0] as any).index).toBe(true)
+      // 叶子页面：页面配置（element/title）留在节点自身，不再拆 index 子路由
+      expect(formatted[0].children).toBeUndefined()
+      expect((formatted[0] as any).element).toBe('element(./about)')
+      expect((formatted[0] as any).title).toBe('About')
 
       const finalRoutes = replacePaths(formatted)
 
       expect(finalRoutes.length).toBe(1)
       expect(finalRoutes[0].path).toBe('/custom-about')
       expect(finalRoutes[0]).not.toHaveProperty('replacePath')
-      expect(finalRoutes[0].children).toBeDefined()
-      expect(finalRoutes[0].children![0].path).toBe('')
-      expect((finalRoutes[0].children![0] as any).title).toBe('About')
+      expect(finalRoutes[0].children).toBeUndefined()
+      expect((finalRoutes[0] as any).title).toBe('About')
     })
 
     it('should handle dynamic route parameters (brackets -> colon)', () => {
@@ -2111,6 +2138,396 @@ describe('core/routes', () => {
       expect(() =>
         formatRoutes(baseRoutes, reactAdapter as FrameworkConfig)
       ).not.toThrow()
+    })
+  })
+
+  describe('路由产物形态（按需拆分 index 外壳）', () => {
+    /** 走完整管道并剥掉内部元数据，得到「下发模板」的最终产物 */
+    const normalize = (
+      components: Record<string, string>,
+      configs: Record<string, PageConfigBase>,
+      adapter: typeof reactAdapter | typeof vueAdapter = reactAdapter
+    ) =>
+      stripInternalFields(
+        replacePaths(
+          formatRoutes(
+            createBaseRoutes({
+              pagesComponent: components,
+              pagesConfig: configs,
+              pagesDir: 'pages',
+              isTs: true,
+              keepHome: false,
+              keepRoot: false,
+              config: adapter as FrameworkConfig,
+              configPattern: '**/*.config.{ts,tsx,js,jsx}'
+            }),
+            adapter as FrameworkConfig
+          )
+        )
+      )
+
+    /**
+     * 只跑到建树：断言点必须落在 `processSingleRoute` 的产物上。
+     * `isLayout` / `type` 在下发模板前会被剥掉（见 stripInternalFields / cleanIsRoot），
+     * 跑到最终产物就无法区分「该拆而没拆」与「本就是豁免形状」。
+     */
+    const buildTree = (
+      components: Record<string, string>,
+      configs: Record<string, PageConfigBase>,
+      adapter: typeof reactAdapter | typeof vueAdapter
+    ) =>
+      buildRouteTree(
+        applyLayouts(
+          createBaseRoutes({
+            pagesComponent: components,
+            pagesConfig: configs,
+            pagesDir: 'pages',
+            isTs: true,
+            keepHome: false,
+            keepRoot: false,
+            config: adapter as FrameworkConfig,
+            configPattern: '**/*.config.{ts,tsx,js,jsx}'
+          }),
+          adapter as FrameworkConfig
+        ),
+        adapter as FrameworkConfig
+      )
+
+    it('React：叶子页面直接挂在节点自身，不再套 index 子路由', () => {
+      const normalized = normalize(
+        {
+          '/user/index.ts': 'element(./user/index)',
+          '/about.tsx': 'element(./about)'
+        },
+        {
+          '/user/index.config.ts': {},
+          '/about.config.ts': { title: 'About' }
+        }
+      )
+
+      // `/user`（5 字符）比 `/about`（6 字符）短，建树按路径长度升序 → 先输出
+      expect(normalized).toEqual([
+        { path: '/user', element: 'element(./user/index)' },
+        { path: '/about', element: 'element(./about)', title: 'About' }
+      ])
+    })
+
+    it('Vue：叶子页面同理（只差 componentKey 与 index 的写法）', () => {
+      const normalized = normalize(
+        {
+          '/user/index.ts': 'component(./user/index)',
+          '/about.vue': 'component(./about)'
+        },
+        {
+          '/user/index.config.ts': {},
+          '/about.config.ts': { title: 'About' }
+        },
+        vueAdapter
+      )
+
+      expect(normalized).toEqual([
+        { path: '/user', component: 'component(./user/index)' },
+        { path: '/about', component: 'component(./about)', title: 'About' }
+      ])
+    })
+
+    it('React：确有真子节点时才拆 —— 页面配置下推到 index 子路由', () => {
+      const normalized = normalize(
+        {
+          '/order/index.ts': 'element(./order/index)',
+          '/order/detail.tsx': 'element(./order/detail)'
+        },
+        {
+          '/order/index.config.ts': { title: 'OrderIndex' },
+          '/order/detail.config.ts': {}
+        }
+      )
+
+      expect(normalized).toEqual([
+        {
+          path: '/order',
+          children: [
+            {
+              path: '',
+              index: true,
+              element: 'element(./order/index)',
+              title: 'OrderIndex'
+            },
+            { path: 'detail', element: 'element(./order/detail)' }
+          ]
+        }
+      ])
+    })
+
+    it('Vue：同上，index 子路由用空 path 表达（无 index 标记）', () => {
+      const normalized = normalize(
+        {
+          '/order/index.ts': 'component(./order/index)',
+          '/order/detail.vue': 'component(./order/detail)'
+        },
+        {
+          '/order/index.config.ts': { title: 'OrderIndex' },
+          '/order/detail.config.ts': {}
+        },
+        vueAdapter
+      )
+
+      expect(normalized).toEqual([
+        {
+          path: '/order',
+          children: [
+            {
+              path: '',
+              component: 'component(./order/index)',
+              title: 'OrderIndex'
+            },
+            { path: 'detail', component: 'component(./order/detail)' }
+          ]
+        }
+      ])
+    })
+
+    /**
+     * 不变式：带组件字段、有非空 children 的节点，除三类豁免外必须含 index 子节点
+     * @description 「按需拆分」把这条约束从「由构造保证」降级成了约定 —— 一旦漏拆，
+     *              页面会被当布局渲染在子路由前缀上（Vue 侧还需要页面自带 `<router-view/>`），
+     *              而且**不会报错**。故钉在 `processSingleRoute` 的产物上跨夹具校验。
+     *              三类豁免：
+     *              - 布局容器（`isLayout`）：外壳本身就是布局组件；
+     *              - `type: 'wrap'` 页面：显式声明自己是外壳；
+     *              - `isRoot` 根容器：本质是根布局，`handleRootRoute` 随后以 home 页补 index 层。
+     */
+    const findMissingIndexShell = (
+      routes: RouteObject[],
+      config: FrameworkConfig
+    ): string[] => {
+      const offenders: string[] = []
+
+      const walk = (nodes: RouteObject[]): void => {
+        for (const node of nodes) {
+          if (
+            node[config.componentKey] &&
+            node.children?.length &&
+            !node.isLayout &&
+            node.type !== 'wrap' &&
+            !node.isRoot &&
+            !node.children.some(c => c[config.indexKey] === config.indexValue)
+          ) {
+            offenders.push(node.path ?? '(no path)')
+          }
+          if (node.children?.length) walk(node.children)
+        }
+      }
+
+      walk(routes)
+      return offenders
+    }
+
+    const reactFixtures: [
+      string,
+      Record<string, string>,
+      Record<string, PageConfigBase>
+    ][] = [
+      [
+        '普通 / 动态 / index 叶子',
+        {
+          '/about.tsx': 'element(./about)',
+          '/user/[id].tsx': 'element(./user/[id])',
+          '/user/index.ts': 'element(./user/index)'
+        },
+        {
+          '/about.config.ts': {},
+          '/user/[id].config.ts': {},
+          '/user/index.config.ts': {}
+        }
+      ],
+      [
+        '父页面 + 真子节点（同目录 index + 更深层页面）',
+        {
+          '/order/index.ts': 'element(./order/index)',
+          '/order/detail.tsx': 'element(./order/detail)',
+          '/order/detail/info.tsx': 'element(./order/detail/info)'
+        },
+        {
+          '/order/index.config.ts': {},
+          '/order/detail.config.ts': {},
+          '/order/detail/info.config.ts': {}
+        }
+      ],
+      [
+        '占段布局容器（含同目录 index 页）',
+        {
+          '/admin/__layout__.tsx': 'element(./admin/__layout__)',
+          '/admin/index.ts': 'element(./admin/index)',
+          '/admin/settings.tsx': 'element(./admin/settings)'
+        },
+        {
+          '/admin/__layout__.config.ts': {},
+          '/admin/index.config.ts': {},
+          '/admin/settings.config.ts': {}
+        }
+      ],
+      [
+        '占段布局容器（无同目录 index 页 → 靠 isLayout 豁免）',
+        {
+          '/console/__layout__.tsx': 'element(./console/__layout__)',
+          '/console/logs.tsx': 'element(./console/logs)'
+        },
+        {
+          '/console/__layout__.config.ts': {},
+          '/console/logs.config.ts': {}
+        }
+      ],
+      [
+        'type: wrap 页面（靠 wrap 豁免）',
+        {
+          '/section.tsx': 'element(./section)',
+          '/section/child.tsx': 'element(./section/child)'
+        },
+        {
+          '/section.config.ts': { type: 'wrap' },
+          '/section/child.config.ts': {}
+        }
+      ],
+      [
+        '分组目录成员（含带真子节点的成员）',
+        {
+          '/(marketing)/pricing.tsx': 'element(./marketing/pricing)',
+          '/(marketing)/pricing/plan.tsx': 'element(./marketing/pricing/plan)'
+        },
+        {
+          '/(marketing)/pricing.config.ts': {},
+          '/(marketing)/pricing/plan.config.ts': {}
+        }
+      ]
+    ]
+
+    const vueFixtures: [
+      string,
+      Record<string, string>,
+      Record<string, PageConfigBase>
+    ][] = [
+      [
+        '普通 / 动态 / index 叶子',
+        {
+          '/about.vue': 'component(./about)',
+          '/user/[id].vue': 'component(./user/[id])',
+          '/user/index.ts': 'component(./user/index)'
+        },
+        {
+          '/about.config.ts': {},
+          '/user/[id].config.ts': {},
+          '/user/index.config.ts': {}
+        }
+      ],
+      [
+        '父页面 + 真子节点（同目录 index + 更深层页面）',
+        {
+          '/order/index.ts': 'component(./order/index)',
+          '/order/detail.vue': 'component(./order/detail)',
+          '/order/detail/info.vue': 'component(./order/detail/info)'
+        },
+        {
+          '/order/index.config.ts': {},
+          '/order/detail.config.ts': {},
+          '/order/detail/info.config.ts': {}
+        }
+      ],
+      [
+        '占段布局容器（含同目录 index 页）',
+        {
+          '/admin/__layout__.vue': 'component(./admin/__layout__)',
+          '/admin/index.ts': 'component(./admin/index)',
+          '/admin/settings.vue': 'component(./admin/settings)'
+        },
+        {
+          '/admin/__layout__.config.ts': {},
+          '/admin/index.config.ts': {},
+          '/admin/settings.config.ts': {}
+        }
+      ],
+      [
+        '分组目录成员（含带真子节点的成员）',
+        {
+          '/(marketing)/pricing.vue': 'component(./marketing/pricing)',
+          '/(marketing)/pricing/plan.vue': 'component(./marketing/pricing/plan)'
+        },
+        {
+          '/(marketing)/pricing.config.ts': {},
+          '/(marketing)/pricing/plan.config.ts': {}
+        }
+      ]
+    ]
+
+    it('不变量：带组件且有子节点的节点必有 index 子节点（跨夹具 · React）', () => {
+      for (const [name, components, configs] of reactFixtures) {
+        expect(
+          findMissingIndexShell(
+            buildTree(components, configs, reactAdapter),
+            reactAdapter as FrameworkConfig
+          ),
+          `${name} 违反不变式`
+        ).toEqual([])
+      }
+    })
+
+    it('不变量：同上（跨夹具 · Vue）', () => {
+      for (const [name, components, configs] of vueFixtures) {
+        expect(
+          findMissingIndexShell(
+            buildTree(components, configs, vueAdapter),
+            vueAdapter as FrameworkConfig
+          ),
+          `${name} 违反不变式`
+        ).toEqual([])
+      }
+    })
+
+    it('对照：摘掉豁免标记后识别器立刻判违规（豁免确有必要、断言有判别力）', () => {
+      // wrap：有组件、有子节点、无 index 子节点 —— 全靠 type: 'wrap' 豁免
+      const wrapTree = buildTree(
+        {
+          '/section.tsx': 'element(./section)',
+          '/section/child.tsx': 'element(./section/child)'
+        },
+        {
+          '/section.config.ts': { type: 'wrap' },
+          '/section/child.config.ts': {}
+        },
+        reactAdapter
+      )
+      expect(
+        findMissingIndexShell(wrapTree, reactAdapter as FrameworkConfig)
+      ).toEqual([])
+      expect(
+        findMissingIndexShell(
+          [{ ...wrapTree[0], type: undefined }],
+          reactAdapter as FrameworkConfig
+        )
+      ).toEqual(['/section'])
+
+      // 布局容器：有组件、有子节点、无 index 子节点 —— 全靠 isLayout 豁免
+      const layoutTree = buildTree(
+        {
+          '/console/__layout__.tsx': 'element(./console/__layout__)',
+          '/console/logs.tsx': 'element(./console/logs)'
+        },
+        {
+          '/console/__layout__.config.ts': {},
+          '/console/logs.config.ts': {}
+        },
+        reactAdapter
+      )
+      const console_ = layoutTree.find(r => r.path === '/console')!
+      expect(
+        findMissingIndexShell([console_], reactAdapter as FrameworkConfig)
+      ).toEqual([])
+      expect(
+        findMissingIndexShell(
+          [{ ...console_, isLayout: undefined }],
+          reactAdapter as FrameworkConfig
+        )
+      ).toEqual(['/console'])
     })
   })
 })

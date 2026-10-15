@@ -262,10 +262,20 @@ Vue 侧：**不占段**的布局对应 `{ path: '', component: MarketingLayout, 
 
 **落地结果（2026-10-15）**：序列化归一到新模块 `core/route-snapshot.ts`，成为 `countRoutes` / `isIndexRoute` / `resolveComponentName` 与「快照构建 `buildRouteSnapshot` + json 投影 `toRoutesJson`」的**唯一实现点**；`preview.ts` 的 tree 与 json 改为消费**同一份快照**（json 先投影成契约子集，输出**逐字节不变**）。**跨版本数据出口一并改造完**：`generateRoutes` / `generateRoutesTemplate` 现回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`），0.12.x 的 `preset` 与 0.13.x 的浏览器快照共用同一出口。`ExplorerData` 的超集字段（`virtualCode`、每节点 `sourcePreview` / `pageConfig` / `depth` / `isRoot`）待到 0.13.x 落地时在 `RouteSnapshot` 上扩展即可 —— 数据层已就位，无需再对齐内部 API。记录见 `plugin-optimization.md` 的 **P9**。
 
+### 产物形态收尾：叶子页面不再多套 index 子路由外壳（**已完成，2026-10-16**）
+
+`processSingleRoute`（`packages/plugin/src/core/route-tree.ts`）过去**无条件**把每个带配置的页面节点拆成「节点外壳 + index 子路由」，于是没有子路由的页面也生成 `{ path: '/about', children: [{ path: '', index: true, element }] }`。这层外壳在产物里是**永久**的 —— 拆完之后外壳节点已不再持有组件，`removeEmptyChildren` 判定「无组件且 children 非空」正是它要保留的形状，不会把它折回去 —— 纯属多一层嵌套。
+
+现改为**只在节点确有子路由时才拆**（`children?.length`）：叶子页面直接把页面配置留在节点自身（`{ path: '/about', element }`，Vue 为 `{ path: '/about', component }`），有真子节点的节点产物**逐字节不变**。这一步之所以能删掉，是因为三条依赖都不靠它：`applyLayouts` 跑在拆分**之前**的扁平阶段、直接从节点读 `componentKey` 塞进容器 index 子路由；`buildTreeStructure` 只按 `path` 前缀挂载、只看父节点是否存在；`wrapGroupLayouts` / `hoistIntoGroup` 只搬位置、从不加子节点。（`handleRootRoute` 里的首页本就写成内联形态 `{ ...homeRoute, index: true }`，从不走拆分 —— 改动后内部才自洽。）
+
+**验收**：① 三场景（叶子 / 有真子节点 / 不占段分组容器成员）× React、Vue 两侧各有产物断言（`routes.test.ts` 新增「路由产物形态」一节）；② 新增**建树阶段不变式**跨夹具校验 —— 带组件字段且 `children` 非空的节点，除 `isLayout` / `type: 'wrap'` / `isRoot` 三类豁免外**必须**含 index 子节点。该不变式必须钉在 `processSingleRoute` 的产物上，不能钉在最终产物：`isLayout` / `type` 在下发模板前就被剥掉，届时无法区分「该拆没拆」与「本就是豁免形状」。漏拆是**静默**失败 —— 页面会被当布局渲染在子路由前缀上（Vue 侧还要求页面自带 `<router-view/>`），不会报错。另配一条对照用例：手动摘掉豁免标记后识别器立刻判违规，证明断言有判别力。
+
+**记录**：`docs/plugin-optimization.md` 的 **P10**。
+
 ## 验收标准
 
 - 单测覆盖：分组路径剥离、嵌套分组、分组 + 布局、**普通目录布局（占段）**、**布局 + `path` 改名（含 `[currentPath]`）**、分组 + `type: 'wrap'`、无布局的分组、分组内叶子与深层子路由混合、上述各类冲突报错
-- **分层归属测试**（原「金标等价测试」已废弃 —— 两者结构本就不该相同）：断言布局配置落在容器节点、页面配置落在 index 子路由、外壳与页面是两个组件，且 `wrap` 的五项能力在 `__layout__` 下均有对应产物
+- **分层归属测试**（原「金标等价测试」已废弃 —— 两者结构本就不该相同）：断言布局配置落在容器节点、页面配置落在 index 子路由（**叶子页面则落在节点自身**）、外壳与页面是两个组件，且 `wrap` 的五项能力在 `__layout__` 下均有对应产物
 - fixture：`apps/react-test` 与 `apps/vue-test` 各加一组 `(group)` + 布局示例；建议再各挑一个现有 `wrap` 页面**实迁一次**，作为迁移参考实现
 - 现有 44 个测试文件全绿（core 15 / parser 10 / utils 13 / vite-plugin 5 / scripts 1），`apps/*` 4 个示例行为不变
 - README 中英双语各补一节，`wrap` 段加弃用提示与迁移对照表
@@ -936,7 +946,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 # 版本关系与前置项
 
-- 0.11.x 是 0.10.x 的增量，采用 `__layout__` 后**不改变任何现存行为**（`wrap` 原样保留），属向后兼容的 minor。只需在 CHANGELOG 点明两条边角变化：「`__layout__` 从普通页面变为保留名」「`(group)` 目录不再产生字面 URL 段」
+- 0.11.x 是 0.10.x 的增量，采用 `__layout__` 后**不改变任何现存行为**（`wrap` 原样保留），属向后兼容的 minor。只需在 CHANGELOG 点明三条边角变化：「`__layout__` 从普通页面变为保留名」「`(group)` 目录不再产生字面 URL 段」「叶子页面不再多套一层 index 子路由外壳（`{ path: '/about', children: [{ path: '', index: true, element }] }` → `{ path: '/about', element }`；有真子节点的节点产物不变）」
 - `wrap` 的移除**不在 0.11.x**，放到 0.12.0 之后按使用情况评估
 - 0.12.x 依赖 0.11.x 定稿的最终路径计算逻辑（分组段剥离 + `path` 改名），路由元信息必须复用同一套解析，避免两处逻辑漂移
 - `path` 改名链路（`replacePath` → `replacePaths`）在两版本间保持不变：0.11.x 让布局复用它，0.12.x 让路由元信息读到它的**结果**，两处都不应各自实现一遍改名
