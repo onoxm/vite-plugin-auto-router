@@ -29,7 +29,12 @@ import {
   type RouteObject
 } from './routes-builder'
 import { getRoutesCache } from './routes-cache'
-import type { SharedScanContext } from './scanner'
+import type {
+  CachedRoute,
+  ConfigImport,
+  PageConfigBase,
+  SharedScanContext
+} from './scanner'
 import { scanAllFiles } from './scanner'
 // replacePaths 直引真实归属模块：routes-builder 的转发层已删除（见其文件头注释）
 import { replacePaths, stripInternalFields } from './route-transforms'
@@ -55,6 +60,33 @@ export interface GenerateRoutesParams {
 }
 
 /**
+ * 单轮生成的产物
+ * @description 取代「onCodeGenerated 只回传 code、其余数据随生成函数一起丢弃」的旧出口。
+ *              0.12.x 的 `preset` 元信息与 0.13.x 的浏览器快照都需要路由树与配置，
+ *              故一次性把所需数据全部回传（见 roadmap「版本关系与前置项」）。
+ *              ⚠️ 三张 Map 是生成缓存的**实时引用**，下次生成会清理/复用；需要跨生成
+ *              保存的消费方应先经 `buildRouteSnapshot` 固化成快照，或自行复制。
+ */
+export interface GenerateRoutesOutput {
+  /** 本轮生成的路由模块源码 */
+  code: string
+  /**
+   * 本轮最终路由树
+   * @description 与交给模板的一致，但**保留** `groupChain` / `layoutChain` / `isLayout`
+   *              等内部标注 —— 浏览器快照（0.13.x）要靠它们标注分组与布局节点。
+   */
+  routes: RouteObject[]
+  /** 本轮使用的框架适配器配置 */
+  config: GeneratorConfig
+  /** 组件占位 key → 组件信息（组件名、来源路径） */
+  cachedRoutes: Map<string, CachedRoute>
+  /** 配置导入表 */
+  cachedConfigImports: Map<string, ConfigImport>
+  /** 配置文件内容（key = 配置文件相对项目路径） */
+  cachedConfigs: Map<string, PageConfigBase>
+}
+
+/**
  * 生成路由文件核心函数
  * @description 执行完整的路由生成流程：扫描 → 解析 → 构建 → 输出
  *              传入 pages 目录的绝对路径（resolvedPagesDir）和项目根目录，
@@ -74,7 +106,7 @@ export async function generateRoutes({
   changedFiles = [],
   log = false,
   onCodeGenerated
-}: GenerateRoutesParams) {
+}: GenerateRoutesParams): Promise<GenerateRoutesOutput> {
   const totalStart = Date.now()
   debug(`Starting route generation${incremental ? ' (incremental)' : ''}`)
 
@@ -218,6 +250,15 @@ export async function generateRoutes({
     `Route generation completed (${cachedRoutes.size} routes)`,
     totalStart
   )
+
+  return {
+    code: temp,
+    routes: processedRoutes,
+    config,
+    cachedRoutes,
+    cachedConfigImports,
+    cachedConfigs: cache.cachedConfigs
+  }
 }
 
 /**

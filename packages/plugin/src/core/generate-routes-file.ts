@@ -10,7 +10,7 @@ import {
   useTs
 } from '../utils'
 import { frameworkAdapters } from './framework-adapters'
-import { generateRoutes } from './generator'
+import { generateRoutes, type GenerateRoutesOutput } from './generator'
 
 export interface GenerateRoutesTemplateParams {
   framework: 'react' | 'vue'
@@ -42,7 +42,7 @@ export const generateRoutesTemplate = async ({
   changedFiles = [],
   log = false,
   onCodeGenerated
-}: GenerateRoutesTemplateParams) => {
+}: GenerateRoutesTemplateParams): Promise<GenerateRoutesOutput> => {
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
   try {
@@ -61,7 +61,7 @@ export const generateRoutesTemplate = async ({
   // 虚拟模块的内部路径，同时是生成代码中相对 import 的基准路径
   const routesPath = formatRoutesFile(framework, projectRoot, isTs)
 
-  await generateRoutes({
+  return generateRoutes({
     routesPath,
     lazy,
     isTs,

@@ -28,8 +28,8 @@ export interface HmrControllerOptions {
   configPattern: string
   /** 惰性获取生成参数（configResolved 后才可用） */
   getResolvedParams: () => GenerateRoutesTemplateParams | null
-  /** 注入生成函数，便于未来 mock 测试 */
-  generate: (params: GenerateRoutesTemplateParams) => Promise<void>
+  /** 注入生成函数，便于未来 mock 测试（返回值由调用方忽略，故为 unknown） */
+  generate: (params: GenerateRoutesTemplateParams) => Promise<unknown>
   /** 注入缓存失效函数 */
   invalidateCache: (file: string) => void
 }

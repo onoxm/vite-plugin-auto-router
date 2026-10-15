@@ -30,12 +30,13 @@ describe('契约：复用率收敛的唯一实现点', () => {
   const read = (file: string): string =>
     fs.readFileSync(path.join(coreDir, file), 'utf8')
 
-  it('四个目标源文件确实被读到（防空集断言）', () => {
+  it('五个目标源文件确实被读到（防空集断言）', () => {
     for (const file of [
       'routes-builder.ts',
       'route-transforms.ts',
       'route-tree.ts',
-      'templates.ts'
+      'templates.ts',
+      'route-snapshot.ts'
     ]) {
       expect(read(file).length).toBeGreaterThan(200)
     }
@@ -155,6 +156,30 @@ describe('契约：复用率收敛的唯一实现点', () => {
       expect(content).toMatch(
         /const toRoutePath[\s\S]{0,120}?replaceBracketsWithColon\(\s*stripGroupSegments\(/
       )
+    })
+  })
+
+  describe('R6｜路由树序列化只写一处（route-snapshot）', () => {
+    it('三个同名同责函数都定义在且仅在 route-snapshot.ts', () => {
+      const snapshot = read('route-snapshot.ts')
+      const preview = read('preview.ts')
+
+      // 这三个函数曾在 preview 与 devServer 的 transform 里各写一份，随路径解析演进必然漂移。
+      // 归一到 route-snapshot 后，preview 只渲染、不再定义；抄回去会让这里的计数变成 2 / 1
+      for (const fn of [
+        'countRoutes',
+        'isIndexRoute',
+        'resolveComponentName'
+      ]) {
+        const pattern = new RegExp(`function ${fn}\\(`, 'g')
+        expect(snapshot.match(pattern) ?? []).toHaveLength(1)
+        expect(preview.match(pattern) ?? []).toHaveLength(0)
+      }
+    })
+
+    it('tree 与 json 共用同一份快照构建（都调 buildRouteSnapshot）', () => {
+      const preview = read('preview.ts')
+      expect(preview.match(/buildRouteSnapshot\(/g) ?? []).toHaveLength(2)
     })
   })
 })

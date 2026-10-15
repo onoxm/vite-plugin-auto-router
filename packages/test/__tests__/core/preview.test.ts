@@ -8,6 +8,10 @@ import {
   formatRoutesPreview,
   type PreviewContext
 } from '../../../plugin/src/core/preview'
+import {
+  buildRouteSnapshot,
+  toRoutesJson
+} from '../../../plugin/src/core/route-snapshot'
 import type { RouteObject } from '../../../plugin/src/core/routes-builder'
 import type {
   CachedRoute,
@@ -639,6 +643,136 @@ describe('core/preview', () => {
       expect(parsed.components).toEqual([])
       expect(parsed.configImports).toEqual([])
       expect(parsed.routes).toEqual([])
+    })
+  })
+
+  describe('formatRoutesJson - 输出逐字节锁定', () => {
+    it('代表性树形的序列化结果与历史契约逐字节一致', () => {
+      // 归一序列化实现后，json 输出必须逐字节不变（roadmap 0.13.x 验收项）。
+      // 这条锁住完整字符串：字段增删 / 顺序调整 / 空格变化都会让它变红
+      const routes: RouteObject[] = [
+        {
+          path: '/',
+          isRoot: true,
+          isLayout: true,
+          children: [
+            { index: true, element: 'element(./home.tsx)' },
+            {
+              path: '/pricing',
+              element: 'element(./pricing.tsx)',
+              groupChain: ['marketing']
+            }
+          ]
+        }
+      ]
+      const ctx = makeCtx({
+        cachedRoutes: new Map([
+          [
+            'element(./home.tsx)',
+            { path: './home.tsx', componentName: 'Home' }
+          ],
+          [
+            'element(./pricing.tsx)',
+            { path: './pricing.tsx', componentName: 'Pricing' }
+          ]
+        ]),
+        cachedConfigImports: new Map([
+          [
+            './home.config:default:defineConfig',
+            { name: 'defineConfig', source: './home.config', kind: 'default' }
+          ]
+        ])
+      })
+      expect(formatRoutesJson(routes, reactAdapter, ctx))
+        .toMatchInlineSnapshot(`
+        "{
+          "framework": "react",
+          "routesFile": "src/autoRouter.tsx",
+          "routeCount": 3,
+          "componentCount": 2,
+          "routes": [
+            {
+              "path": "/",
+              "layout": true,
+              "children": [
+                {
+                  "path": "",
+                  "index": true,
+                  "component": "Home"
+                },
+                {
+                  "path": "/pricing",
+                  "group": [
+                    "marketing"
+                  ],
+                  "component": "Pricing"
+                }
+              ]
+            }
+          ],
+          "components": [
+            {
+              "name": "Home",
+              "path": "./home.tsx"
+            },
+            {
+              "name": "Pricing",
+              "path": "./pricing.tsx"
+            }
+          ],
+          "configImports": [
+            {
+              "name": "defineConfig",
+              "source": "./home.config",
+              "kind": "default"
+            }
+          ]
+        }"
+      `)
+    })
+  })
+
+  describe('route-snapshot - 快照与 JSON 投影', () => {
+    it('快照保留 isRoot 展示字段，JSON 投影剔除它', () => {
+      const routes: RouteObject[] = [{ path: '/', isRoot: true }]
+      const ctx = makeCtx()
+
+      const snapshot = buildRouteSnapshot(routes, reactAdapter, ctx)
+      // tree 渲染要靠 isRoot 判定 RootLayout，故快照里保留
+      expect(snapshot.routes[0].isRoot).toBe(true)
+
+      // json 契约不含 isRoot，故投影时剔除（保证输出不变）
+      const json = toRoutesJson(snapshot)
+      expect(json.routes[0]).not.toHaveProperty('isRoot')
+    })
+
+    it('真值字段成对断言：快照与投影在共有字段上一致', () => {
+      const routes: RouteObject[] = [
+        {
+          path: '/pricing',
+          element: 'element(./pricing.tsx)',
+          groupChain: ['a']
+        }
+      ]
+      const ctx = makeCtx({
+        cachedRoutes: new Map([
+          [
+            'element(./pricing.tsx)',
+            { path: './pricing.tsx', componentName: 'Pricing' }
+          ]
+        ])
+      })
+
+      const snapshot = buildRouteSnapshot(routes, reactAdapter, ctx)
+      const json = toRoutesJson(snapshot)
+
+      expect(snapshot.routeCount).toBe(1)
+      expect(json.routeCount).toBe(snapshot.routeCount)
+      expect(json.routes[0]).toEqual({
+        path: '/pricing',
+        group: ['a'],
+        component: 'Pricing'
+      })
     })
   })
 })

@@ -252,13 +252,15 @@ Vue 侧：**不占段**的布局对应 `{ path: '', component: MarketingLayout, 
   - 分组内的 `404` / `notfound` 语义需明确（建议：仅顶层有意义，组内按普通页面处理并告警）
   - `keepRoot: true` 时分组 / 布局与 root 的交互
 
-### 顺带事项：归一「路由树序列化」（建议，非验收项）
+### 顺带事项：归一「路由树序列化」（**已完成，2026-10-15**）
 
 `core/preview.ts` 的 `log: 'tree' | 'json'` 与 `E:\desktop\devServer\` 的 `transform.ts` **各自实现了一份路由树序列化**，且有三个同名同责函数（`isIndexRoute` / `resolveComponentName` / `countRoutes`）。
 
 本版本正在改路径解析（分组段剥离、布局节点合成、`path` 改名），两份实现必然漂移。建议在本版本内顺手归一：把序列化提取成共享模块，合并数据结构（`ExplorerData` 基本是 `RoutesJsonOutput` 的超集），让终端输出与浏览器端点吃同一份结果。
 
 改动量很小（合并结构 + 删掉重复函数），但它是 0.13.x 能低成本接入的前提 —— 否则届时要先重新对齐一批已变动过的内部 API。详见本文末 0.13.x 一节。
+
+**落地结果（2026-10-15）**：序列化归一到新模块 `core/route-snapshot.ts`，成为 `countRoutes` / `isIndexRoute` / `resolveComponentName` 与「快照构建 `buildRouteSnapshot` + json 投影 `toRoutesJson`」的**唯一实现点**；`preview.ts` 的 tree 与 json 改为消费**同一份快照**（json 先投影成契约子集，输出**逐字节不变**）。**跨版本数据出口一并改造完**：`generateRoutes` / `generateRoutesTemplate` 现回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`），0.12.x 的 `preset` 与 0.13.x 的浏览器快照共用同一出口。`ExplorerData` 的超集字段（`virtualCode`、每节点 `sourcePreview` / `pageConfig` / `depth` / `isRoot`）待到 0.13.x 落地时在 `RouteSnapshot` 上扩展即可 —— 数据层已就位，无需再对齐内部 API。记录见 `plugin-optimization.md` 的 **P9**。
 
 ## 验收标准
 
@@ -711,8 +713,8 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 ## 实现要点
 
-- **数据层归一（前置条件）**：见 0.11.x 的「顺带事项」。序列化提取成共享模块后，本功能只剩「中间件 + 模板」。
-- **数据通道**：`generateRoutesTemplate`（`core/generate-routes-file.ts`）当前返回 `void`，`onCodeGenerated` 只回传 `code`；而快照还需要 `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`。需新增回调或让 `generateRoutes` 回传 —— 属真实改动，但不难。
+- **数据层归一（前置条件）**：**已完成（2026-10-15）**—— 见 0.11.x 的「顺带事项」。序列化已收敛到 `core/route-snapshot.ts`（快照 + 投影），本功能只剩「中间件 + 模板」；届时在 `RouteSnapshot` 上补超集字段（见上表「独有」列）即可。
+- **数据通道**：**已完成（2026-10-15）**—— `generateRoutes` / `generateRoutesTemplate` 现回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`），不再是 `void` + 只回传 `code` 的回调。
 - **集成点**：`vite-plugin/createPlugin.ts` 的 `configureServer`（现只有 `devServer = server`，供 HMR 用）。快照的暂存挂到 `onCodeGenerated` 最自然。
 - **目录与依赖**：`types.ts` / `transform.ts` 用的是 `../core/...`、`../utils/...`，预期落在 `packages/plugin/src/devServer/`。纯字符串 HTML + 内联 CSS/JS、无 CDN，符合插件「零运行时 dependencies」的设计。
 
@@ -726,7 +728,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 - `/_onoxm/routes` 在 `apps/react-test` 与 `apps/vue-test` 下均可打开，树结构与 `log: 'tree'` 一致
 - **0.11.x 的三项能力在页面上肉眼可验**：`(group)` 段已剥离、`__layout__` 的 index 层存在、`path` 改名后的最终路径正确 —— 这是它纳入计划的核心理由，应作为验收项而非附带
-- 数据层归一后 `log: 'json'` 输出不变（既有断言全绿）
+- 数据层归一后 `log: 'json'` 输出不变（既有断言全绿）—— **已于 2026-10-15 达成**（新增一条整串 inline snapshot 锁 + 快照/投影字段对照例）
 - README 中英双语各补一节：dev-only、`--host` 暴露提示、与 `log: 'json'` 的分工
 
 ## 发布形态：同包内的功能增量入口
@@ -941,10 +943,10 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - 两项都建议在动工前先完成 `plugin-optimization.md` 中的 **P0-1（类型声明链）** 与 **P0-2（`peerDependencies` 未声明）**
 - 0.12.x 是独立大功能，单独发版，不与 0.11.x 合并为一次 minor
 - 0.12.x 的 Vue 侧把 `vue-router` 的**类型化路由（实验性，4.4+）**作为硬前提，peer 范围需据此收紧；React 侧则相反 —— 上游**没有**增强点，只能自带封装。两侧的 peer 声明分别落在**各自的增强包**上，主包不为它们承担
-- **跨版本的一次性改动（三处共用）**：`generateRoutesTemplate` 的数据出口（`onCodeGenerated` 今天只回传 `code`）被三件事同时需要 —— 0.11.x 的「路由树序列化归一」、0.12.x 的 `preset` 元信息、0.13.x 的浏览器快照。**应当一次性改造完**，否则要改三遍。⚠️ 另注意 `createPlugin` 的 `generationParams` 是模块级变量，`preset` 出口不要挂到那个状态上
+- **跨版本的一次性改动（三处共用）**：`generateRoutesTemplate` 的数据出口（`onCodeGenerated` 今天只回传 `code`）被三件事同时需要 —— 0.11.x 的「路由树序列化归一」、0.12.x 的 `preset` 元信息、0.13.x 的浏览器快照。**应当一次性改造完**，否则要改三遍。⚠️ 另注意 `createPlugin` 的 `generationParams` 是模块级变量，`preset` 出口不要挂到那个状态上。**已完成（2026-10-15）**：`generateRoutes` / `generateRoutesTemplate` 现回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`）—— 走**返回值**而非新回调，`onCodeGenerated` 签名保持不变以兼容既有调用
 - 0.12.x 的包名与目录：主包目录 **`packages/plugin`**（包名不变 `@onoxm/vite-plugin-auto-router`；2026-10-03 定案不改名 `router`，理由见「0.12.x 动工现状与待办」节），两个增强包 `packages/preset-react` → `@onoxm/auto-router-preset-react`、`packages/preset-vue` → `@onoxm/auto-router-preset-vue`
 - 0.13.x 是 dev-only 的可观测性能力，**同包内实现、不新增 `exports` 子路径与公开 API**，与 0.11.x / 0.12.x 无代码依赖，可独立发版
-- 0.13.x 能低成本接入的**前提**是 0.11.x 顺带完成的「路由树序列化归一」；若跳过，届时需先对齐一批已变动过的内部 API（`generateRoutesTemplate` 的返回值、`cachedRoutes` 结构、0.11.x 的路径解析入口）
+- 0.13.x 能低成本接入的**前提**是 0.11.x 顺带完成的「路由树序列化归一」—— **已于 2026-10-15 完成**：序列化收敛到 `core/route-snapshot.ts`，`generateRoutesTemplate` 的返回值也已改造（`GenerateRoutesOutput`），`cachedRoutes` / `cachedConfigImports` / `cachedConfigs` 直接可取，无需再对齐内部 API
 
 # 备忘
 
