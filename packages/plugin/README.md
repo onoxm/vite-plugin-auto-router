@@ -268,8 +268,8 @@ src/
 
 Inherits from [React Router RouteObject](https://reactrouter.com/start/data/route-object), with the following modifications:
 
-- **Removed**: `Component`, `element`, `children`
-- **Added**: `type?: 'single' | 'wrap'` (deprecated)
+- **Removed**: `Component`, `element`, `children`, `index`
+- **Added**: `type?: 'single' | 'wrap'` (deprecated), `asIndex?: boolean`
 
 > **⚠️ Important Note**
 >
@@ -300,8 +300,12 @@ import PagesUser from '../pages/user/index.tsx'
 import PagesUserId from '../pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+  Omit<
+    RouteObject,
+    'Component' | 'element' | 'children' | 'lazy' | 'index'
+  > & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -320,7 +324,6 @@ export const routes: RouteObject[] = [
         path: '/user',
         children: [
           {
-            path: '',
             index: true,
             element: <PagesUser />
           },
@@ -368,8 +371,12 @@ import PagesUser from '../pages/user/index.tsx'
 import PagesUserId from '../pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+  Omit<
+    RouteObject,
+    'Component' | 'element' | 'children' | 'lazy' | 'index'
+  > & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -452,8 +459,12 @@ import type { RouteObject } from 'react-router'
 import Loading from './components/Loading.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+  Omit<
+    RouteObject,
+    'Component' | 'element' | 'children' | 'lazy' | 'index'
+  > & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -543,7 +554,7 @@ src/
 Inherits from [Vue Router RouteRecordRaw](https://router.vuejs.org/api/#routerecordraw), with the following modifications:
 
 - **Removed**: `component`, `children`
-- **Added**: `type?: 'single' | 'wrap'` (deprecated)
+- **Added**: `type?: 'single' | 'wrap'` (deprecated), `asIndex?: boolean`
 
 > **⚠️ Important Note**
 >
@@ -575,6 +586,7 @@ import ViewsUserId from '../views/user/[id]/index.vue'
 type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -634,6 +646,7 @@ import ViewsUserId from '../views/user/[id]/index.vue'
 type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -756,11 +769,12 @@ Injection rules:
 
 ### Page Configuration
 
-| Option | Type                 | Default     | Description                                                                |
-| ------ | -------------------- | ----------- | -------------------------------------------------------------------------- |
-| `type` | `'single' \| 'wrap'` | `'single'`  | Route type (deprecated — prefer `__layout__`)                              |
-| `path` | `string`             | `undefined` | Route path, supports `[currentPath]` placeholder to reference current path |
-| `*`    | `any`                | `any`       | Inherits from router config                                                |
+| Option    | Type                 | Default     | Description                                                                       |
+| --------- | -------------------- | ----------- | --------------------------------------------------------------------------------- |
+| `type`    | `'single' \| 'wrap'` | `'single'`  | Route type (deprecated — prefer `__layout__`)                                     |
+| `path`    | `string`             | `undefined` | Route path, supports `[currentPath]` placeholder to reference current path        |
+| `asIndex` | `boolean`            | `undefined` | Push this leaf page down into an index child route under its own path (see below) |
+| `*`       | `any`                | `any`       | Inherits from router config                                                       |
 
 #### path Usage Example
 
@@ -781,6 +795,35 @@ export default defineConfig({
   path: '[currentPath]/v2'
 })
 ```
+
+#### asIndex Usage Example
+
+By default a **leaf** page emits `{ path, element }` directly, with no extra index child route. To make a page "own its path while its content sits at the index level", set `asIndex: true` in its config:
+
+```typescript
+// src/pages/about.config.ts
+import { defineConfig } from 'virtual:onoxm-auto-router/react'
+
+export default defineConfig({
+  asIndex: true
+})
+```
+
+The generated route uses each framework's native shape for an index child route:
+
+```typescript
+// React
+{ path: '/about', children: [{ index: true, element: About }] }
+
+// Vue
+{ path: '/about', children: [{ path: '', component: About }] }
+```
+
+Notes:
+
+- **Only meaningful for leaf pages**: a page that already has child routes is split regardless, and `asIndex` does not change the result; `false` is the same as leaving it unset.
+- **Misuse throws**: setting it in a `__layout__.config.*` file, or alongside `type: 'wrap'`, raises an error — a layout or wrap page is already a shell, so "push myself down into an index child route" does not apply.
+- You **cannot** write `index` directly in a React page config (`index` is react-router's output field, not a config entry, and has been excluded from the writable `PageConfig` fields); use `asIndex` for the same intent.
 
 ## 📄 License
 

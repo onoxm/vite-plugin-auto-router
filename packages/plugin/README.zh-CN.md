@@ -270,8 +270,8 @@ src/
 
 继承自 [React Router RouteObject](https://reactrouter.com/start/data/route-object)，并进行以下修改：
 
-- **移除**：`Component`, `element`, `children`
-- **新增**：`type?: 'single' | 'wrap'`（已废弃）
+- **移除**：`Component`, `element`, `children`, `index`
+- **新增**：`type?: 'single' | 'wrap'`（已废弃）、`asIndex?: boolean`
 
 > **⚠️ 重要提示**
 >
@@ -302,8 +302,12 @@ import PagesUser from '../pages/user/index.tsx'
 import PagesUserId from '../pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+  Omit<
+    RouteObject,
+    'Component' | 'element' | 'children' | 'lazy' | 'index'
+  > & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -322,7 +326,6 @@ export const routes: RouteObject[] = [
         path: '/user',
         children: [
           {
-            path: '',
             index: true,
             element: <PagesUser />
           },
@@ -370,8 +373,12 @@ import PagesUser from '../pages/user/index.tsx'
 import PagesUserId from '../pages/user/[id]/index.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+  Omit<
+    RouteObject,
+    'Component' | 'element' | 'children' | 'lazy' | 'index'
+  > & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -454,8 +461,12 @@ import type { RouteObject } from 'react-router'
 import Loading from './components/Loading.tsx'
 
 type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+  Omit<
+    RouteObject,
+    'Component' | 'element' | 'children' | 'lazy' | 'index'
+  > & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -545,7 +556,7 @@ src/
 继承自 [Vue Router RouteRecordRaw](https://router.vuejs.org/api/#routerecordraw)，并进行以下修改：
 
 - **移除**：`component`, `children`
-- **新增**：`type?: 'single' | 'wrap'`（已废弃）
+- **新增**：`type?: 'single' | 'wrap'`（已废弃）、`asIndex?: boolean`
 
 > **⚠️ 重要提示**
 >
@@ -577,6 +588,7 @@ import ViewsUserId from '../views/user/[id]/index.vue'
 type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -636,6 +648,7 @@ import ViewsUserId from '../views/user/[id]/index.vue'
 type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
+    asIndex?: boolean
   }
 >
 
@@ -758,11 +771,12 @@ export default defineConfig({
 
 ### 页面配置
 
-| 选项   | 类型                 | 默认值      | 说明                                                  |
-| ------ | -------------------- | ----------- | ----------------------------------------------------- |
-| `type` | `'single' \| 'wrap'` | `'single'`  | 路由类型（已废弃 —— 请使用 `__layout__`）             |
-| `path` | `string`             | `undefined` | 路由路径，支持使用 `[currentPath]` 占位符引用当前路径 |
-| `*`    | `any`                | `any`       | 继承自路由配置                                        |
+| 选项      | 类型                 | 默认值      | 说明                                                    |
+| --------- | -------------------- | ----------- | ------------------------------------------------------- |
+| `type`    | `'single' \| 'wrap'` | `'single'`  | 路由类型（已废弃 —— 请使用 `__layout__`）               |
+| `path`    | `string`             | `undefined` | 路由路径，支持使用 `[currentPath]` 占位符引用当前路径   |
+| `asIndex` | `boolean`            | `undefined` | 把该叶子页面下推为其自身 path 下的 index 子路由（见下） |
+| `*`       | `any`                | `any`       | 继承自路由配置                                          |
 
 #### path 使用示例
 
@@ -783,6 +797,35 @@ export default defineConfig({
   path: '[currentPath]/v2'
 })
 ```
+
+#### asIndex 使用示例
+
+默认情况下，**叶子**页面直接产出 `{ path, element }`，不会多套一层 index 子路由。若想让某个页面「占住自己的 path、内容落在 index 层」，在它的配置里写 `asIndex: true`：
+
+```typescript
+// src/pages/about.config.ts
+import { defineConfig } from 'virtual:onoxm-auto-router/react'
+
+export default defineConfig({
+  asIndex: true
+})
+```
+
+生成的产物按各框架 router 的原生规则表达 index 子路由：
+
+```typescript
+// React
+{ path: '/about', children: [{ index: true, element: About }] }
+
+// Vue
+{ path: '/about', children: [{ path: '', component: About }] }
+```
+
+几点说明：
+
+- **只对叶子页面有意义**：页面**确有子路由**时本就会拆，此时 `asIndex` 不改变结果；写 `false` 等同于未设置。
+- **写错位置会直接报错**：写在 `__layout__.config.*` 布局配置里，或与 `type: 'wrap'` 同时出现，都会抛错 —— 布局与 wrap 页面本身就是外壳，不存在「把自己下推成 index 子路由」这件事。
+- React 的页面配置里**不能**直接写 `index`（`index` 是 react-router 的产物字段，不是配置入口，已从 `PageConfig` 可写字段中排除），表达同一意图请用 `asIndex`。
 
 ## 📄 License
 

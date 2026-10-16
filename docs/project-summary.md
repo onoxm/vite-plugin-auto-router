@@ -1,6 +1,6 @@
 # ono-auto-router 项目摘要
 
-> 基于仓库当前代码整理；插件包版本 **v0.10.7**（MIT，作者 onoxm）。
+> 基于仓库当前代码整理；插件包版本 **v0.11.0**（MIT，作者 onoxm；版本号随 `0.10.7 → 0.11.0` 的版本提升一并落地）。
 > 口径：本摘要描述**已入库 / 已发布**的状态，**不含未提交的工作区改动**（工作区领先于 HEAD 的改动以 commit 后的版本为准）。
 
 ## 项目定位
@@ -45,7 +45,7 @@ ono-auto-router/
 
 `packages/<角色>`：主产物用承载职责的词（`plugin` = Vite 插件 + 生成器），可选增强件按 `preset-<框架>` 命名（规划中，见 `docs/roadmap.md` 的 0.12.x）。
 
-曾考虑把主包目录改成 `router`，以便与后续的可选增强包同级，**核实后不改** —— ① 发布链路对目录名**零依赖**（包名、`exports`、根 scripts、husky、`.changeset`、`pnpm-workspace.yaml` 的 `packages/*`、`apps/*` 全部按包名工作），改名不影响功能与发布；② 成本集中在 `packages/test` 的 46 个文件 85 处相对引用与 `lint-staged.config.mjs` 的 glob（后者漏改是**静默**失效）；③ 消费者看不到目录名，而 `plugin` 已是自洽的角色命名。定案记录见 `docs/roadmap.md` 的「0.12.x 动工现状与待办」。
+曾考虑把主包目录改成 `router`，以便与后续的可选增强包同级，**核实后不改** —— ① 发布链路对目录名**零依赖**（包名、`exports`、根 scripts、husky、`.changeset`、`pnpm-workspace.yaml` 的 `packages/*`、`apps/*` 全部按包名工作），改名不影响功能与发布；② 成本集中在 `packages/test` 的 45 个文件 85 处相对引用（2026-10-17 复核）与 `lint-staged.config.mjs` 的 glob（后者漏改是**静默**失效）；③ 消费者看不到目录名，而 `plugin` 已是自洽的角色命名。定案记录见 `docs/roadmap.md` 的「0.12.x 动工现状与待办」。
 
 ## 核心能力
 
@@ -54,13 +54,13 @@ ono-auto-router/
 - 路由分组 `(group)`：目录名用括号包裹后**仅用于组织文件，不占 URL 段** —— `order/(detail)/x` 与 `order/x` 得到**完全一致**的最终路径与树形；可嵌套、可出现在任意层级。重复路径检测对分组透明（`(a)/x` 与 `(b)/x` 都解析为 `/x`，按既有规则报重复路径错误）。分组内**不能**放 `404` / `notfound`（会与顶层 404 撞路径，插件直接报错并定位到文件与分组名）
 - 目录级布局 `__layout__`：目录里放一个 `__layout__.tsx`（Vue 为 `__layout__.vue`）即把该目录变成布局容器，外壳与页面拆成两个文件。URL 段**继承所在目录**（`user/__layout__` → `/user`），分组目录下则不占段（React 生成无 `path` 的 pathless layout route，Vue 生成 `path: ''` 的容器；分组布局可用配置里的 `path: '/user'` 显式指定 URL 段）。与 `type: 'wrap'` 的关键区别是**保留 index 层**：布局组件与 `__layout__.config.*` 的子树级字段落在容器节点，页面自身配置照常落在 index 子路由
 - 特殊页面：`home` 映射为 `/`，`404` / `notfound` 映射为通配路由；pages 根目录的 `__layout__` 作为**根容器**包裹所有路由，此时 404 嵌套为根路由的最后一个子路由（404 页因此复用根布局），其余情况（根目录无 `__layout__`）独立位于路由表顶层、不嵌套于任何父路由。旧写法 `__root__` 已被根 `__layout__` 接替并标注 `@deprecated`（与根 `__layout__` 并存会报错；`keepRoot: true` 时保留为普通路由、不冲突），移除计划在 0.12.0 之后
-- 页面级配置：页面配置文件 `export default` 一个对象，字段继承自 React Router `RouteObject` 或 Vue Router `RouteRecordRaw`（移除组件与 children 相关字段）；`type: 'single' | 'wrap'` 控制独立路由或父容器（`wrap` 自 0.11.0 起标注 `@deprecated`，0.11.x–0.12.x **行为完全不变**、不告警，仅在类型与 README 中标注不推荐用于新代码并附迁移对照表，移除计划在 0.12.0 之后）；`path` 支持 `[currentPath]` 占位符。布局配置同名配对（`__layout__.config.*` ↔ `__layout__.tsx`）自动生效，但不能出现 `type` 字段（要不要外壳已由 `__layout__.tsx` 是否存在决定）；分组目录的布局配置不能写 `[currentPath]`（无目录名派生的 path）
+- 页面级配置：页面配置文件 `export default` 一个对象，字段继承自 React Router `RouteObject` 或 Vue Router `RouteRecordRaw`（移除组件与 children 相关字段）；`type: 'single' | 'wrap'` 控制独立路由或父容器（`wrap` 自 0.11.0 起标注 `@deprecated`，0.11.x–0.12.x **行为完全不变**、不告警，仅在类型与 README 中标注不推荐用于新代码并附迁移对照表，移除计划在 0.12.0 之后）；`path` 支持 `[currentPath]` 占位符。布局配置同名配对（`__layout__.config.*` ↔ `__layout__.tsx`）自动生效，但不能出现 `type` 字段（要不要外壳已由 `__layout__.tsx` 是否存在决定）；分组目录的布局配置不能写 `[currentPath]`（无目录名派生的 path）。`asIndex: true` 把**叶子**页面下推为其自身 path 下的 index 子路由（产物形状按各框架原生规则：React `{ index: true }`、Vue `{ path: '' }`），只对叶子页面有意义；写在布局配置里、或与 `type: 'wrap'` 并存都会报错。React 的 `PageConfig` 不再接受 `index` 字段（`index` 是 react-router 的产物字段，不是配置入口，写它曾是绕过拆分的野路子）
 - 三种加载模式：同步 `import` + `element`、`React.lazy` + `Suspense`、React Router `lazy`（配置含 `hydrateFallbackElement` / `HydrateFallback` 时自动切换，页面级配置优先于全局 `lazy` 选项）
 - 虚拟模块输出：路由代码只通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供，磁盘零残留（v0.10.0 起唯一模式，无开关）
 - HMR：基于 Vite `hotUpdate` 钩子（覆盖文件新增/修改/删除三类事件），页面或配置变更后防抖增量重建；仅路由表实际变化时才重载虚拟模块，组件内容编辑保留框架原生 Fast Refresh
 - 调试输出：`log: 'tree'`（可读路由树，分组节点追加 `[group: a/b]`、布局容器追加 `[layout]` 标注）与 `log: 'json'`（格式化 JSON，2 空格缩进，分组与布局分别以 `group` / `layout` 字段体现）
 
-新增校验（0.11.0）：同一目录出现多个布局文件（如 `__layout__.tsx` 与 `__layout__.vue` 并存）报错；布局配置出现 `type` 报错；分组目录的布局配置出现 `[currentPath]` 报错。
+新增校验（0.11.0）：同一目录出现多个布局文件（如 `__layout__.tsx` 与 `__layout__.vue` 并存）报错；布局配置出现 `type` 报错；分组目录的布局配置出现 `[currentPath]` 报错；布局配置出现 `asIndex` 报错；`asIndex` 与 `type: 'wrap'` 并存在同一页面配置里报错。
 
 页面判定规则因框架而异：React 以页面目录中的默认导出为页面组件；Vue 以 views 目录的直接子 `.vue` 文件或嵌套目录中的 `index.vue` 为页面组件。布局文件与页面**走同一套判定**参与扫描，但不生成自己的路由条目，而是转为所在目录（及更深目录）的容器节点——布局组件沿用与页面同一套占位 key 机制，因此照常进入 import / component 生成范围。
 
@@ -70,12 +70,12 @@ ono-auto-router/
 
 `packages/plugin/src` 分四层：
 
-| 层             | 职责                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vite-plugin/` | 插件生命周期接入：`configResolved` 解析参数并注入类型声明、`buildStart` 首次生成、`resolveId` / `load` 提供虚拟模块、`configureServer` 捕获 dev server（不返回 post hook，见下文注意事项）、`hotUpdate` 钩子调度重建（覆盖 create/update/delete，不拦截默认 HMR）；`ensure-virtual-types.ts` 负责类型声明注入，`hmr-controller.ts` 负责 HMR 调度（文件过滤、防抖、重入保护）                                                                                                                                         |
-| `core/`        | 生成管线：入口参数校验（`generate-routes-file.ts`）、主编排（`generator.ts`）、扫描（`scanner.ts`）、扁平路由构建（`routes-builder.ts`，含布局容器织入 `wrapGroupLayouts`）、路径工具（`route-paths.ts`，含 `isLayoutPath` / `isLayoutFileName` 与布局段剥离）、路径变换（`route-transforms.ts`，含分组段剥离与内部字段剥离）、路由树构建（`route-tree.ts`）、路由缓存（`routes-cache.ts`）、模板与格式化（`templates.ts` / `template-formatter.ts`）、框架适配（`framework-adapters.ts`）、预览输出（`preview.ts`） |
-| `parser/`      | 手写配置文件解析器：`top-level-scanner.ts`（顶层 import/export/变量扫描）、`config-parser.ts`（default export 定位与求值）、`object-parser.ts`（递归下降解析对象/数组/函数/JSX）、`tokenizer.ts`（字符级读取工具）。不依赖 AST 工具，不执行用户代码                                                                                                                                                                                                                                                                  |
-| `utils/`       | 基础设施：文件缓存与多组 glob（`files.ts`）、组件命名与工具（`helpers.ts`）、日志（`logger.ts`）、LRU 缓存（`lru-map.ts`）、函数压缩（`minify-function.ts`）、路径归一化（`path.ts`）、带状态扫描（`scan-state.ts`）、字符串扫描（`string-scanner.ts`）、代码片段序列化（`code-fragment.ts`）、默认常量（`constants.ts`）                                                                                                                                                                                            |
+| 层             | 职责                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vite-plugin/` | 插件生命周期接入：`configResolved` 解析参数并注入类型声明、`buildStart` 首次生成、`resolveId` / `load` 提供虚拟模块、`configureServer` 捕获 dev server（不返回 post hook，见下文注意事项）、`hotUpdate` 钩子调度重建（覆盖 create/update/delete，不拦截默认 HMR）；`ensure-virtual-types.ts` 负责类型声明注入，`hmr-controller.ts` 负责 HMR 调度（文件过滤、防抖、重入保护）                                                                                                                                                                                                                                                                                                       |
+| `core/`        | 生成管线：入口参数校验（`generate-routes-file.ts`）、主编排（`generator.ts`）、扫描（`scanner.ts`）、扁平路由构建（`routes-builder.ts`，含布局容器织入 `wrapGroupLayouts`）、路径工具（`route-paths.ts`，含 `isLayoutPath` / `isLayoutFileName` 与布局段剥离）、路径变换（`route-transforms.ts`，含分组段剥离与内部字段剥离）、路由树构建（`route-tree.ts`，带配置的节点只在确有子路由时才拆出 index 子路由）、路由树序列化（`route-snapshot.ts`，tree / json 预览的唯一实现点）、路由缓存（`routes-cache.ts`）、模板与格式化（`templates.ts` / `template-formatter.ts`）、框架适配（`framework-adapters.ts`）、预览输出（`preview.ts`，只做渲染，序列化改引 `route-snapshot.ts`） |
+| `parser/`      | 手写配置文件解析器：`top-level-scanner.ts`（顶层 import/export/变量扫描）、`config-parser.ts`（default export 定位与求值）、`object-parser.ts`（递归下降解析对象/数组/函数/JSX）、`tokenizer.ts`（字符级读取工具）。不依赖 AST 工具，不执行用户代码                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `utils/`       | 基础设施：文件缓存与多组 glob（`files.ts`）、组件命名与工具（`helpers.ts`）、日志（`logger.ts`）、LRU 缓存（`lru-map.ts`）、函数压缩（`minify-function.ts`）、路径归一化（`path.ts`）、带状态扫描（`scan-state.ts`）、字符串扫描（`string-scanner.ts`）、代码片段序列化（`code-fragment.ts`）、默认常量（`constants.ts`）                                                                                                                                                                                                                                                                                                                                                          |
 
 生成管线（`generate-routes-file.ts` 校验参数后交给 `generator.ts` 编排）依次经过：
 
@@ -91,7 +91,9 @@ ono-auto-router/
            同目录 index 页面并入容器；分组目录的容器为 pathless / path:''）
         │
         ▼
-路由树构建（routes-builder.ts：formatRoutes → route-tree.ts 挂入 children，分流 root / home / 404，
+路由树构建（routes-builder.ts：formatRoutes → route-tree.ts 按 path 前缀挂入 children，分流 root /
+           home / 404；带配置的节点只在确有子路由、或配置写了 asIndex 时才拆出 index 子路由
+           （形状由 adapter 给出：React 无 path、Vue 为 path:''），叶子页面配置留在节点自身；
            404 作为根容器（根 __layout__，旧写法 __root__）的末位子路由嵌套（根容器未生效时独立于
            路由表顶层，不嵌套于任何父路由），route-transforms.ts 清理 isRoot、移除空 children）
         │
@@ -102,15 +104,16 @@ ono-auto-router/
         │
         ▼
 模板渲染（templates.ts + template-formatter.ts，框架适配由 framework-adapters.ts 注入；
-         preview.ts 按 log 选项输出 tree / json 预览；预览在剥离内部字段之前跑，因为分组归属
-         与布局节点本身就是调试信息的一部分）
+         preview.ts 按 log 选项输出 tree / json 预览，两者消费同一份 route-snapshot.ts 快照；
+         预览在剥离内部字段之前跑，因为分组归属与布局节点本身就是调试信息的一部分）
         │
         ▼
 剥离内部字段（route-transforms.ts：stripInternalFields 移除 groupChain / layoutChain / isLayout，
            它们不是路由契约，不能进入生成代码）
         │
         ▼
-输出：onCodeGenerated 回调 → 虚拟模块 load（不写盘）
+输出：generateRoutes / generateRoutesTemplate 回传 GenerateRoutesOutput（code + routes / config /
+     缓存 Map）→ 虚拟模块 load（不写盘）；createPlugin 仍经 onCodeGenerated(code) 触发重载
 ```
 
 几个值得注意的设计：
@@ -180,7 +183,7 @@ v0.10.0 起虚拟模块是唯一的输出模式（`virtualModule` 等开关选�
 
 | 目录                     | 数量 | 覆盖点                                                                                                                                                                                                                                                                                    |
 | ------------------------ | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `__tests__/core/`        | 17   | scanner（含缓存）、generator、routes、templates、preview、hydrate-fallback、多配置 import、相对说明符、顶层定义重命名、模板正则缓存、full-flow 等                                                                                                                                         |
+| `__tests__/core/`        | 17   | scanner（含缓存）、generator、routes（含生成产物形态与「带组件且有子节点的节点必含 index 子路由」的建树阶段不变式）、templates、preview（tree / json 同源序列化快照）、hydrate-fallback、多配置 import、相对说明符、顶层定义重命名、模板正则缓存、源码级单源契约、full-flow 等            |
 | `__tests__/parser/`      | 10   | 配置解析流程、lib 配置、import 依赖与函数、异步解析、函数压缩、顶层扫描                                                                                                                                                                                                                   |
 | `__tests__/utils/`       | 14   | helpers、path（含 stripDirPrefix / replaceBasename 与「路径处理不得子串替换」的扫源码契约）、identifier 提取、标识符字符集（含「字符集只有一处实现」的扫源码契约）、分号与尾逗号处理、files（globMulti 出口排序与忽略目录提示）、minify 参考实现、scan-state、logger、LruMap、fix109 回归 |
 | `__tests__/vite-plugin/` | 5    | ensure-virtual-types 类型注入、虚拟模块自引用解析、多入口契约、HMR 调度（`hmr-controller` 直接导入真源码，用假定时器覆盖准入条件、扩展名差异、忽略规则、防抖边界与重入保护）、启动阶段（build 下生成失败中止构建、serve 下仅记日志、injectTypes 开关）                                    |
@@ -204,7 +207,8 @@ v0.10.0 起虚拟模块是唯一的输出模式（`virtualModule` 等开关选�
 - 404 路由嵌套进根容器：`handleRootRoute`（route-tree.ts）将 notFound 路由追加为根容器 children 的最后一项（React 为 `{ path: '/*' }`，Vue 为 `{ path: '/:pathMatch(.*)*' }`，均为框架原生支持的嵌套通配形式，匹配优先级不变），根容器未生效（根目录无 `__layout__`，或沿用旧的 `__root__` 页面 / `keepRoot: true`）时 404 独立于路由表顶层、不嵌套于任何父路由；分组目录内的 `404` / `notfound` 因最终 path 与顶层 404 冲突而直接报错。单测见 `packages/test/__tests__/core/routes.test.ts` 的 formatRoutes 用例（此前 `packages/react-core` / `vue-core` 两个无插件参考实现也同步过该行为 —— vue-core 侧因 root children 统一为相对路径，404 子路由去掉前导斜杠；这两个包后来已被删除）
 - 所有插件选项在 `packages/plugin/src/vite-plugin/types.ts` 中带英文 JSDoc（含 `@default` 默认值），随发布类型声明一起输出，用户在 IDE 中悬停即可查看；源码内其余注释（中文为主）保持原样，仅在打包产物中清除
 - v0.10.0 已完成选项收敛：`routesFile` / `hmr` / `hmrDebounceMs` / `onGenerated` / `virtualModule` / `dryRun` 全部移除，虚拟模块成为唯一输出模式，`log: 'tree' | 'json'` 取代 `dryRun` 的预览能力
-- v0.11.0 新增目录级布局 `__layout__` 与路由分组 `(group)`（见上文「核心能力」），并把 `__root__` / `keepRoot` / `type: 'wrap'` 标注 `@deprecated`（移除计划在 0.12.0 之后，行为在 0.11.x–0.12.x 保持不变）——**本次有两处既有行为改动**：① 此前 `(marketing)/pricing.tsx` 会生成字面 URL 段 `/(marketing)/pricing`，现在不再产生该段；② 生成产物形态：叶子页面不再多套一层 index 子路由外壳（`{ path: '/about', children: [{ path: '', index: true, element }] }` → `{ path: '/about', element }`，Vue 为 `{ path: '/about', component }`），**只有节点确有子路由时**才拆出 index 子路由，有真子节点的节点产物不变
+- v0.11.0 新增目录级布局 `__layout__` 与路由分组 `(group)`（见上文「核心能力」），并把 `__root__` / `keepRoot` / `type: 'wrap'` 标注 `@deprecated`（移除计划在 0.12.0 之后，行为在 0.11.x–0.12.x 保持不变）——**本次有三处既有行为改动**：① `__layout__.tsx` / `__layout__.vue` 变为**保留名** —— 此前该文件会被当作路径 `/__layout__` 的普通页面，改后该路由消失；② 此前 `(marketing)/pricing.tsx` 会生成字面 URL 段 `/(marketing)/pricing`，现在不再产生该段；③ 生成产物形态：叶子页面不再多套一层 index 子路由外壳（`{ path: '/about', children: [{ path: '', index: true, element }] }` → `{ path: '/about', element }`，Vue 为 `{ path: '/about', component }`），**只有节点确有子路由时**才拆出 index 子路由，有真子节点的节点产物不变
+- v0.11.0 的跨版本数据出口改造（已完成）：`generateRoutes` / `generateRoutesTemplate` 由「只回传源码」改为回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`），走**返回值**而非新增回调，`onCodeGenerated(code)` 签名保持不变。这两个函数与 `GenerateRoutesOutput` 都不在 `exports` 公开面（仅 `.` / `./react` / `./vue` / `./virtual`），外部使用者感知不到 —— 在此留痕是因为该出口已被 0.12.x 的 `preset` 元信息与 0.13.x 的浏览器快照预定复用，形状变化需在版本变更记录中可见。同时路由树序列化已归一到 `route-snapshot.ts`（`buildRouteSnapshot` / `toRoutesJson`），`log: 'json'` 的字段与书写顺序**逐字节不变**（inline snapshot 锁住），tree 侧展示用字段（如 `isRoot`）在投影时剔除、不进契约
 - HMR 基于 Vite `hotUpdate` 钩子实现（该钩子自 Vite 6 引入，官方计划在未来 major 移除 `handleHotUpdate`）；`package.json` 已声明 `peerDependencies`（`vite: ^6.0.0 || ^7.0.0 || ^8.0.0`，react-router / vue-router 为可选 peer），此前 `peerDependenciesMeta` 因缺少对应的 `peerDependencies` 而不生效
 - 每轮生成会先清除 `cachedRoutes` 上的 `lazyMode` 临时标记再由 `applyRouterLazyMode` 重新标记，避免增量重建时（用户移除 hydrateFallback 配置后）残留的 `'router'` 标记导致组件 import 缺失；回归测试见 `packages/test/__tests__/core/hydrate-fallback.test.ts`
 - 虚拟模块自引用支持：`lazy: true` 时生成代码含 `import { lazy, Suspense } from 'react'`，@vitejs/plugin-react 会将虚拟模块识别为 React 模块并注入 Fast Refresh 自引用（`import * as __vite_react_currentExports from "<模块自身路径>"`）；虚拟模块没有磁盘文件，`resolveId` 需接住该自引用（含 `?t=` 查询串与反斜杠路径形式，查询串在返回值中保留），`load` 同样按去查询串的 id 匹配，否则 dev 下报 "Failed to resolve import ... Does the file exist?"；`lazy: false` 生成代码无 react import、不触发该机制。回归测试见 `packages/test/__tests__/vite-plugin/resolve-self-import.test.ts`

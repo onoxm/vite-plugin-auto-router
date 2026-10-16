@@ -1,5 +1,49 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.11.0
+
+### Minor Changes
+
+- 755b38c: - 新增**目录级布局 `__layout__`**：在目录里放一个 `__layout__.tsx`（Vue 为 `__layout__.vue`）即可把该目录变成布局容器，外壳与页面拆成两个文件。`__layout__.tsx` / `__layout__.vue` 自此是**保留名**：此前该文件会被当作路径 `/__layout__` 的普通页面，现在改为布局容器、不再出现在生成的路由表里。
+  - 与 `type: 'wrap'` 的关键区别：`__layout__` **保留 index 层** —— 布局组件与 `__layout__.config.*` 的子树级字段落在容器节点，页面自身配置照常落在 index 子路由；`wrap` 会把页面的配置整份上提、吞掉 index 层。
+  - URL 段继承所在目录（`user/__layout__` → `/user`）；在分组目录（如 `(marketing)/__layout__`）下不占 URL 段，React 生成**无 `path` 的 pathless layout route**，Vue 生成 **`path: ''` 的容器**。分组目录布局可在配置里写 `path: '/user'` 显式指定 URL 段（效果等价于 `user/__layout__`）。
+  - pages 根目录的 `__layout__` 接替 `__root__` 成为根容器；与 `__root__` 并存会报错（`keepRoot: true` 时 `__root__` 保留为普通路由，不冲突）。顶层 `404` / `notfound` 嵌在根布局内。`__root__` 与 `keepRoot` 已标注 `@deprecated`，移除计划放到 0.12.0 之后。
+  - 新增校验：同一目录出现多个布局文件报错；布局配置里出现 `type` 报错；分组目录布局配置里出现 `[currentPath]` 报错。
+  - **`type: 'wrap'` 在 0.11.x–0.12.x 行为完全不变**（不告警、可继续使用），仅在类型上标注 `@deprecated`、README 中标注「不推荐用于新代码」并附迁移对照表；移除计划放到 0.12.0 之后。
+  - d523f08: 新增**路由分组 `(group)`**：目录名用括号包裹后，仅用于组织文件，**不占用 URL 段**。
+    - `order/(detail)/x` 与 `order/x` 得到**完全一致**的最终路径与树形 —— 建树、重复路径检测、`[currentPath]` 都只认剥掉分组段后的路径。分组可嵌套、可出现在任意层级。
+    - 分组对重复路径检测透明：`(a)/x` 与 `(b)/x` 都解析为 `/x`，会按既有规则抛出重复路径错误。
+    - **边角变化（本版本三处既有行为改动之一）**：此前 `(marketing)/pricing.tsx` 会生成字面 URL 段 `/(marketing)/pricing`，现在不再产生该段。另两处：`__layout__.tsx` / `__layout__.vue` 变为保留名（见上），以及下方 Patch Changes 的「生成产物形态变化」—— 叶子页面不再多套一层 index 子路由外壳。
+    - **分组内不能放 `404` / `notfound`**：`(marketing)/404.tsx` 会和顶层 `404.tsx` 一样解析到 404 路径，几乎总是误写，插件改为**直接报错**并定位到具体文件与分组名；普通子目录（如 `pages/user/404.tsx`）行为不变。
+    - 分组归属（`groupChain`）仅作内部元数据，供组内布局与预览使用（`log: 'tree'` 追加 `[group: a/b]`；`log: 'json'` 增加 `group` 字段），**不会**写进生成的 `routes` 数组对象字面量。
+
+- 新增**页面配置项 `asIndex`**：把**叶子**页面下推为其自身 `path` 下的 **index 子路由** —— `pages/about.tsx` 配 `about.config.ts` 里的 `{ asIndex: true }`，生成 `{ path: '/about', children: [{ index: true, element }] }`（Vue 为 `{ path: '/about', children: [{ path: '', component }] }`）。
+  - **产物形态按各框架原生规则**：React 的 index 子路由**没有 `path` 字段**（react-router 写作 `{ index: true }`），Vue 用 **`path: ''`** 表达 —— 由 adapter 翻译，配置入口与框架无关。
+  - **只对叶子页面有意义**：节点**确有子路由**时本就会拆（见下方 Patch Changes），此时 `asIndex` 不改变结果；写成 `false` 等同于未设置。
+  - **两处直接报错**（不静默忽略）：写在 `__layout__.config.*` 布局配置里，或与 `type: 'wrap'` 出现在同一页面配置里。
+  - React 的 `PageConfig` 把 `index` 加入 `Omit` 名单：此前能把 `index` 写进配置并原样透传成路由字段，是**绕过拆分**的野路子，现由 `asIndex` 正式取代。
+  - **顺带修正产物形态（React）**：有真子路由的页面此前生成的 index 子路由写作 `{ path: '', index: true, element }`，现按 react-router 规则去掉 `path: ''`（Vue 侧本就写作 `path: ''`，不受影响）。
+
+### Patch Changes
+
+- 4ea3a60: - 修复：页面源码里出现**带引号的正则字面量**（如 `/(?:from|import)\s*"(\/[^"]+)"/g`）时，该页面会被整体跳过。
+  - 根因：组件默认导出预检 `hasDefaultExportInContent` 只跳过字符串与模板字面量、不识别正则字面量。正则内部的三个 `"` 被当成字符串定界符，从第 3 个引号起的「字符串」会一路吞掉紧随其后的 `export default`，该文件因此被判为「无默认导出」并从组件列表剔除，产物里再也看不到这个页面。（受影响的是读组件内容的路径：React 应用走 `checkComponentExists` 预检；Vue 的组件过滤只看文件名，不受影响。）
+  - 修复：字符级扫描层新增 `skipRegexLiteral`，按「前一个有效记号」判据整体跳过一个正则字面量 —— 前面是运算符 / 分隔符 / 开括号，或 `return`、`typeof` 这类关键词之后才算正则开始；标识符、数字、`)`、`]` 之后按除号处理，`<` 之后同样按除号处理（否则 JSX 的 `</div>` 会被当成正则），`>` 只在构成箭头 `=>` 时才算（`() => /re/.test(x)`）。`hasDefaultExportInContent` 据此跳过正则，字符串扫描不再被正则里的引号带偏。
+  - 同一类盲区一并收敛到 `skipRegexLiteral`（同一个根因，只是落在别的扫描路径上）：
+    - `findMatchingBracket`：正则里的 `{}` `()` `[]` 会被当成配对字符、正则里的引号会停住字符串扫描，导致配对失败返回 -1；对象字面量、JSX 的 `{ expr }`、`minifyFunctionSource` 都走这个函数，一并受益。
+    - `readAnyExpression`：正则里的 `,` `;` 曾被当成表达式终止符（`() => await /a,b/` 会被截成 `/a`），箭头函数体取值随之错位。
+    - `scanTopLevel` 主循环：正则里的引号会被当成字符串定界符，而它找不到闭合引号时会直接 `break`，其后的 `export default` 与顶层声明再也扫不到。
+    - `parseArrowBody` 的兜底循环与 `parseAnyValue`：前者漏跳正则会越界扫过对象末尾，后者原先没有「正则字面量」这一取值分支 —— 结果都是**整个 config 解析失败并被静默丢弃**（`parseConfigContent` 返回 null，连 warning 都没有）。现在正则值以源码片段形式原样输出（如 `pattern: /[{]"/g`），`() => /re/.test(x)` 这类箭头表达式体也能正常取值。
+    - `scanStringAware`（`minifyFunctionSource` 压缩链路的逐字符扫描）：新增 `'/'` 扫描上下文，正则整体按「内容」透传 —— 此前 `() => /a  b/.test(x)` 会被压成 `/a b/`（匹配两个空格的正则换成了另一个正则），正则内部的 `{}` `()` 也不再被当成代码结构参与压缩与补分号判断。
+
+- f6273c5: - **生成产物形态变化**：叶子页面不再多套一层 index 子路由外壳 —— 只有节点**确有子路由**时才拆成「节点外壳 + index 子路由」。此前 `pages/about.tsx` 生成 `{ path: '/about', children: [{ path: '', index: true, element }] }`（Vue 为 `{ path: '/about', children: [{ path: '', component }] }`），现在直接生成 `{ path: '/about', element }`；`pages/user/index.tsx` 同理。
+  - 有真子路由的节点（如 `pages/user/index.tsx` + `pages/user/detail.tsx`）产物**不变**：页面配置照旧下推到 index 子路由，路径匹配结果也不变 —— 只是路由表少了一层无谓嵌套。
+  - 若你有代码在逐字节比对生成结果、或依赖「每个页面节点下必有 index 子路由」做二次处理，需要同步调整。
+- f6273c5: - 内部重构：路由树序列化归一 + 生成数据出口改造，**对外行为不变**。
+  - **序列化收敛为单一实现点**：`preview.ts` 的 `log: 'tree' | 'json'` 与本地 devServer 各自实现了一份路由树序列化，含三个同名同责函数（`isIndexRoute` / `resolveComponentName` / `countRoutes`）与各自的树遍历 —— 0.11.x 正在改路径解析（分组段剥离、布局节点合成、`path` 改名），两份实现必然漂移。现抽 `core/route-snapshot.ts` 承载这三函数与「快照构建 `buildRouteSnapshot` + json 投影 `toRoutesJson`」，`preview.ts` 只留渲染（tree 与 json 消费同一份快照）。`log: 'json'` 的字段与书写顺序**逐字节不变**，由一条 inline snapshot 锁住（tree 侧展示用的字段如 `isRoot` 在投影时剔除、不进契约）。
+  - **生成数据出口由「只回传源码」改为结构化返回值**：`generateRoutes` / `generateRoutesTemplate` 现回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`）—— 此前这些数据随生成结束即丢弃，0.12.x 的 `preset` 元信息与 0.13.x 的浏览器快照都取不到。**走返回值而非新增回调**：`onCodeGenerated(code)` 的签名保持不变，既有调用方零改动。
+  - **影响面**：上述两个函数、`GenerateRoutesOutput` 与 `onCodeGenerated` 都不在包的公开入口面（`exports` 仅映射 `.` / `./react` / `./vue` / `./virtual`），因此**外部使用者感知不到**。在此留档是因为该出口已成为 0.12.x `preset` 与 0.13.x 快照的**跨包契约**，它的形状变化需要留痕，避免 0.12.x 开工时无人知道它在 0.11.0 里刚变过。
+
 ## 0.10.7
 
 ### Patch Changes

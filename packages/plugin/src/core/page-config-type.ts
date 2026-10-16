@@ -12,15 +12,31 @@
  *              本文件刻意不 import 任何东西：`vite.config.ts` 的 afterBuild 要能廉价地取到它。
  */
 
-/** React 侧：配置字段继承自 React Router 的 `RouteObject` */
+/**
+ * React 侧：配置字段继承自 React Router 的 `RouteObject`
+ * @description `Omit` 名单刻意含 `'index'`：`index` 是 React Router 的**产物字段**
+ *              （`{ index: true }`），不是配置入口。留一个能写进去的口子是绕过拆分的
+ *              后门（写 `index: true` 会原样透传成路由字段），语义表达用 `asIndex`。
+ */
 export const REACT_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
-  Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+  Omit<
+    RouteObject,
+    'Component' | 'element' | 'children' | 'lazy' | 'index'
+  > & {
     /**
      * @deprecated \`'wrap'\` is superseded by a directory-level \`__layout__\`
      * file (\`__layout__.tsx\` / \`__layout__.vue\`). It keeps working unchanged
      * in 0.11.x–0.12.x and is planned for removal after 0.12.0. \`'single'\` is still valid.
      */
     type?: 'single' | 'wrap'
+    /**
+     * Treat this page as an index child of its own path.
+     * @description Emitted as \`{ path, children: [{ index: true, element }] }\` instead of
+     * a plain \`{ path, element }\`. Only meaningful for a **leaf** page — a page that already
+     * has child routes is split regardless. Setting it in a \`__layout__.config.*\` file or
+     * alongside \`type: 'wrap'\` throws.
+     */
+    asIndex?: boolean
   }
 >`
 
@@ -33,6 +49,14 @@ export const VUE_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
      * in 0.11.x–0.12.x and is planned for removal after 0.12.0. \`'single'\` is still valid.
      */
     type?: 'single' | 'wrap'
+    /**
+     * Treat this page as an index child of its own path.
+     * @description Emitted as \`{ path, children: [{ path: '', component }] }\` instead of
+     * a plain \`{ path, component }\`. Only meaningful for a **leaf** page — a page that already
+     * has child routes is split regardless. Setting it in a \`__layout__.config.*\` file or
+     * alongside \`type: 'wrap'\` throws.
+     */
+    asIndex?: boolean
   }
 >`
 

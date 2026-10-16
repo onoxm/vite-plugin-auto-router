@@ -1,303 +1,13 @@
 # ono-auto-router 路线图（未来计划）
 
 > 记录已规划、尚未实现的功能。按 minor 版本分组，只写「做什么、为什么、怎么做、验收标准」与待决策项，不写排期。
-> 现状基线见 `docs/project-summary.md`；待修问题见 `docs/plugin-optimization.md`。
-> 最近更新：2026-10-03
+> **已完成的内容不进本文档**：对外行为变化写 `packages/plugin/CHANGELOG.md`，内部改动与验证写 `docs/plugin-optimization.md`，现状基线写 `docs/project-summary.md`。
+> 最近更新：2026-10-17
 
-## 基线（v0.10.0）
+## 版本基线
 
-已经具备的能力，是下面两项计划的起点：
-
-- 约定式路由：`pagesDir` 目录层级直接映射 URL 层级，`[id]` 自动转 `:id`
-- 特殊页面：`home` → `/`、`__root__` → 全局根布局、`404` / `notfound` → 通配路由
-- 页面级配置：`xxx.config.{ts,tsx,js,jsx}` 的 default export，字段继承自 `RouteObject`（React）/ `RouteRecordRaw`（Vue），另有 `type: 'single' | 'wrap'`
-- `type: 'wrap'`：配置（loader / action / 守卫 / 错误边界）留在容器路由自身、**覆盖整棵子树**；默认的 `single` 会把它下推到 index 子路由，只在精确匹配该路径时生效。代价有两项：容器**必然占用一个 URL 段**，且容器由该目录的页面组件兼任 —— 这份配置整份上提到父节点，**`{ path: '', index: true }` 这一层随之不再生成**
-- 输出：虚拟模块 `virtual:onoxm-auto-router/{react|vue}`，导出 `routes`（`RouteObject[]` / `RouteRecordRaw[]`）与 `defineConfig`
-- HMR 基于 Vite `hotUpdate`，增量重建、零写盘
-
-由此暴露的能力缺口，正是 0.11.x ~ 0.13.x 的目标：
-
-| 缺口                                   | 表现                                                                                                                                                                                                                                                       |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 目录层级 == URL 层级，分组能力缺失     | 想把不同业务域放进同一个目录共享布局/权限时，只能在 URL 上硬塞一层                                                                                                                                                                                         |
-| 布局只能靠 `__root__` 或 `wrap` 父路由 | 前者全局唯一；后者要多占一个 URL 段，并且会把该目录的 **index 层一并吞掉** —— 缺少「不占 URL 段、又不牺牲页面配置的布局」                                                                                                                                  |
-| 导航无类型安全                         | `navigate('/order/detial')` 拼错只能运行时暴露、路径参数无约束。Vue 侧 vue-router 有官方的「类型化路由」机制，但缺一个生成 `RouteNamedMap` 的人；React 侧上游则完全没有这条路。两侧的落地方式不同（见 0.12.x），但**承载者都是可选增强包**，主包零新增依赖 |
-| 产物完全不可见                         | 「零写盘」意味着路由树、分组剥离、布局嵌套、`path` 改名后的最终路径全都只能靠推断 —— 而 0.11.x 恰好集中改动这些                                                                                                                                            |
-
----
-
-# 0.11.x — 路由分组 `(group)` + 目录布局
-
-## 目标
-
-引入两个**互相正交**的原语：
-
-| 原语                  | 回答的问题                           | 效果                       |
-| --------------------- | ------------------------------------ | -------------------------- |
-| 分组目录 `(group)`    | 这个目录要不要占用 URL 段？          | 不占，层级可嵌套           |
-| 布局文件 `__layout__` | 这个目录要不要一个包裹子路由的外壳？ | 要；目录级布局组件，可嵌套 |
-
-正交意味着四种组合都成立：都不要（现状）、只要分组、只要布局、两者都要。布局**不限于分组目录** —— `user/__layout__` 与 `(user)/__layout__` 分别对应「占 `/user` 段的布局」与「不占段的布局」。
-
-本版本有明确的落地动机：**让 `__layout__` 逐步替代 `type: 'wrap'`**。但要先说清一件事 —— **两者并不等价**，`wrap` 存在一处结构性的能力缺失（见下节），这不是换个写法就能补上的，也正因为如此才值得引入 `__layout__`。
-
-### `__layout__` 的定位：目录级布局组件
-
-对齐 Next.js 的 `layout`：`__layout__.tsx` 是**所在目录的布局组件**，渲染该目录下的子内容（React 用 `<Outlet />`，Vue 用 `<RouterView />`），目录层级就是布局的嵌套层级 —— 子目录的布局天然嵌在外层布局里。
-
-需要把「组件」与「配置」两件事拆开看：
-
-|                        | 职责                                                          | 现状                                    |
-| ---------------------- | ------------------------------------------------------------- | --------------------------------------- |
-| `__layout__.tsx`       | 提供外壳组件，并**声明**「这个目录有外壳」                    | 新增，对齐 Next.js layout               |
-| `__layout__.config.ts` | 配置（loader / action / 守卫 / 错误边界 / `handle` / `path`） | 沿用现有 `xxx.config.ts` 机制，同名配对 |
-
-**本版本 `__layout__` 只承担 `type: 'wrap'` 这一件事**：把「要不要包裹子路由」的**声明方式**，从配置字段改为**文件是否存在**。配置文件本身照旧存在、字段照旧生效，唯一的变化是 `__layout__.config.ts` 里不再写 `type: 'wrap'`（写了应忽略或报错）。
-
-不过要留意：**「只承担这一件事」不等于「产物与 `wrap` 相同」**。`wrap` 在承担这件事时会**吞掉该目录的 index 层**，而 `__layout__` 保留它 —— 这是本功能除「换个声明方式」之外的另一半价值，见下节。
-
-> 未来可能的方向（**不属于 0.11.x**）：把 `xxx.config.ts` 的字段逐步内联进 `__layout__` 文件本身，做成 Next.js 那种同文件导出配置。本版本**不做**这件事 —— 配置机制原样保留，迁移面越小越好。
-
-### 命名定为 `__layout__`
-
-| 候选             | 结论                                                                                                                                                                                   |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout`         | ✗ 今天 `layout.tsx` / `layout.vue` 是**普通页面**（React 看默认导出，Vue 看直接子 `.vue` 或嵌套 `index.vue`），重定义为布局会让已有同名页面**静默消失且不报错**                        |
-| **`__layout__`** | ✅ 与 `__root__` 成对，构成「保留名」家族。`__root__` 用双下划线正是为了避开 `root` 这类常见词，`layout` 同理；现实中不会有人把页面命名成 `__layout__`，因此可安全默认启用、不需要开关 |
-
-采用 `__layout__` 后只剩一条影响（可接受，但要写进 CHANGELOG）：今天 `__layout__.tsx` 会被当作路径 `/__layout__` 的页面，改后该路由消失。
-
-⚠️ `(group)` 则是另一回事，它是**实打实的 URL 变更**：名为 `(group)` 的目录今天产生字面路径 `/(group)/x`，改为分组后该段消失。现实中几乎不可能有人这么命名，但不能默认「一定没事」，升级说明需要点明。
-
-## `wrap` 与 `__layout__`：差在「该目录的 index 层」
-
-### 先看清 `wrap` 在做什么
-
-`type: 'wrap'` 常被理解成「能包裹子路由」，但默认的 `single` 同样会生成容器。真正的差别在**配置落在哪一层**（`route-tree.ts` 的 `processSingleRoute`）：
-
-|              | `single`（默认）                                                                           | `wrap`                                                               |
-| ------------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| 生成形态     | `{ path: '/user', children: [{ path: '', index: true, loader, element: <PagesUser /> }] }` | `{ path: '/user', element: <PagesUser />, loader, children: [...] }` |
-| 配置归属     | 下推到 index 子路由                                                                        | 留在容器路由自身                                                     |
-| 语义         | loader / action 只在**精确匹配 `/user`** 时触发                                            | loader / action / 守卫 / 错误边界**覆盖整棵子树**                    |
-| index 子路由 | **存在**                                                                                   | **消失**                                                             |
-
-前三行是 `wrap` 的设计意图 —— 把数据加载与守卫的作用域提到整棵子树，这本身完全成立。问题出在第四行：它是 `wrap` 的结构性代价，也是 `__layout__` 真正值得引入的理由。
-
-### `wrap` 缺的那一层
-
-`wrap` 的容器由该目录的页面组件兼任，父节点的 `element` 被页面占据，于是该目录的配置**整份上提到父节点** —— `{ path: '', index: true, ... }` 这一层不再生成，「精确匹配该路径时生效的那份配置」因此失去载体：
-
-- 页面自身的 loader 被迫升格为子树级 loader，`/user/*` 下所有子路由都会跟着跑一遍
-- `index: true` 这个字段本身无处可写
-- 外壳与页面被绑成同一个组件，拆不开
-
-### `__layout__` 补上这一层
-
-`__layout__` 把容器独立成一个节点，让两层配置各归各位：
-
-```tsx
-// user/__layout__.tsx + user/index.tsx + user/settings.tsx
-{
-  path: 'user',
-  element: <UserLayout />,        // ← __layout__.tsx
-  ...layoutConfig,                // ← __layout__.config.ts：子树级，/user/* 全跑
-  children: [
-    { path: '', index: true, element: <PagesUserIndex />, ...indexConfig },  // ← index.tsx / index.config.ts：精确匹配级
-    { path: 'settings', element: <PagesUserSettings /> }
-  ]
-}
-```
-
-**布局的 loader / 守卫作用于整棵子树，页面的 loader 只在精确访问 `/user` 时触发** —— `wrap` 只能二选一，`__layout__` 两层都有。这就是「功能不完全相等」的具体所在。
-
-### 迁移对照
-
-```
-迁移前
-  src/pages/user/index.tsx           # 页面兼外壳，渲染 <Outlet />
-  src/pages/user/index.config.ts     # { type: 'wrap', loader, ... }  ← 配置被迫上提为子树级
-
-迁移后
-  src/pages/user/__layout__.tsx          # 外壳独立成文件
-  src/pages/user/__layout__.config.ts    # 子树级配置写这里（去掉 type 字段）
-  src/pages/user/index.tsx               # 页面回归纯页面
-  src/pages/user/index.config.ts         # 精确匹配级的页面配置写这里（可选）
-```
-
-迁移动作：把外壳组件从 `index.tsx` 移到 `__layout__.tsx`，把原本「因为 `wrap` 而被迫上提」的配置移到 `__layout__.config.ts` 并删掉 `type` 字段；页面自己的配置留在 `index.config.ts`。
-
-这也是 `__layout__.config.ts` **必须存在**的原因 —— 布局层需要一个安放子树级配置的地方。
-
-### 能力对照
-
-| 能力                 | `wrap`                           | `__layout__`                           |
-| -------------------- | -------------------------------- | -------------------------------------- |
-| 子树级 loader / 守卫 | 支持（配置在父节点）             | 支持（`__layout__.config.ts`）         |
-| 精确匹配级的页面配置 | **无载体**（index 层被吞掉）     | `index.config.ts` 落在 index 子路由    |
-| 外壳与页面是否可拆   | **不可拆**（同一组件）           | 可拆（`__layout__.tsx` / `index.tsx`） |
-| 外壳是否占 URL 段    | **必然占一段**                   | 占段（`user/`）或**不占**（`(user)/`） |
-| 无页面文件时的纯外壳 | **做不到**（配置只能挂在页面上） | 可以（只放 `__layout__.tsx`）          |
-
-**`wrap` 的每一项能力 `__layout__` 都能覆盖，且额外补上 index 层、组件拆分、不占段与纯外壳** —— 这是它值得作为替代方案的依据。但要注意：**两者的产物结构并不相同**（`__layout__` 多一层 index 子路由），迁移不是逐字段映射。
-
-### `path` 改名能力照旧保留
-
-`xxx.config.ts` 的 `path` 是**路由改名**字段，不是「额外加一层段」：`a.tsx` 默认得到 `/a`，配置 `path: '/b'` 后该路由变成 `/b`；也支持 `[currentPath]` 占位符（`'[currentPath]/v2'` 把 `/user` 改成 `/user/v2`）。README 已按此文档化。
-
-既然 `__layout__` 只替换 `type`，这个字段必须**原样保留**在 `__layout__.config.ts` 上 —— 否则迁移就不是等价替换，依赖 `path` 改名的 `wrap` 项目会断。
-
-这条链路已经现成，但要看清它的**触发位置**：`replacePaths` 是整条管道的**最后一步**（`packages/plugin/src/core/generator.ts` 是 `replacePaths(formatRoutes(...))` 的形态；⚠️ 2026-10-03 校订：原文此处另列的 `react-core/router/autoRouter/getRoutes.ts` 与 `vue-core/router/autoRouter/createRoutes.ts` 已随 `react-core` / `vue-core` 两个无插件参考实现包一起被删除，仓库中不再存在），排在**建树与重复检测之后**。由此得到三条必须守住的约束：
-
-1. **改名不参与建树**：`buildTreeStructure` 按目录名推导的 path 找父子关系（`route-tree.ts:63`），`replacePath` 只在最后改写节点自身的 path。父子关系建立在**原名**上，改名不会重排树。
-2. **子路由自动跟随**：建树后子节点存的是相对段（`route-tree.ts:96` 的 `currentRoute.path = pathParts[pathParts.length - 1]`），父节点改名后子路径自然变成 `/b/...`，无需额外处理 —— 这也解释了为什么 `wrap` 今天能靠 `path` 改名而不碰子路由。
-3. **改名引发的冲突检测不到**：重复检测跑在改名之前（`assertNoDuplicatePaths` 比对的是目录名推导的 path）。若两条路由通过 `path` 改成同一个值，插件不会报错，只能等 React Router / vue-router 在运行时报。这是**既有行为**，0.11.x 不改，但要在 README 点明，避免用户在 `(a)/x` + `(b)/x` + `path` 组合下踩坑。
-
-对**分组目录**的布局要单独说一句：它没有目录名派生的 path，此时配置里的 `path` 等于**显式指定一个 URL 段**（`(user)/__layout__.config.ts` 写 `path: '/user'`，效果等价于 `user/__layout__`）。这是个有用的逃生口；但 `[currentPath]` 占位符在无派生路径时会退化成空串，建议**直接报错**而不是静默拼接。
-
-### 弃用节奏（逐步替换）
-
-- 0.11.x **不动** `type: 'wrap'`：继续可用、不告警、行为不变，老项目零改动
-- 同版本 README 把 `wrap` 标注为「不推荐用于新代码」，并附迁移对照表
-- `__layout__.config.ts` 里写 `type` 应被忽略或直接报错 —— 「要不要外壳」已由 `__layout__.tsx` 是否存在决定，配置不再表达这件事；也避免用户误以为能 `type: 'single'` 把布局变回普通页面
-- **不在 0.11.x 移除 `wrap`**：0.10.0 刚删掉 6 个选项，短期内再删会让人不敢升级。移除时机放到 0.12.0 之后，按届时的使用情况评估
-- 能力对照用**测试**锁死。**不要**断言两者的路由结构相同 —— 它们本来就不该相同（`__layout__` 多一层 index 子路由）。应断言的是：布局配置落在容器节点、页面配置落在 index 子路由、外壳与页面分属两个组件，且 `wrap` 的五项能力在 `__layout__` 下都有对应产物
-
-## 语法约定（提案）
-
-```
-src/pages/
-├── __root__.tsx                  # 全局根布局（现有能力，不变）
-├── (marketing)/                  # 分组目录：不占 URL 段
-│   ├── __layout__.tsx            # 组合用法：不占 URL 段的布局
-│   ├── pricing.tsx               # → /pricing
-│   └── (legal)/                  # 嵌套分组
-│       ├── __layout__.tsx        # 内层布局，嵌在外层布局里
-│       └── terms.tsx             # → /terms
-├── user/                         # 普通目录：占 URL 段
-│   ├── __layout__.tsx            # 布局路由，path = /user
-│   ├── __layout__.config.ts      # 子树级 loader / 守卫 / handle
-│   ├── index.tsx                 # → /user（可选；有它才会生成 index 子路由）
-│   ├── index.config.ts           # 仅精确匹配 /user 时生效的配置（可选）
-│   └── settings.tsx              # → /user/settings
-└── 404.tsx
-```
-
-React 生成的树形：
-
-```tsx
-children: [
-  // 普通目录的布局：自带 URL 段
-  {
-    path: 'user',
-    element: <UserLayout />,
-    loader: userLoader,
-    children: [
-      { index: true, element: <UserIndex />, ...indexConfig },   // 页面自身配置落在这一层
-      { path: 'settings', ... }
-    ]
-  },
-
-  // 分组目录的布局：不占 URL 段
-  {
-    // 无 path → React Router 的 pathless layout route
-    element: <MarketingLayout />,
-    children: [
-      { path: 'pricing', ... },
-      {
-        element: <LegalLayout />,        // 嵌套分组
-        children: [{ path: 'terms', ... }]
-      }
-    ]
-  }
-]
-```
-
-Vue 侧：**不占段**的布局对应 `{ path: '', component: MarketingLayout, children: [...] }`（子路由 path 需为相对路径，现有 root children 的处理逻辑——404 子路由去掉前导斜杠——可复用）；**占段**的布局是 `{ path: 'user', component: UserLayout, children: [{ path: '', component: UserIndex }, ...] }` —— 注意 vue-router 没有 `index` 概念，精确匹配 `/user` 靠的是空 `path` 的默认子路由，**index 层的保留在 Vue 侧是另一种写法**。两者都**必须实机跑通 vue-test** 再定稿。
-
-## 与现有能力的边界
-
-| 能力           | URL 段                             | 数量限制         | 作用范围                              | 备注                         |
-| -------------- | ---------------------------------- | ---------------- | ------------------------------------- | ---------------------------- |
-| `__root__`     | 无                                 | 全局唯一         | 所有路由                              | 现有                         |
-| `type: 'wrap'` | **有**                             | 不限             | 自身子路由，**吞掉该目录的 index 层** | 现有，拟由 `__layout__` 替代 |
-| `(group)`      | 无                                 | 不限、可嵌套     | 组内路由                              | 新增                         |
-| `__layout__`   | **继承所在目录**（分组目录下则无） | 每个目录至多一个 | 所在目录的子路由，**保留 index 层**   | 新增，支持配置文件           |
-
-## 实现要点（对应现有代码）
-
-- **路径剥离**：`route-paths.ts` 的 `getRawPathFromConfig` 剥掉 `pagesDir` 前缀后，需过滤掉 `(...)` 目录段（`/order/(detail)/x` → `/order/x`）。目录名互为前缀的问题已在 `plugin-optimization.md` **P1-7** 修复（`route-paths.ts` 改按路径段边界剥离），此处无需再改。
-- **分组链解析**：从原始路径中识别 `(name)` 段，产出「分组链」挂在路由对象上（如 `groupChain: string[]`）。布局文件本身不产生分组段，只继承所在目录的分组链。
-- **布局识别与配置配对**（替代 `wrap` 的关键）：
-  - 把 `__layout__` 当作特殊页面参与扫描（沿用现有判定：React 看默认导出，Vue 看 `.vue` / 嵌套 `index.vue`），但**不生成自己的路由条目**，而转为所在目录的容器节点
-  - 配置文件走现有配对机制自动生效：`__layout__.config.ts` ↔ `__layout__.tsx`（`__layout__` 是非 index 文件名，`formatPageModule` / `getCompPathFromConfig` 的同名配对天然可用）
-  - **产物构造：不要映射到 `wrap` 分支。** `wrap` 分支会把页面的 `extraProps` 整份上提到父节点 —— 那正是 index 层消失的原因。正确做法是**走 `single` 逻辑生成（页面配置照常下推成 index 子路由），再给父节点补上布局的 `element` 与布局配置**。这是与 `wrap` 最本质的实现差异，也是本功能全部价值的来源
-  - 两层配置的归属必须分死：`__layout__.config.ts` 的字段（子树级）落在**容器节点**，`xxx.config.ts` 的字段（精确匹配级）沿 `single` 落在 **index 子路由**。两者可以同时存在、互不覆盖
-  - 布局组件需进入 `generateReactImportList` / `generateReactComponentList` 的 import 生成范围（否则生成的 JSX 会引用未导入的组件）；它不在 `cachedRoutes` 的常规路径里，需要单独通道
-- **`path` 改名复用（无需新代码）**：`createBaseRoutes` 已把配置里的 `path` 抽成 `replacePath`（`routes-builder.ts:132` 的 `const { path: replacePath, ...rest } = page`），由 `replacePaths`（`route-transforms.ts`）在管道末段应用。布局节点只需照常带上 `replacePath` 即可，`[currentPath]` 占位符一并继承。注意别在布局分支里把 `path` 下推成 index 子路由 —— 改名必须落在容器节点自身，否则子路由的相对路径拼接会错。
-- **建树**：`route-tree.ts` 的 `buildTreeStructure` 按 `path.split('/')` 找父路由，而分组节点没有 `path`、进不了 path 索引：
-  - A：建树时用「虚拟 path」（`/(marketing)/pricing`）参与索引，输出阶段由 `processSingleRoute` 剥掉 `(...)` 段
-  - B：先按分组链预分组，每组内部走现有建树逻辑，最后把布局节点插到组根
-  - **倾向 A**，改动集中在建树/输出两处。两个易踩点：① 分组没有页面文件、不会自然出现在扁平数组里，必须**额外合成**分组节点，否则 `routeMap.get('/(marketing)')` 取不到父节点、子路由会被误挂到顶层；② `assertNoDuplicatePaths` 若比对虚拟 path，会**漏掉** `(a)/x` 与 `(b)/x` 的冲突 —— 重复检测必须放在剥离分组段之后、用最终 path 做
-  - **普通目录（占段）的 `__layout__` 不走虚拟 path** —— 建树沿用现有逻辑，产物是 `single` 形状加上父节点的 `element` 与布局配置，改动面小 —— 建议**先只做这一半**：它就能支撑 `wrap` 迁移，风险最小；分组那一半随后加
-- **`routes-builder.ts`**：`normalizePath` / `replaceBracketsWithColon` 之后新增分组段过滤；`isRoot` 判定不受影响。
-- **模板与类型**：`templates.ts` / `src/virtual.d.ts` 若需新增字段需同步；`preview.ts` 的 `log: 'tree'` 输出要能显示布局与分组节点。
-- **HMR**：目录新增/删除/重命名走现有 `hotUpdate` 增量路径；`configImportOwners` 按文件记录，不受目录重命名影响。
-- **校验与报错**（给出可读信息）：
-  - 同一目录出现多个布局文件（如 `__layout__.tsx` 与 `__layout__.vue` 并存）
-  - 布局配置文件里出现 `type` 字段 → 忽略或报错（「要不要外壳」已由 `__layout__.tsx` 是否存在决定，配置不再表达这件事）
-  - **分组布局**的配置文件里出现 `[currentPath]` 占位符 → 报错（无目录名派生的 path，占位符会退化成空串）
-  - **顶层 `pagesDir` 根目录出现 `__layout__`** → 与 `__root__` 职责重叠，建议报错
-  - `(order)/x` 与 `order/x` 同时存在 → 最终 path 冲突，生成期就报错，不要把 React Router 的重复 path 错误抛给用户
-  - 分组内的 `404` / `notfound` 语义需明确（建议：仅顶层有意义，组内按普通页面处理并告警）
-  - `keepRoot: true` 时分组 / 布局与 root 的交互
-
-### 顺带事项：归一「路由树序列化」（**已完成，2026-10-15**）
-
-`core/preview.ts` 的 `log: 'tree' | 'json'` 与 `E:\desktop\devServer\` 的 `transform.ts` **各自实现了一份路由树序列化**，且有三个同名同责函数（`isIndexRoute` / `resolveComponentName` / `countRoutes`）。
-
-本版本正在改路径解析（分组段剥离、布局节点合成、`path` 改名），两份实现必然漂移。建议在本版本内顺手归一：把序列化提取成共享模块，合并数据结构（`ExplorerData` 基本是 `RoutesJsonOutput` 的超集），让终端输出与浏览器端点吃同一份结果。
-
-改动量很小（合并结构 + 删掉重复函数），但它是 0.13.x 能低成本接入的前提 —— 否则届时要先重新对齐一批已变动过的内部 API。详见本文末 0.13.x 一节。
-
-**落地结果（2026-10-15）**：序列化归一到新模块 `core/route-snapshot.ts`，成为 `countRoutes` / `isIndexRoute` / `resolveComponentName` 与「快照构建 `buildRouteSnapshot` + json 投影 `toRoutesJson`」的**唯一实现点**；`preview.ts` 的 tree 与 json 改为消费**同一份快照**（json 先投影成契约子集，输出**逐字节不变**）。**跨版本数据出口一并改造完**：`generateRoutes` / `generateRoutesTemplate` 现回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`），0.12.x 的 `preset` 与 0.13.x 的浏览器快照共用同一出口。`ExplorerData` 的超集字段（`virtualCode`、每节点 `sourcePreview` / `pageConfig` / `depth` / `isRoot`）待到 0.13.x 落地时在 `RouteSnapshot` 上扩展即可 —— 数据层已就位，无需再对齐内部 API。记录见 `plugin-optimization.md` 的 **P9**。
-
-### 产物形态收尾：叶子页面不再多套 index 子路由外壳（**已完成，2026-10-16**）
-
-`processSingleRoute`（`packages/plugin/src/core/route-tree.ts`）过去**无条件**把每个带配置的页面节点拆成「节点外壳 + index 子路由」，于是没有子路由的页面也生成 `{ path: '/about', children: [{ path: '', index: true, element }] }`。这层外壳在产物里是**永久**的 —— 拆完之后外壳节点已不再持有组件，`removeEmptyChildren` 判定「无组件且 children 非空」正是它要保留的形状，不会把它折回去 —— 纯属多一层嵌套。
-
-现改为**只在节点确有子路由时才拆**（`children?.length`）：叶子页面直接把页面配置留在节点自身（`{ path: '/about', element }`，Vue 为 `{ path: '/about', component }`），有真子节点的节点产物**逐字节不变**。这一步之所以能删掉，是因为三条依赖都不靠它：`applyLayouts` 跑在拆分**之前**的扁平阶段、直接从节点读 `componentKey` 塞进容器 index 子路由；`buildTreeStructure` 只按 `path` 前缀挂载、只看父节点是否存在；`wrapGroupLayouts` / `hoistIntoGroup` 只搬位置、从不加子节点。（`handleRootRoute` 里的首页本就写成内联形态 `{ ...homeRoute, index: true }`，从不走拆分 —— 改动后内部才自洽。）
-
-**验收**：① 三场景（叶子 / 有真子节点 / 不占段分组容器成员）× React、Vue 两侧各有产物断言（`routes.test.ts` 新增「路由产物形态」一节）；② 新增**建树阶段不变式**跨夹具校验 —— 带组件字段且 `children` 非空的节点，除 `isLayout` / `type: 'wrap'` / `isRoot` 三类豁免外**必须**含 index 子节点。该不变式必须钉在 `processSingleRoute` 的产物上，不能钉在最终产物：`isLayout` / `type` 在下发模板前就被剥掉，届时无法区分「该拆没拆」与「本就是豁免形状」。漏拆是**静默**失败 —— 页面会被当布局渲染在子路由前缀上（Vue 侧还要求页面自带 `<router-view/>`），不会报错。另配一条对照用例：手动摘掉豁免标记后识别器立刻判违规，证明断言有判别力。
-
-**记录**：`docs/plugin-optimization.md` 的 **P10**。
-
-## 验收标准
-
-- 单测覆盖：分组路径剥离、嵌套分组、分组 + 布局、**普通目录布局（占段）**、**布局 + `path` 改名（含 `[currentPath]`）**、分组 + `type: 'wrap'`、无布局的分组、分组内叶子与深层子路由混合、上述各类冲突报错
-- **分层归属测试**（原「金标等价测试」已废弃 —— 两者结构本就不该相同）：断言布局配置落在容器节点、页面配置落在 index 子路由（**叶子页面则落在节点自身**）、外壳与页面是两个组件，且 `wrap` 的五项能力在 `__layout__` 下均有对应产物
-- fixture：`apps/react-test` 与 `apps/vue-test` 各加一组 `(group)` + 布局示例；建议再各挑一个现有 `wrap` 页面**实迁一次**，作为迁移参考实现
-- 现有 44 个测试文件全绿（core 15 / parser 10 / utils 13 / vite-plugin 5 / scripts 1），`apps/*` 4 个示例行为不变
-- README 中英双语各补一节，`wrap` 段加弃用提示与迁移对照表
-
-## 待决策
-
-已定：
-
-- 命名为 `__layout__`；定位是**目录级布局组件**（对齐 Next.js layout），目录层级即布局嵌套层级
-- 布局**不限于**分组目录（这是替代 `wrap` 的前提）
-- **替代 `wrap` 的理由是能力缺口而非命名**：`wrap` 会把该目录的 index 层一并吞掉 —— 页面配置失去载体、外壳与页面无法拆开、容器必然占用 URL 段、没有页面文件就无处声明。`__layout__` 补齐这四项。因此两者的产物结构**并不相同**，迁移不是逐字段映射
-- **本版本 `__layout__` 只承担 `type: 'wrap'` 一件事** —— 把「要不要外壳」的声明从配置字段改为文件存在性；`xxx.config.ts` 机制保留，`__layout__.config.ts` 照旧存在、字段照旧可用。但它**承担得比 `wrap` 完整**：`wrap` 会吞掉该目录的 index 层，`__layout__` 保留它，因此**不是等价替换**
-- **配置文件里的 `path` 保留改名能力**（含 `[currentPath]`），与 `wrap` 完全一致；分组布局下 `path` 转为「显式指定 URL 段」
-- **0.11.x 保留 `type: 'wrap'`**：继续可用、不告警、行为不变，只做弃用标注；移除放到 0.12.0 之后按使用情况评估
-- 把 `xxx.config.ts` 的字段内联进 `__layout__` 文件是**未来方向**，本版本不做
-
-仍需决定：
-
-1. **根目录是否允许 `__layout__`**：它与 `__root__` 职责重叠。倾向禁止 + 报错。
-2. **是否提供开关**：采用 `__layout__` 后基本不需要。倾向不提供 —— 0.10.0 刚删了 6 个选项，不该再加回来。
-3. **`404` 与布局的交互**：顶层 `404` 现在嵌套在 `__root__` 下；若同层还有 `__layout__`，是嵌进布局还是与布局平级？
-4. **Vue 空 path 父路由的嵌套表现**：需实机验证后再定稿语法细节。
+- **0.11.0（`__layout__` + `(group)` + `asIndex`）已定稿**：能力与现状见 `docs/project-summary.md`；对外用法与 `wrap` → `__layout__` 的迁移对照见 `packages/plugin/README.md` / `README.zh-CN.md`；对外行为变化见 `packages/plugin/CHANGELOG.md` 的 0.11.0 段；内部改动与验证见 `docs/plugin-optimization.md` 的 **P9**（路由树序列化归一 + 数据出口改造）、**P10**（叶子页面不再多套 index 子路由外壳）与 **P11**（页面配置项 `asIndex`）
+- `__root__` / `keepRoot` / `type: 'wrap'` 已弃用，行为在 0.11.x–0.12.x 保持不变；`wrap` 的移除排在 0.12.0 之后按使用情况评估
 
 ---
 
@@ -363,20 +73,20 @@ navigate(-1) {/* 数字重载保留 */}
   - `@onoxm/auto-router-preset-react` —— 导出 `preset()` 与增强版 `Link` / `useNavigate`；运行时**真的要** `import react-router`
   - `@onoxm/auto-router-preset-vue` —— 只导出 `preset()`；**无运行时代码、无消费者入口**，产物只有 `.d.ts`
   - 主包（`@onoxm/vite-plugin-auto-router`）只多一个**类型专属**子路径 `./preset` 用来导出契约类型，**零新增运行时依赖、不认识增强包**。⚠️ 该出口本身是**暂住的**：契约形状可能随 1.0 前的包拆分迁移，不要在 README 里当作稳定公开 API
-  - **依赖方向是反的**：增强包 `import type` 主包契约，主包对增强包零引用。因此「主包硬依赖子包」那条排除理由**不适用**，详见「发布形态」节的新增小节
+  - **依赖方向是反的**：增强包 `import type` 主包契约，主包对增强包零引用。因此「主包硬依赖子包」那条排除理由**不适用**
   - **为什么不做成主包子路径**：增强包必须写 `import { Link } from 'react-router'` 的真实代码，而主包全仓对 `react-router` **只有 `import type` 与生成字符串**（`src/virtual.d.ts`、`core/templates.ts` 的 `routeTypeSource`）。所以主包能一份 JS 共用 `.`/`./react`/`./vue`，增强包不能 —— 合并成一个包会让**每个 Vue 用户的依赖树上出现「未满足的可选 peer」**
 - **触发方式**：`preset` 由用户显式传给主插件，**不传就不生成任何类型产物**。这比「无条件在 `configResolved` 里写盘」干净 —— 不需要类型增强的项目不该凭空长出 `.onoxm/`
-- **为什么 React 侧必须是独立入口、不能进主包根入口**：它在运行时要 `import react-router`，而后者在主包是**可选 `peerDependencies`**。静态重导出不可条件化，一旦放进 `.` 或 `./react`，没装 react-router 的使用者会在加载该入口时直接崩 —— 与 UnoCSS 把可选 peer 藏在 `unocss/astro` 子路径后面是同一个机制，详见「发布形态」节。**本版本把这个机制再推进一层：可选 peer 藏在独立包后面，而不是独立子路径后面**
+- **为什么 React 侧必须是独立入口、不能进主包根入口**：它在运行时要 `import react-router`，而后者在主包是**可选 `peerDependencies`**。静态重导出不可条件化，一旦放进 `.` 或 `./react`，没装 react-router 的使用者会在加载该入口时直接崩 —— 与 UnoCSS 把可选 peer 藏在 `unocss/astro` 子路径后面是同一个机制。**本版本把这个机制再推进一层：可选 peer 藏在独立包后面，而不是独立子路径后面**
 
 ## `to` 的三种形态与类型安全的分层
 
 三形态的**补全来源是同一份类型产物**（路由元信息），所以「两种形态都有提示」并不意味着成本翻倍。
 
-| 形态       | 写法                                                  | 能得到什么                                        | 参数级安全                |
-| ---------- | ----------------------------------------------------- | ------------------------------------------------- | ------------------------- |
-| ① 字符串   | `to="/order/detail/42"`                               | 路径补全 + 动态段用 `` `${string}` `` 模板约束    | ✗ 只能到「前缀对 + 有值」 |
-| ② 路径对象 | `to={{ path: '/order/detail/[id]', params: { id } }}` | `path` 补全 + `params` 的**键与类型由 path 推导** | **✓**                     |
-| ③ 命名对象 | `to={{ name: '…', params: { id } }}`                  | 同上，且与 `path` 改名解耦                        | **✓**                     |
+| 形态       | 能得到什么                                        | 参数级安全                |
+| ---------- | ------------------------------------------------- | ------------------------- |
+| ① 字符串   | 路径补全 + 动态段用 `` `${string}` `` 模板约束    | ✗ 只能到「前缀对 + 有值」 |
+| ② 路径对象 | `path` 补全 + `params` 的**键与类型由 path 推导** | **✓**                     |
+| ③ 命名对象 | 同上，且与 `path` 改名解耦                        | **✓**                     |
 
 **为什么必须有两种对象形态**：字符串形态下「参数级类型安全」有硬上限 —— 动态段只能靠模板字面量约束到 `` `/order/detail/${string}` ``，而大多数路由的参数没有固定取值域，给不出真实约束。要参数级收窄，就必须有一个能**单独承载 `params` 的结构** —— 这正是 vue-router 为什么把对象形态与 `params` 一起设计。
 
@@ -444,11 +154,7 @@ vue-router 的命名形态依赖 `RouteNamedMap` 的 key（即路由名），而
   - `names`：路由名（取值规则见「命名形态」），供 Vue 的 `RouteNamedMap` key 与 React 的 `{ name }` 形态
   - ⚠️ **这份元信息必须是管道最末端的产物**：已剥掉 `(group)` 段、**已应用 `path` 改名（`replacePath`）**、已去重、已排除 404 通配。若取自改名之前的中间结果，`user/index.config.ts` 里写了 `path: '/users/v2'` 的项目，补全里会显示 `/user` 而真实路由是 `/users/v2` —— 类型安全反而**引导用户写错的路径**。类型清单必须与运行时路由同源，并复用 0.11.x 定稿后的同一套解析逻辑，**不要另写一份**。
   - ⚠️ **路径模式的语法要选一种并对齐**：插件对外是 `[id]`（`replaceBracketsWithColon` 转成 react-router 的 `:id`），vue-router 内部用 `:id`。建议**对外一律 `[id]`**（与目录名、README 一致），生成给 vue-router 的 `RouteRecordInfo.path` 时再转 `:id`，避免用户看到两套语法。
-- **为什么 React 侧必须自带封装（不能用模块增强替代）**：曾考虑「不导出新组件，直接 `declare module 'react-router'` 给 `to` 收窄」，核实 react-router 7.18.2 后**不可行** —— 与 Vue 侧刚好相反（vue-router 留了 `TypesConfig` 这个空 interface 作增强点）：
-  - `To` 是 **type alias**（`type To = string | Partial<Path>`）—— **类型别名不参与接口合并**，所以 `to` 的字符串分支根本收不窄
-  - `Path.pathname` 虽是 interface 属性，但同名不同类型的合并会直接报错
-  - `NavigateFunction` 是 interface，且官方**文档化了增强用法**（`useNavigate` 的 JSDoc 里有示例），但那是为了改**返回类型**（`void` 与 `Promise<void>` 的取舍）；接口合并的语义是**追加重载**，新增的 `(to: RoutePath, ...)` 会排在原有 `(to: To, ...)` 之后，而后者接受任意字符串 —— 结论仍是收不窄
-  - 所以**增强版 `Link` / `useNavigate` 是必需的，不是可选糖**：只有自己声明 `to` 的类型才可能收窄。**这条不对称由上游设计决定，不是本插件的取舍** —— 对接 react-router 时不能假设它像 vue-router 一样可增强
+- **为什么 React 侧必须自带封装（不能用模块增强替代）**：曾考虑「不导出新组件，直接 `declare module 'react-router'` 给 `to` 收窄」，核实 react-router 7.18.2 后**不可行** —— `To` 是 **type alias**（类型别名不参与接口合并）、`Path.pathname` 虽可合并但同名不同类型会直接报错、`NavigateFunction` 的接口合并语义是**追加重载**（新增签名会排在接受任意字符串的原签名之后），三条都收不窄 `to`。所以**增强版 `Link` / `useNavigate` 是必需的，不是可选糖**：只有自己声明 `to` 的类型才可能收窄。**这条不对称由上游设计决定，不是本插件的取舍** —— 对接 react-router 时不能假设它像 vue-router 一样可增强
 - **封装实现（React 侧）**：类型层收窄 + 一层薄运行时的 `resolveTarget(to)`：
   - 字符串与原生 `{ pathname, search, hash }` —— **原样透传**，零转换
   - 插件式对象（`{ path, params }` / `{ name, params }`）—— 先解析成字符串再交给 react-router：按 `patterns` 把 `[id]` 段替换为 `params` 值（需 URL 编码），再拼 `query` / `hash`；`{ name }` 形态则经 `names → path` 映射找到模式后同样解析
@@ -723,8 +429,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 ## 实现要点
 
-- **数据层归一（前置条件）**：**已完成（2026-10-15）**—— 见 0.11.x 的「顺带事项」。序列化已收敛到 `core/route-snapshot.ts`（快照 + 投影），本功能只剩「中间件 + 模板」；届时在 `RouteSnapshot` 上补超集字段（见上表「独有」列）即可。
-- **数据通道**：**已完成（2026-10-15）**—— `generateRoutes` / `generateRoutesTemplate` 现回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`），不再是 `void` + 只回传 `code` 的回调。
+- **前置条件（均已闭环，2026-10-15，见 `docs/plugin-optimization.md` 的 P9）**：序列化已收敛到 `core/route-snapshot.ts`（快照 + 投影）；`generateRoutes` / `generateRoutesTemplate` 已回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`）。本功能只剩「中间件 + 模板」，届时在 `RouteSnapshot` 上补超集字段（见上表「独有」列）即可
 - **集成点**：`vite-plugin/createPlugin.ts` 的 `configureServer`（现只有 `devServer = server`，供 HMR 用）。快照的暂存挂到 `onCodeGenerated` 最自然。
 - **目录与依赖**：`types.ts` / `transform.ts` 用的是 `../core/...`、`../utils/...`，预期落在 `packages/plugin/src/devServer/`。纯字符串 HTML + 内联 CSS/JS、无 CDN，符合插件「零运行时 dependencies」的设计。
 
@@ -738,62 +443,18 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 - `/_onoxm/routes` 在 `apps/react-test` 与 `apps/vue-test` 下均可打开，树结构与 `log: 'tree'` 一致
 - **0.11.x 的三项能力在页面上肉眼可验**：`(group)` 段已剥离、`__layout__` 的 index 层存在、`path` 改名后的最终路径正确 —— 这是它纳入计划的核心理由，应作为验收项而非附带
-- 数据层归一后 `log: 'json'` 输出不变（既有断言全绿）—— **已于 2026-10-15 达成**（新增一条整串 inline snapshot 锁 + 快照/投影字段对照例）
+- 数据层归一后 `log: 'json'` 输出不变（既有 inline snapshot 断言全绿）
 - README 中英双语各补一节：dev-only、`--host` 暴露提示、与 `log: 'json'` 的分工
 
-## 发布形态：同包内的功能增量入口
+## 发布形态：同包 + 独立入口 + 懒加载
 
-**结论：「同包 + 独立入口 + 懒加载」** —— 既不是常驻主入口，也不是新 npm 包。
+**结论**：既不是常驻主入口，也不是新 npm 包。判据只有一条 —— **包边界只有在两端各有一个真实接口时才划算**：0.12.x 两侧都有（用户侧 `import { Link } from '@onoxm/auto-router-preset-react'`；数据侧是 `preset` 契约 + 磁盘上的元信息文件），所以跨包；本功能两侧都没有（用户只是打开一个 URL、不 import 任何东西；数据来自插件实例闭包里的 `cachedRoutes` / `GeneratorConfig`），所以留在同包。同一个判据、不同结论，差别在接口，不在包大小。
 
-先把「子包」这个词的三种含义分开，避免混谈：
-
-| 形态                 | 含义                                                   | 本功能适用？           |
-| -------------------- | ------------------------------------------------------ | ---------------------- |
-| 内置常驻             | 代码进主入口，随插件必然加载                           | ✗ 不访问端点也会被加载 |
-| **同包功能增量入口** | 同一个 npm 包，独立构建产物 / 可选子路径，按需加载     | ✅ **本方案**          |
-| 独立可复用包         | 另一个 npm 包，有独立的 `exports` / `peerDependencies` | ✗ 见下                 |
-
-### 为什么不是新包：它两端都没有可发布的接口
-
-一个包边界只有在**两端各有一个真实接口**时才划算。把两个候选放一起看就清楚了：
-
-|            | 0.12.x 类型增强                                                          | 本功能（路由浏览器）                                                             |
-| ---------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| 用户侧接口 | 有 —— 用户 `import { Link } from '@onoxm/auto-router-preset-react'`      | **无** —— 用户只是打开一个 URL，不 import 任何东西                               |
-| 数据侧接口 | 有 —— `preset` 契约 + **磁盘上生成的元信息文件**（与版本无关的文件契约） | **无** —— 数据来自插件实例闭包里的 `cachedRoutes` / `GeneratorConfig` 等内部对象 |
-
-**结论因此反过来**：0.12.x 两侧都有真实接口，所以它**跨包**（两个可选增强包）；0.13.x 两侧都没有，所以它**留在同包**。两者判据一致，结论不同 —— 差别在接口，不在包大小。
-
-结论直接落下来：
-
-1. **0.13.x 不跨包**，理由见本节——它的用户侧与数据侧都不是独立接口；而 **0.12.x 跨了**，因为它两侧都有真实接口（见下节）。
-2. 本功能若真跨包会卡在数据上：**Vite 插件之间无法访问对方的内部状态**，另一个插件拿不到主插件的路由缓存与配置。三条出路各有代价：
-   - 子包**重新扫一遍用户的 `pagesDir`** —— 等于把整个扫描器复制一份，是「两套解析漂移」的最坏形态
-   - 主插件先长出**扩展 / 数据 API**（类似 Nuxt 的 module 体系）—— 是比这个功能本身大得多的设计承诺。**注意：0.12.x 的 `preset` 已经落地了这件事**（见下节），所以这条出路从「大承诺」变成了「现成通道」
-   - 子包做成**纯渲染器**（输入一份序列化快照，输出 HTML 与中间件），主插件负责取值并注入 —— 代价最小，但那份快照就成了**必须冻结的公开契约**
-3. 无论走哪条，「数据以什么形状过界」都要先定死；而这正是 0.11.x / 0.12.x 在改的东西。
-4. **不要走「optional peer + 检测到才启用」**：`plugin-optimization.md` 附录里的 `bundleTypes` 就是 optional peer，缺失时**打印一行提示后静默跳过**。可观测性工具最怕「静默不可用」—— 用户不知道有这个功能，也不知道它为什么没出现。⚠️ 本条是 0.13.x 的同包依据；**0.12.x 的 `preset` 不走这条路**（它是显式传入，不传就是不启用，没有「检测到才启用」的模糊态）。
-
-### 同包内的具体做法
-
-- 代码落在 `packages/plugin/src/devServer/`，**代码分割**；由 `configureServer` 里 `await import()` 在端点被访问时加载 —— 不访问端点就完全不加载。这是「不常驻主入口」的实现方式
-- **`vite.config.ts` 的 dts `include` 必须把 `src/devServer/` 整个目录纳入** —— 否则重演 P0-1 的类型链断裂（产物 `.d.ts` 悬空引用），这是已经踩过的坑
-- **不新增 `exports` 子路径、不新增公开 API**：端点由中间件提供，用户不 import 任何东西。主插件与它共享一个内部模块（快照 store）传递数据即可 —— 同包内不需要把它公开
-- 若将来希望它能**单独开关**，仍然不需要新包：同包内加一个 `./explorer` 入口导出一个插件工厂即可，数据照样走内部共享模块
-- 体积影响可控：约 1050 行源码，产物只是服务端 chunk 里的几十 KB 文本，**不进用户 app bundle**
-
-### 什么时候才该跨包
-
-下面任一条成立时才值得重新评估：
-
-1. UI 演化到需要**框架组件**（React / Vue 面板），必须与用户 app 的框架版本匹配 —— 这正是 `@tanstack/router-devtools`、`@nuxt/devtools` 独立成包的真正原因
-2. 数据契约稳定（1.0 之后）且出现**第三方**想消费路由快照 —— 那时才值得为主插件设计扩展 API
-3. 包体积成为可感知问题 —— 按目前量级不会（`.d.ts` 已经把 dist 推到 74 KB 而没人抱怨）
-4. UI 迭代快到每次都要发插件版本 —— 真实动因，但可先由「独立 chunk + 懒加载」缓解
-
-并且还须**同时**满足一条前提：
-
-5. **先拆得出一个公开契约包** —— UnoCSS 之所以能这样拆，是因为有 `@unocss/core` 这个被所有子包硬依赖的公开类型包（见下节）。本功能的等价物是包内 `core/` 的内部类型，尚未公开且正在变动。没有这一层，跨包只是把「内部类型」换个地方漂移
+- **为什么跨包会卡在数据上**：Vite 插件之间访问不到对方的内部状态。三条出路的代价依次是「复制一遍用户的 `pagesDir` 扫描器（两套解析漂移）」「主插件长出扩展 API（0.12.x 的 `preset` 正好把这条从大承诺变成现成通道）」「子包做成纯渲染器，代价最小但那份快照就必须冻结成公开契约」—— 无论哪条，都要先把「数据以什么形状过界」定死
+- **不要走「optional peer + 检测到才启用」**：`plugin-optimization.md` 附录里的 `bundleTypes` 就是 optional peer，缺失时**打印一行提示后静默跳过**；可观测性工具最怕静默不可用。0.12.x 的 `preset` 不走这条路（显式传入，不传就是不启用）
+- **同包内的做法**：代码落 `packages/plugin/src/devServer/`、**代码分割**，由 `configureServer` 里 `await import()` 在端点被访问时加载；**`vite.config.ts` 的 dts `include` 必须纳入 `src/devServer/`**（否则重演 P0-1 的类型链断裂）；不新增 `exports` 子路径与公开 API（端点由中间件提供，数据走内部共享模块）；约 1050 行源码的产物只是服务端 chunk 里的几十 KB 文本，**不进用户 app bundle**；将来若要单独开关，同包内加一个 `./explorer` 入口导出插件工厂即可
+- **什么时候才该跨包**（任一条成立才重新评估）：① UI 演化到需要框架组件（对齐用户 app 的框架版本，`@tanstack/router-devtools` / `@nuxt/devtools` 独立成包的原因）；② 数据契约稳定（1.0 后）且出现第三方想消费路由快照；③ 包体积成为可感知问题；④ UI 迭代快到每次都要发插件版本。**前置条件**：先拆得出一个公开契约包（UnoCSS 的 `@unocss/core` 等价物）—— 本功能的等价物是包内 `core/` 的内部类型，尚未公开且正在变动，没有这一层，跨包只是把「内部类型」换个地方漂移
+- **三条硬规则**（按 `unocss@66.10.2` 的实际结构核实，约束根入口与子入口的位置）：① 根入口里的符号，其来源包必须是**硬依赖**，否则缺包会连坐整个入口；② 可选依赖只能藏在**独立入口**后面（UnoCSS 是独立子路径，0.12.x 起升级为独立包），用户不 import 就不进模块图；③ **静态重导出不可条件化** —— 「装了才导出」这种写法不存在
 
 ## 待决策
 
@@ -806,101 +467,79 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 ---
 
-# 发布形态：分层与包边界（参照 UnoCSS）
+# 0.12.x 之后 — 配置内联（`routeConfig`，未排期）
 
-决定「要不要拆包」的不是包的大小，而是**重导出的方向与依赖的可选性**。UnoCSS 是最贴近本仓库的参照系，以下结论均按 `unocss@66.10.2` 的实际结构核实。
+把 `*.config.*` 的配置**内联进组件文件**。本节记录 2026-10-16 的定案与**动工前置（依赖分析的实现成本评估）**。
 
-## UnoCSS 的实际分层
+## 决策（2026-10-16）
 
-| 层     | 包                        | 与上层的关系                                         |
-| ------ | ------------------------- | ---------------------------------------------------- |
-| 基元层 | `@unocss/core`            | 公开的类型与基元，独立版本                           |
-| 功能层 | `@unocss/preset-wind4` 等 | **硬依赖** `@unocss/core`；纯值包（工厂函数 + 类型） |
-| 元包层 | `unocss`                  | **硬依赖** 上述全部，根入口重导出                    |
+React / Vue 统一为**导出一个 `routeConfig` 对象**：
 
-根入口的实现方式是**静态 `import` + 一条具名 `export`**：`import presetWind4 from "@unocss/preset-wind4"`，再统一 `export { defineConfig, presetWind4, ... }`。`defineConfig` 由元包自己定义（纯透传函数），其余全部来自子包。
+```tsx
+// pages/about.tsx
+export const routeConfig = { title: '关于', asIndex: true }
 
-## 纠正一处常见误读
+export default function About() {
+  return <div />
+}
+```
 
-「只要装了 `@unocss/preset-wind4`，主包就能导出 `presetWind4`」——**因果是反的**。它能在根入口，是因为被 `unocss` 列进了 `dependencies`（与主包**锁定同一版本**），因此**必然安装**；重导出是无条件的、静态的。
+```vue
+<!-- pages/about.vue -->
+<script lang="ts">
+  export const routeConfig = { title: '关于', asIndex: true }
+</script>
 
-真正「可选」的是 `@unocss/astro` / `@unocss/postcss` / `@unocss/webpack` —— 只有它们是 `peerDependenciesMeta.optional`，且**都不在根入口**，各自占一个子路径（`unocss/astro` 等）。而这些子路径本身也是静态导入（`import AstroIntegrationPlugin from "@unocss/astro"`），**没有 `try/catch`、没有动态 `import`**：没装就解析失败。
+<script setup lang="ts">
+  // ...
+</script>
+```
 
-由此得到三条硬规则：
+- **类型口径**：`routeConfig` 的**形状**必须与 `*.config.*` 默认导出的对象一致（对象字面量 / `defineConfig({...})` / 箭头或函数返回对象 —— 复用 `getDefaultExportContent` 的既有有效性规则）。
+- **形状不符 → 静默跳过，不报错**：`routeConfig` 是常见名字，用户可能在本文件里定义同名对象或函数作别的用途，报错会把这些合法写法打成错误。**这是本仓库「不静默报错」原则的一处有意识例外**（与「空布局配置直接删除」同一性质）。
+- **能力口径**：按**「内联配置可以引用组件文件里的其它顶层定义与 import」**推进，即**不收窄**现有能力（今天 `*.config.*` 已支持 `import { fetchUser } from '../api'` + `loader: async () => ...`；React 侧 `PageConfig` 保留了 `RouteObject` 的 `loader` / `action`）。正因如此，**`routeConfig` 不需要宏**。
+- **Vue 侧不用 `definePage()` 宏，用普通 `<script>` 块的命名导出**：宏需要「擦除」（不擦就是运行时 ReferenceError）与 SFC 编译依赖（或脆弱的文本定位），且上游官方明确「不能用变量、不支持 `beforeEnter`」；命名导出是**真导出**，无需擦除、无需新增依赖、能力不退化，与 React **同机制、同提取管道**。上游 `<route>` 自定义块的取舍登记在此备查：它是纯 JSON/YAML 数据块，提取简单，但连 `defineConfig()` 都放不下。
 
-1. **根入口里的符号，其来源包必须是硬依赖** —— 否则缺包会连坐整个入口
-2. **可选依赖只能藏在独立子路径后面**（0.13.x 适用），用户不 `import` 就不进模块图 —— 「可选」是由这一点实现的。⚠️ **0.12.x 把这条再推进一层：藏在独立包后面**，理由见下节
-3. **静态重导出不可条件化** —— 「装了才导出」这种写法不存在
+## 前置：依赖分析的实现成本（2026-10-16 评估）
 
-## 映射到本包
+现状的搬运机制是**全量搬运**（`scanner.ts` 的 `getDefaultExportContent`：顶层定义全部重命名提升进生成文件、import 全部搬进生成文件），这只对「只有配置、没有组件代码」的小配置文件成立。内联后必须改为**最小闭包搬运** —— 从 `routeConfig` 出发，只搬「它（传递）引用到的本文件顶层定义」与「这些定义引用到的 import」，**组件自身的定义与 import 原样留在原地**。
 
-| UnoCSS                                    | 本包对应                                                          | 说明                                                                                     |
-| ----------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 根入口 `unocss`（配置值桶）               | **无等价物**                                                      | `.` / `./react` / `./vue` 都是**插件入口**，不是「配置值桶」                             |
-| `unocss/astro` 等（可选 peer 的独立入口） | `@onoxm/auto-router-preset-{react,vue}`（**可选 peer 的独立包**） | 0.12.x 比 UnoCSS 更进一步：不是独立子路径，而是独立包                                    |
-| —（无对应）                               | 生成的 `RouteNamedMap` 声明                                       | Vue 侧走 vue-router 官方增强点，**只有类型、没有运行时代码**，因此不需要任何运行时入口   |
-| `@unocss/core`（公开类型包）              | 主包的**类型专属子路径** `./preset`（**暂住**）                   | 这正是 0.13.x 跨包的障碍所在；0.12.x 先用类型出口顶上，0.13.x 需要时才抽独立契约包（C3） |
+| 档位               | 做法                                                                                                             | 成本                                                                                                                                                 | 风险                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| 档 1（启发式闭包） | 用「本文件顶层定义名集合」+「这些名字在 `routeConfig` 表达式的词法文本里是否出现」求传递闭包，**不做作用域分析** | **低**：复用既有词法扫描（字符串/正则感知、`findMatchingBracket`、`replaceIdentifierOutsideStrings`），只新增「顶层定义清单 → 引用名集合」的闭包循环 | 与顶层定义**同名**的局部变量会让闭包**多收**（多搬一个纯常量，通常无害）；反向的 shadow 漏判会让生成文件**悬空引用** |
+| 档 2（精确作用域） | 在词法层之上加绑定识别（函数/箭头参数、解构、块级 `const`/`let`、`catch` 变量、`for-of` 变量……）                 | **高**：这是**新增能力**而非复用 —— 现有扫描器是词法级、不做作用域                                                                                   | 漏判局部绑定 → 多搬（副作用扩大）；漏判自由标识符 → 悬空引用（**报错点在生成产物、不可定位**，与 P5-3 同类）         |
 
-本包的 `react-router` / `vue-router` 是**可选 peer**，所以：
+**结论：档 1 先做，档 2 只在被真实用例打脸时再做。** 判据是「同名局部变量」的出现率 —— 动工前建议先拿一个带 `loader` + `import` + 同名局部变量的页面做**最小原型**量一次漏判率，再定档位。
 
-- **React 侧不能进主包根入口。** 把 `Link` / `useNavigate` 放进 `.` 或 `./react`，会让没装 react-router 的使用者（Vue 用户）在加载该入口时直接崩 —— 与 `unocss/astro` 同样的坑。**独立包是唯一彻底的位置**（子路径能让运行时躲开，但会让每个 Vue 用户的依赖树上多出一条「未满足的可选 peer」）。
-- **Vue 侧不需要任何运行时入口。** 它只有一份生成到磁盘的 `.d.ts`（模块增强），**没有运行时代码、没有 `import`**，因此不存在「误加载可选 peer」的问题 —— 这正是「形态一致、落地不对称」在包边界上的体现。但它仍需要**自己的增强包**来承载「接收元信息 → 生成声明」的代码。
-- 因此「像 `import { defineConfig, presetWind4 } from 'unocss'` 那样一句话拿到全部」在本包**不成立**，除非把 `react-router` 从可选 peer 升级为硬依赖，让 Vue 用户也安装它 —— 代价不可接受。
+### 其余已识别成本（非算法）
 
-## 0.12.x 的增强包：为什么跨包，为什么不是一个包两个入口
+1. **「配置用到的本文件 `type` / `interface`」也要一起搬**（搬函数时签名引用会跟着走），否则生成文件 tsc 报错 —— 类型侧的传递闭包比值侧更容易漏。
+2. **`hasNamedExport` 规则反转要分流**：`*.config.*` 必须继续**拒绝** named export（现状 warn + skip），组件文件必须**接受** `routeConfig`。并存期先按「文件名是否匹配 `configPattern`」分流，再走各自的提取规则。
+3. **扫描面从「只读 config 文件」扩到「读所有页面文件」**：增量缓存键、mtime 跟踪、HMR 粒度（`hmr-controller.ts`）都要跟着改；`cachedTopLevelDefs` / `cachedFunctions` / `cachedConfigs` 的**失效粒度要从文件级降到符号级**。
+4. **Vue 侧定位必须限定在 `<script>` 块内**：SFC 的 `<template>` / `<style>` 里可能出现同名文本。只需标签边界扫描（不需要 SFC 编译），但同属「字符级扫描」面 —— 必须字符串/注释/正则感知。
+5. **失败模式需要不变式兜底**：生成文件里被引用的标识符必须有对应定义或 import —— 可作为一条不变式用例（与 P10 的 `findMissingIndexShell` 同一思路），否则漏判的报错点会落在产物而非用户源码。
 
-0.12.x 新增两个 npm 包：`@onoxm/auto-router-preset-react` / `-vue`。这是本仓库**第一次真正的跨包**，所以把判据写清楚。
+## 迁移口径（照 `type: 'wrap'` 的先例）
 
-**一、为什么跨包（而不是主包加子路径）**
+`.config.*` **不立即退役**：内联与独立配置**并存**，`*.config.*` 标 `@deprecated`、行为不变，移除排在再下一个 minor 之后。同一页面两者都写时以**内联为准**（或直接报错 —— 见待决策 2）。
 
-判据是本节开头那句话：**包边界只有在两端各有一个真实接口时才划算**。0.12.x 两侧都有：
+## 待决策
 
-- 用户侧：`import { Link } from '@onoxm/auto-router-preset-react'`
-- 数据侧：`preset` 契约 + 磁盘上生成的元信息文件
-
-而**依赖方向是反的**：增强包 `import type` 主包契约，主包对增强包**零引用**。于是「主包硬依赖子包」那条排除理由不成立。
-
-**二、为什么隐藏可选 peer 的手段从「子路径」升级为「独立包」**
-
-主包**能**一份 JS 共用 `.` / `./react` / `./vue`，是因为它全仓对 `react-router` **只有 `import type` 与生成字符串**（`src/virtual.d.ts`、`core/templates.ts` 的 `routeTypeSource`）—— 没有一处运行时 `import`。
-
-增强包做不到这一点：它必须写 `import { Link } from 'react-router'` 的**真实代码**（原因见「实现要点 · 为什么 React 侧必须自带封装」）。所以：
-
-- 走**独立子路径**：运行时确实躲得开，但 `react-router` 会作为该包的可选 peer 出现在**每个 Vue 用户**的依赖树里 —— pnpm 提示「未满足的可选 peer」，`npm ls` 标 missing，用户会问「我不用 React，为什么让我装 react-router」
-- 走**独立包**：Vue 用户的依赖里**物理上不存在** react-router，不需要信任任何包管理器的可选 peer 语义
-
-代价是多一个包、多一套 README。收益是「可选」由**物理边界**保证，而不是由工具行为保证。
-
-**三、两个增强包各自的依赖（这是最容易被复制粘贴搞反的地方）**
-
-|            | `preset-react`                                 | `preset-vue`                     |
-| ---------- | ---------------------------------------------- | -------------------------------- |
-| peer       | `react-router`、主包（锁同 minor）             | `vue-router`、主包（锁同 minor） |
-| 运行时代码 | 有（`resolveTarget` + `Link` / `useNavigate`） | **无**                           |
-| 产物       | `.onoxm/*.d.ts` + `.onoxm/*.meta.js`           | 只有 `.onoxm/*.d.ts`             |
-
-⚠️ 两个包都是新包的骨架，**不要照搬主包的 peer 列表**：`preset-vue` 声明 `react-router`、或者任一增强包声明 `vite`，都说明是复制过来的，必须删掉。
-
-**四、与 0.13.x 的关系**
-
-0.13.x **不跨包**（用户侧无接口、数据侧是主包内部对象），理由见上一节。两者判据一致、结论相反 —— 差别在接口，不在包大小。
-
-## 结论
-
-- **不采用「元包 + 子包重导出」形态（已排除）**：它的前提是主包把子包列为**硬依赖** —— 使用者装主包就被动装上一堆子包，正如装 `unocss` 就必然带上全部 preset。为了一个可观测性工具或一组类型出口，让所有使用者多装东西，不划算。⚠️ **0.12.x 的增强包不是这个形态**：它的依赖方向是**反的**（增强包依赖主包，主包零引用增强包），所以这条排除理由打不到它。
-- **0.12.x**：主包**零额外安装**（不变），需要类型增强时再装对应增强包 —— React 用 `@onoxm/auto-router-preset-react`（带 `react-router` 运行时与增强组件），Vue 用 `@onoxm/auto-router-preset-vue`（只产 `RouteNamedMap` 声明，对接 vue-router 官方机制）。主包只多一个**类型专属**子路径。详见上节新增小节。
-- **0.13.x**：同包内实现（结论不变）；跨包的前置条件见上节新增的第 5 条。
+1. **范围**：本节按 **B（布局 + 页面全部内联，`.config.*` 整体退役）** 记录；**A（只内联布局）**作为迁移面更小的备选保留（布局配置实际多为字面量），动工前复核。
+2. 同一页面**内联与独立配置并存**时的口径：内联优先 / 直接报错。
+3. `routeConfig` **形状正确但字段非法**（如 `asIndex: 'yes'`）是否报错 —— 这类与「同名打扰」可区分，倾向报错。
+4. 档位：档 1 启发式闭包是否足够（用最小原型量漏判率后定）。
 
 ---
 
-# 0.12.x 动工现状与待办（截至 2026-10-03）
+# 0.12.x 动工现状与待办（截至 2026-10-17）
 
 包结构已按本节定案动手并提交，但**只做了骨架**。以下照定案列出缺口；标 ⚠️ 的是与定案**相反**、会白拆包的项。
 
 ## 已完成 / 已定案
 
 - `packages/preset-react/`、`packages/preset-vue/` 已建，包名 `@onoxm/auto-router-preset-react` / `-vue` 与定案一致
-- **主包目录保留 `packages/plugin/`（2026-10-03 定案：不改名 `router`）** —— 曾考虑改成 `packages/router` 以便与两个增强包同级，核实后不采纳，三条理由：① **发布链路对目录名零依赖**（包名、`exports`、根 scripts、husky、`.changeset`、`pnpm-workspace.yaml` 的 `packages/*`、`apps/*` 全部按**包名**工作，改名不影响功能、构建与发布）；② 成本集中在 `packages/test` 的 **42 个文件 / 76 处** `../../../plugin/src` 相对引用、`vitest.config.ts` 的覆盖率 `include`、以及 `lint-staged.config.mjs` 的 glob（**最后这条漏改是静默的**：pre-commit 从此不再覆盖该包，且不报错）；③ 消费者看不到目录名，`plugin` + `preset-*` 本身已是自洽的「主产物 + 可选增强件」角色命名。**若将来仍要改，只在增强包有源码之前改**，且必须作为一个独立提交（不与版本升级混在一起），清单：`git mv` → sed 42 个测试文件 → `vitest.config.ts` 的 include → `lint-staged.config.mjs` 的 glob → 23 处文档 → （若届时恢复了 `repository.directory`）改成新路径
+- **主包目录保留 `packages/plugin/`（2026-10-03 定案：不改名 `router`）** —— 曾考虑改成 `packages/router` 以便与两个增强包同级，核实后不采纳，三条理由：① **发布链路对目录名零依赖**（包名、`exports`、根 scripts、husky、`.changeset`、`pnpm-workspace.yaml` 的 `packages/*`、`apps/*` 全部按**包名**工作，改名不影响功能、构建与发布）；② 成本集中在 `packages/test` 的 **45 个文件 / 85 处** `../../../plugin/src` 相对引用（2026-10-17 复核）、`vitest.config.ts` 的覆盖率 `include`、以及 `lint-staged.config.mjs` 的 glob（**最后这条漏改是静默的**：pre-commit 从此不再覆盖该包，且不报错）；③ 消费者看不到目录名，`plugin` + `preset-*` 本身已是自洽的「主产物 + 可选增强件」角色命名。**若将来仍要改，只在增强包有源码之前改**，且必须作为一个独立提交（不与版本升级混在一起），清单：`git mv` → sed 45 个测试文件 → `vitest.config.ts` 的 include → `lint-staged.config.mjs` 的 glob → 23 处文档 → （若届时恢复了 `repository.directory`）改成新路径
 
 ## 已定但代码里还没有（照契约实现即可）
 
@@ -913,7 +552,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 ## ⚠️ 与定案相反（必须先修，否则拆包无收益）
 
-两个增强包的 `package.json` 都是从主包**原样拷来**的，peer 与 devDependencies 未按各自职责裁剪：
+两个增强包的 `package.json` 是从主包**原样拷来**的。**2026-10-17 核实**：`preset-vue` 的 `react-router` peer 已删、`preset-react` 无 `vue-router` peer、两者的 `devDependencies` 已各自收敛到「本框架 + 构建工具」；**仍待补的是两项** —— 删掉两者仍声明的 `vite` peer，以及补上对主包的 `peerDependencies`（锁同 minor）：
 
 | 项                                              | 应改为                                                                |
 | ----------------------------------------------- | --------------------------------------------------------------------- |
@@ -932,7 +571,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - **⚠️ 主包升版会连带升两个增强包**：`updateInternalDependencies: "patch"` 的含义是「内部依赖只要发生 patch 及以上的提升，就自动更新依赖范围并连带升版」，而 changesets 的依赖图**把 `peerDependencies` 也算内部依赖**。所以只要增强包按上表把主包写进 `peerDependencies`（`~0.12.0`），主包每发一次 patch，两个增强包都会跟着升一个 patch，并自动生成一条依赖更新条目（默认生成器的固定文案）。两种收窄方式各有代价，**0.12.x 定稿时选一个写进本节**：① `updateInternalDependencies` 改 `"minor"` —— 只有主包 minor/major 才连带；② 增强包改用 `workspace:*` —— 发布时 pnpm 会落成确切版本，等于把「同版本」写死，消费方拿到的组合被钉住。
 - **`files` 必须显式含 `CHANGELOG.md`**：npm 的 always-included 清单**不含**它（P4-7 的教训）。两个增强包已从主包拷来这份 `files`，无需再改；文件尚未生成也不影响打包。
 - **`changeset version` 不会替增强包跑 build**：它们的 `build` 要自己接进根 `package.json` 的 `build` / `preflight`（见下节第一条）。
-- **⚠️ 增强包真正有产物之前，不能让它们进发布流程**：现在两者都是 `private: false` + `version 0.0.0`，目录里只有 `package.json` / `LICENSE`，而 `packages/*` 在 pnpm workspace 内 —— `pnpm release` 末尾的 `changeset publish` 会把「未发布过的公开包」都发一遍，于是会尝试把这两个空包推到 npm。落地手段三选一：临时 `private: true`、从 `pnpm-workspace.yaml` 移出、或写进 `.changeset/config.json` 的 `ignore`（**推荐最后一种**：改动最小，且能明确表达「暂时不发布」）。**已落地（0.10.7）**：两个增强包已写入 `.changeset/config.json` 的 `ignore`。
+- **⚠️ 增强包真正有产物之前，不能让它们进发布流程**：现在两者都是 `private: false` + `version 0.0.0`，目录里只有 `package.json` / `LICENSE`，而 `packages/*` 在 pnpm workspace 内 —— `pnpm release` 末尾的 `changeset publish` 会把「未发布过的公开包」都发一遍，于是会尝试把这两个空包推到 npm。处理方式：写进 `.changeset/config.json` 的 `ignore`（改动最小，且明确表达「暂时不发布」）。
 
 ## 待补（实现）
 
@@ -946,17 +585,17 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 # 版本关系与前置项
 
-- 0.11.x 是 0.10.x 的增量，采用 `__layout__` 后**不改变任何现存行为**（`wrap` 原样保留），属向后兼容的 minor。只需在 CHANGELOG 点明三条边角变化：「`__layout__` 从普通页面变为保留名」「`(group)` 目录不再产生字面 URL 段」「叶子页面不再多套一层 index 子路由外壳（`{ path: '/about', children: [{ path: '', index: true, element }] }` → `{ path: '/about', element }`；有真子节点的节点产物不变）」
+- 0.11.x 是 0.10.x 的增量，采用 `__layout__` 后**不改变任何现存行为**（`wrap` 原样保留），属向后兼容的 minor。只需在 CHANGELOG 点明三条边角变化：「`__layout__` 从普通页面变为保留名」「`(group)` 目录不再产生字面 URL 段」「叶子页面不再多套一层 index 子路由外壳（`{ path: '/about', children: [{ path: '', index: true, element }] }` → `{ path: '/about', element }`；有真子节点的节点产物不变）」。**已落地**：0.11.0 的 `packages/plugin/CHANGELOG.md` 由 `changeset version` 生成，三条边角变化均在其中（第一条在 Minor Changes 的 `__layout__` 条目内、第二条在 `(group)` 条目内，第三条是 Patch Changes 的独立条目）
 - `wrap` 的移除**不在 0.11.x**，放到 0.12.0 之后按使用情况评估
 - 0.12.x 依赖 0.11.x 定稿的最终路径计算逻辑（分组段剥离 + `path` 改名），路由元信息必须复用同一套解析，避免两处逻辑漂移
 - `path` 改名链路（`replacePath` → `replacePaths`）在两版本间保持不变：0.11.x 让布局复用它，0.12.x 让路由元信息读到它的**结果**，两处都不应各自实现一遍改名
-- 两项都建议在动工前先完成 `plugin-optimization.md` 中的 **P0-1（类型声明链）** 与 **P0-2（`peerDependencies` 未声明）**
+- 两项原列为 0.12.x 的动工前置项 —— `plugin-optimization.md` 中的 **P0-1（类型声明链）** 与 **P0-2（`peerDependencies` 未声明）**，**已于 2026-09-13 闭环**，不再构成阻碍
 - 0.12.x 是独立大功能，单独发版，不与 0.11.x 合并为一次 minor
 - 0.12.x 的 Vue 侧把 `vue-router` 的**类型化路由（实验性，4.4+）**作为硬前提，peer 范围需据此收紧；React 侧则相反 —— 上游**没有**增强点，只能自带封装。两侧的 peer 声明分别落在**各自的增强包**上，主包不为它们承担
-- **跨版本的一次性改动（三处共用）**：`generateRoutesTemplate` 的数据出口（`onCodeGenerated` 今天只回传 `code`）被三件事同时需要 —— 0.11.x 的「路由树序列化归一」、0.12.x 的 `preset` 元信息、0.13.x 的浏览器快照。**应当一次性改造完**，否则要改三遍。⚠️ 另注意 `createPlugin` 的 `generationParams` 是模块级变量，`preset` 出口不要挂到那个状态上。**已完成（2026-10-15）**：`generateRoutes` / `generateRoutesTemplate` 现回传 `GenerateRoutesOutput`（`code` / `routes` / `config` / `cachedRoutes` / `cachedConfigImports` / `cachedConfigs`）—— 走**返回值**而非新回调，`onCodeGenerated` 签名保持不变以兼容既有调用
+- **跨版本的一次性改动（三处共用）**：`generateRoutesTemplate` 的数据出口（`onCodeGenerated` 今天只回传 `code`）被三件事同时需要 —— 0.11.x 的「路由树序列化归一」、0.12.x 的 `preset` 元信息、0.13.x 的浏览器快照。**应当一次性改造完**，否则要改三遍。⚠️ 另注意 `createPlugin` 的 `generationParams` 是模块级变量，`preset` 出口不要挂到那个状态上。**已完成（2026-10-15，见 P9）**：改造走**返回值**而非新回调，`onCodeGenerated` 签名保持不变以兼容既有调用
 - 0.12.x 的包名与目录：主包目录 **`packages/plugin`**（包名不变 `@onoxm/vite-plugin-auto-router`；2026-10-03 定案不改名 `router`，理由见「0.12.x 动工现状与待办」节），两个增强包 `packages/preset-react` → `@onoxm/auto-router-preset-react`、`packages/preset-vue` → `@onoxm/auto-router-preset-vue`
-- 0.13.x 是 dev-only 的可观测性能力，**同包内实现、不新增 `exports` 子路径与公开 API**，与 0.11.x / 0.12.x 无代码依赖，可独立发版
-- 0.13.x 能低成本接入的**前提**是 0.11.x 顺带完成的「路由树序列化归一」—— **已于 2026-10-15 完成**：序列化收敛到 `core/route-snapshot.ts`，`generateRoutesTemplate` 的返回值也已改造（`GenerateRoutesOutput`），`cachedRoutes` / `cachedConfigImports` / `cachedConfigs` 直接可取，无需再对齐内部 API
+- 0.13.x 是 dev-only 的可观测性能力，**同包内实现、不新增 `exports` 子路径与公开 API**，与 0.11.x / 0.12.x 无代码依赖，可独立发版；它能低成本接入的**前提** —— 路由树序列化归一与数据出口改造 —— 已完成（2026-10-15，见 P9），`cachedRoutes` / `cachedConfigImports` / `cachedConfigs` 直接可取，无需再对齐内部 API
+- **0.12.x 之后的配置内联（`routeConfig`）**：方向、迁移口径与**动工前置（依赖分析成本评估）**见「0.12.x 之后 — 配置内联（`routeConfig`，未排期）」一节。它对 0.11.x / 0.12.x / 0.13.x **无前置要求**（不改现有行为、不加公开 API），可独立开一个 minor；但它触及 `scanner.ts` 的提取管道与**缓存失效粒度**（文件级 → 符号级），动工前必须先定档位（该节的待决策 4）
 
 # 备忘
 
@@ -964,8 +603,8 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - 新增功能需同步：**`src/core/page-config-type.ts` 的 `PageConfig` 类型常量**（P6-14 起它是唯一来源：`templates.ts` 嵌进生成文件、`scripts/dts-postprocess.ts` 渲染 `dist/src/virtual.d.ts`，仓库内的 `src/virtual.d.ts` 只是镜像 —— 漏改会被 `dts-postprocess` 用例拦住）、README 中英双语、`packages/test` 用例、`apps/*` 示例
 - 0.12.x 额外需同步：主包只加一个**类型专属**子路径（`./preset`，`types` 条件、无 JS）；两个增强包各自的 `exports` 与 `peerDependencies`（**不要照搬主包的 peer 列表**，各自只需自己那一个框架 + 主包锁同 minor）；生成的元信息文件（React 的注册表 + Vue 的 `RouteNamedMap`，同一份元信息、两份产物，及其在 `.gitignore` / 版本控制中的定位）；根 `package.json` 的 `build` / `typecheck` / `preflight` 需覆盖三个包
 - 0.13.x 额外需同步：`log: 'tree' | 'json'` 与浏览器端点**共用同一份序列化结果**（不要各写一份）、README 的 dev-only 与 `--host` 提示
-- 包边界（是否拆包、符号放根入口还是放子路径）的判定规则见「发布形态：分层与包边界（参照 UnoCSS）」一节 —— 它同时约束 0.12.x 的子入口位置与 0.13.x 的发布形态
+- 包边界（是否拆包、符号放根入口还是放子路径）的判定规则见 0.12.x 的「设计目标」与 0.13.x 的「发布形态」两节
 - `docs/project-summary.md` 的失实之处（测试文件数、`peerDependencies` 声明、HMR 防抖值）已于 2026-09-20 随 P3 校订完毕；这类数值（文件数、常量值）最容易随改动漂移，后续改完建议顺手核对
-- `docs/plugin-optimization.md` 的 **P4（2026-09-20 复审 → 2026-09-26 修复完毕）** 清了 11 项，靶子是「测试真实性 / 发布链路 / 类型与运行时一致性」。其中两条曾与本路线图的动工前提直接相关，现已闭环：**`createPlugin.test.ts`（不导入源码的复刻测试）已删除**，HMR 行为改由直接导入真源码的 `hmr-controller.test.ts` 覆盖（18 用例，假定时器）；**发布链路门禁已生效** —— 根脚本 `prepublish` 更名 `preflight`、`release` 改为 `pnpm preflight && changeset publish`（注意 pnpm 11+ 的原生 `publish` 会执行 `prepublishOnly` **与** `prepublish`，与 npm 相反）。⚠️ **2026-10-03 校订**：`packages/plugin` 的 `prepublishOnly` 已在 0.10.3 的版本提交 `59b8fad` 中被删除（原位换成 `typecheck`），因此门禁现在**只由 `pnpm release` 保证** —— 直接跑 `changeset publish` 会跳过 preflight、可能发出旧 `dist`。0.11.x 可以按计划动工
-- **P5 第三轮回审（2026-09-26 复审 → 同日修复完毕）** 清了 7 项（起初误记为 8 项），靶子是「失败可观测性」与「同一类问题只修了一处的漏网」。与本路线图的关系已闭环：**P5-1**（`buildStart` 吞掉生成失败 → `vite build` 产出空路由仍报成功）已改为 build 下抛错中止；**P5-5 / P5-6**（组件名后缀依赖遍历顺序、类型注入会改用户源码树）已分别用「`globMulti` 出口排序」与「`injectTypes: false` 开关（默认 `true` 保持兼容）」定下口径 —— 0.11.x 动「分组 + 布局」的产物形态时请沿用这两个口径（产物顺序必须确定、类型注入必须可关）。其余 4 项（`indexExts` 死字段、报错信息不可定位、忽略目录未文档化、路径子串替换）与版本计划无耦合，已一并清掉
-- **P6 第四轮回审（2026-10-03 复审 → 同日修复完毕）** 清了 14 项，靶子是「死代码与复用率」（做法：导出符号三分类扫描 + 行级克隆检测）。与路线图直接相关的两条：**P6-4** 删掉了 `core/routes-builder.ts` 的 re-export 转发层 —— 0.11.x 改 `route-paths` / `route-transforms` / `route-tree` 时，别再顺手把符号转回 `routes-builder`，`routes.test.ts` 已改为直引真实模块；**P6-14** 让 `PageConfig` 类型有了唯一来源，`dist/src/virtual.d.ts` 改为由常量渲染 —— 0.11.x 给 `RouteObject` / `RouteRecordRaw` 增字段（如布局节点相关字段）时，只需改 `src/core/page-config-type.ts` 与 README，镜像与产物由用例和构建脚本保证。另有 2 项经评估不采纳（入口合并、模板层 `shouldOutputImports` 的重复表达）、3 项结构化重构与 2 项需先量化的项，留在 `plugin-optimization.md` 的「后续可评估项」
+- **P4（测试真实性 / 发布链路 / 类型一致性）**：与本路线图动工前提相关的两条已闭环 —— `createPlugin.test.ts`（不导入源码的复刻测试）已删，HMR 改由直引真源码的 `hmr-controller.test.ts` 覆盖；发布链路门禁为根 `release`（`pnpm preflight && changeset publish`；⚠️ pnpm 11+ 的原生 `publish` 会执行 `prepublishOnly` **与** `prepublish`，与 npm 相反），`packages/plugin` 的 `prepublishOnly` 现为自包含形态（`typecheck && build`），故任何发布路径都会先重建产物、不会发出旧 `dist`。其余项的细节见 `plugin-optimization.md` 的 P4 表
+- **P5 的两条口径，0.11.x 动「分组 + 布局」时必须沿用**：产物顺序必须确定（`globMulti` 出口排序）、类型注入必须可关（`injectTypes: false`，默认 `true` 保持兼容）。其余项与版本计划无耦合，细节见 P5 表
+- **P6 的两条口径**：改 `route-paths` / `route-transforms` / `route-tree` 时**不要**把符号转回 `routes-builder`（P6-4 已删转发层，测试已直引真实模块）；给 `RouteObject` / `RouteRecordRaw` 增字段只改 `src/core/page-config-type.ts` 与 README，镜像与产物由用例和构建脚本保证（P6-14）。其余项细节见 P6 表

@@ -1185,6 +1185,42 @@ describe('core/routes', () => {
       )
     })
 
+    it('布局配置里写 asIndex 直接报错，并定位到文件', () => {
+      // 布局本身就是外壳，不存在「把自己下推成 index 子路由」这件事
+      const run = () =>
+        build(
+          {
+            '/order/__layout__.tsx': 'element(./order/__layout__)',
+            '/order/x.tsx': 'element(./order/x)'
+          },
+          {
+            '/order/__layout__.config.ts': { asIndex: true },
+            '/order/x.config.ts': {}
+          }
+        )
+
+      expect(run).toThrow(/"asIndex" is not allowed in a layout config file/)
+      expect(run).toThrow(/\/order\/__layout__\.config\.ts/)
+    })
+
+    it('wrap 页面与 asIndex 同时出现时报错（两者语义互斥）', () => {
+      // wrap 页面自己就是外壳（吞掉 index 层），asIndex 想让页面被下推成 index 子路由
+      const run = () =>
+        build(
+          {
+            '/section.tsx': 'element(./section)',
+            '/section/child.tsx': 'element(./section/child)'
+          },
+          {
+            '/section.config.ts': { type: 'wrap', asIndex: true },
+            '/section/child.config.ts': {}
+          }
+        )
+
+      expect(run).toThrow(/"asIndex" cannot be combined with "type: 'wrap'"/)
+      expect(run).toThrow(/\/section\.config\.ts/)
+    })
+
     it('占段目录的布局配置仍可用 [currentPath]（有目录名可派生）', () => {
       // 与上一条互为对照：占段目录有派生的 URL 段，改名照旧可用
       const routes = build(
@@ -2248,7 +2284,6 @@ describe('core/routes', () => {
           path: '/order',
           children: [
             {
-              path: '',
               index: true,
               element: 'element(./order/index)',
               title: 'OrderIndex'
@@ -2282,6 +2317,86 @@ describe('core/routes', () => {
               title: 'OrderIndex'
             },
             { path: 'detail', component: 'component(./order/detail)' }
+          ]
+        }
+      ])
+    })
+
+    it('React：asIndex 让叶子页面下推为 index 子路由（index 子路由无 path 字段）', () => {
+      const normalized = normalize(
+        { '/about.tsx': 'element(./about)' },
+        { '/about.config.ts': { asIndex: true, title: 'About' } }
+      )
+
+      expect(normalized).toEqual([
+        {
+          path: '/about',
+          children: [
+            { index: true, element: 'element(./about)', title: 'About' }
+          ]
+        }
+      ])
+    })
+
+    it('Vue：asIndex 同上，index 子路由用空 path 表达（无 index 标记）', () => {
+      const normalized = normalize(
+        { '/about.vue': 'component(./about)' },
+        { '/about.config.ts': { asIndex: true, title: 'About' } },
+        vueAdapter
+      )
+
+      expect(normalized).toEqual([
+        {
+          path: '/about',
+          children: [
+            { path: '', component: 'component(./about)', title: 'About' }
+          ]
+        }
+      ])
+    })
+
+    it('asIndex 对「本就有真子节点」的页面不改变结果，且不漏进产物', () => {
+      const components = {
+        '/order/index.ts': 'element(./order/index)',
+        '/order/detail.tsx': 'element(./order/detail)'
+      }
+      const withoutFlag = normalize(components, {
+        '/order/index.config.ts': { title: 'OrderIndex' },
+        '/order/detail.config.ts': {}
+      })
+      const withFlag = normalize(components, {
+        '/order/index.config.ts': { title: 'OrderIndex', asIndex: true },
+        '/order/detail.config.ts': {}
+      })
+
+      // 该拆的照旧拆：加不加 asIndex 产物逐字节相同
+      expect(withFlag).toEqual(withoutFlag)
+      // asIndex 是配置指令，必须像 groupChain/layoutChain 一样被剔除
+      expect(JSON.stringify(withFlag)).not.toContain('asIndex')
+    })
+
+    it('asIndex 用于不占段分组目录的成员：仍拆 index 子路由，成员 path 相对化', () => {
+      const normalized = normalize(
+        {
+          '/(marketing)/__layout__.tsx': 'element(./marketing/__layout__)',
+          '/(marketing)/pricing.tsx': 'element(./marketing/pricing)'
+        },
+        {
+          '/(marketing)/__layout__.config.ts': {},
+          '/(marketing)/pricing.config.ts': { asIndex: true }
+        }
+      )
+
+      expect(normalized).toEqual([
+        {
+          element: 'element(./marketing/__layout__)',
+          children: [
+            {
+              path: 'pricing',
+              children: [
+                { index: true, element: 'element(./marketing/pricing)' }
+              ]
+            }
           ]
         }
       ])

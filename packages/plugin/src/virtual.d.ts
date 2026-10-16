@@ -16,13 +16,24 @@ declare module 'virtual:onoxm-auto-router/react' {
   import type { RouteObject } from 'react-router'
 
   export type PageConfig = Partial<
-    Omit<RouteObject, 'Component' | 'element' | 'children' | 'lazy'> & {
+    Omit<
+      RouteObject,
+      'Component' | 'element' | 'children' | 'lazy' | 'index'
+    > & {
       /**
        * @deprecated `'wrap'` is superseded by a directory-level `__layout__`
        * file (`__layout__.tsx` / `__layout__.vue`). It keeps working unchanged
        * in 0.11.x–0.12.x and is planned for removal after 0.12.0. `'single'` is still valid.
        */
       type?: 'single' | 'wrap'
+      /**
+       * Treat this page as an index child of its own path.
+       * @description Emitted as `{ path, children: [{ index: true, element }] }` instead of
+       * a plain `{ path, element }`. Only meaningful for a **leaf** page — a page that already
+       * has child routes is split regardless. Setting it in a `__layout__.config.*` file or
+       * alongside `type: 'wrap'` throws.
+       */
+      asIndex?: boolean
     }
   >
 
@@ -41,6 +52,14 @@ declare module 'virtual:onoxm-auto-router/vue' {
        * in 0.11.x–0.12.x and is planned for removal after 0.12.0. `'single'` is still valid.
        */
       type?: 'single' | 'wrap'
+      /**
+       * Treat this page as an index child of its own path.
+       * @description Emitted as `{ path, children: [{ path: '', component }] }` instead of
+       * a plain `{ path, component }`. Only meaningful for a **leaf** page — a page that already
+       * has child routes is split regardless. Setting it in a `__layout__.config.*` file or
+       * alongside `type: 'wrap'` throws.
+       */
+      asIndex?: boolean
     }
   >
 

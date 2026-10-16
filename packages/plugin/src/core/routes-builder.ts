@@ -155,12 +155,14 @@ const toRoutePath = (rawPath: string): string =>
  * @description 布局文件**不产出独立路由**，而是按**物理目录**收敛成容器信息（见 RouteLayout）。
  *              收集是「同一目录被多个布局占用」这类问题的唯一可见点 —— 一旦收敛成一个
  *              目录项，后来的布局就会静默覆盖先前的，用户完全看不出哪个生效了。
- *              因此三条布局校验都在此完成：
+ *              因此四条布局校验都在此完成：
  *              1. 同一目录出现多个布局文件；
  *              2. 布局配置里写了 `type`（「是不是外壳」已由布局文件是否存在决定，
  *                 配置不再表达这件事）；
  *              3. 纯分组目录（整条目录链都是 `(name)`）的布局配置用了 `[currentPath]`
- *                 —— 该目录没有目录名派生的 URL 段，占位符只能退化成空串。
+ *                 —— 该目录没有目录名派生的 URL 段，占位符只能退化成空串；
+ *              4. 布局配置里写了 `asIndex` —— 布局本身就是外壳，不存在「把自己下推成
+ *                 index 子路由」这件事，静默忽略会让人误以为配置生效了。
  *              根布局与 `__root__` 的冲突依赖 `isRoot` 语义，放在调用方产出路由之后。
  */
 const collectLayouts = (
@@ -203,6 +205,12 @@ const collectLayouts = (
         `"type" is not allowed in a layout config file: "${configPath}" sets type: "${String(
           layoutConfig.type
         )}". A layout is always a shell — remove the field.`
+      )
+    }
+
+    if (layoutConfig.asIndex !== undefined) {
+      throw new Error(
+        `"asIndex" is not allowed in a layout config file: "${configPath}". A layout is always a shell — remove the field.`
       )
     }
 
@@ -286,6 +294,14 @@ export const createBaseRoutes = (
 
   for (const { configPath, pageConfig, compPath, rawPath } of entries) {
     if (isLayoutPath(rawPath)) continue
+
+    // wrap 页面自己就是外壳（吞掉 index 层），`asIndex` 想让页面被下推成 index 子路由
+    // —— 两者语义互斥，静默取一个会让配置看起来生效了，故直接报错
+    if (pageConfig.type === 'wrap' && pageConfig.asIndex !== undefined) {
+      throw new Error(
+        `"asIndex" cannot be combined with "type: 'wrap'": "${configPath}" sets both. A wrap page is already a shell — remove one of them.`
+      )
+    }
 
     // 分组目录 `(name)` 不占 URL 段：在派生阶段就剥掉分组段，让 `order/(detail)/x`
     // 与 `order/x` 得到完全一致的最终路径与树形（建树、判重、`[currentPath]` 都只认

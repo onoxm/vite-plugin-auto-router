@@ -37,20 +37,29 @@ const processSingleRoute = (
       replacePath,
       groupChain,
       layoutChain,
+      // asIndex 是**配置指令**（要不要拆），不是路由字段：必须在此剔除，否则它会
+      // 跟着其余配置一起下推到 index 子路由、漏进生成产物
+      asIndex: asIndexFlag,
       ...extraProps
     } = route
     const hasIndexContent = Object.keys(extraProps).length > 0
+    // 只有显式 `asIndex: true` 才生效；`false` / 未设置等同「不作要求」
+    const asIndex = asIndexFlag === true
 
-    // 只有**确有子路由**时才把节点自身的页面配置下推成 index 子路由：叶子页面
-    // （`children` 为空）直接把配置留在节点自身，产物是 `{ path, element }`，
-    // 不再多套一层 `children: [{ path: '', index: true }]` 外壳 —— 那层外壳一旦生成
-    // 就**折不掉**（外壳节点已不持有组件，`removeEmptyChildren` 的保留条件恰是它）。
+    // 两种情形才把节点自身的页面配置下推成 index 子路由：
+    // 1) 节点**确有子路由**：叶子页面（`children` 为空）直接把配置留在节点自身，
+    //    产物是 `{ path, element }`，不再多套一层 index 外壳 —— 那层外壳一旦生成
+    //    就**折不掉**（外壳节点已不持有组件，`removeEmptyChildren` 的保留条件恰是它）；
+    // 2) 页面配置显式写了 `asIndex: true`：即便没有子路由，也按用户意图下推成
+    //    `{ path, children: [{ index: true, element }] }`（Vue 为 `path: ''`）。
     // 改为按需拆分不牵动其它阶段：`applyLayouts` 跑在拆分**之前**的扁平阶段并从节点
     // 直接读组件占位符、`buildTreeStructure` 只按 path 前缀挂载、`wrapGroupLayouts`
     // 只搬位置，三者都不依赖这层外壳。
-    if (hasIndexContent && children?.length) {
+    if (hasIndexContent && (children?.length || asIndex)) {
+      // index 子路由的形状交给 adapter：React 是 `{ index: true }`（**没有 path 字段**），
+      // Vue 是 `{ path: '' }`。此前这里硬编码 `path: ''`，让 React 也背上一个并非原生的
+      // path 字段 —— `applyLayouts` 与 `removeEmptyChildren` 两处早就是原生形状。
       const indexRoute: RouteObject = {
-        path: '',
         [indexKey]: indexValue,
         ...extraProps
       }

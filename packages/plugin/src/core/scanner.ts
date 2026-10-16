@@ -27,6 +27,13 @@ import { isWhitespaceChar } from '../utils/string-scanner'
 export interface PageConfigBase {
   type?: 'single' | 'wrap'
   replacePath?: string
+  /**
+   * 把这个**叶子**页面下推为其自身 path 下的 index 子路由
+   * @description 语义见 `page-config-type.ts` 的 `REACT_PAGE_CONFIG_TYPE` /
+   *              `VUE_PAGE_CONFIG_TYPE`。此处登记只为让内部读取处有类型，
+   *              写进布局配置或与 `type: 'wrap'` 同时出现会报错。
+   */
+  asIndex?: boolean
   [key: string]: unknown
 }
 
