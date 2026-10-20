@@ -1,5 +1,14 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.11.1
+
+### Patch Changes
+
+- - 修复：配置文件里写 `path: ''` 此前是**静默无效**的配置，现改为**直接报错并点名文件**（页面配置与 `__layout__.config.*` 一视同仁）。
+    - 根因：`path` 被取出来当 `replacePath` 用，而消费它的三处（`createBaseRoutes`、`buildLayoutContainer`、`replacePaths`）都只在**真值**时生效 —— 空串既不报错也不改产物，写的人只会以为配置生效了。
+    - 空串本身也不表达任何意图：路由 path 恒由目录派生（分组目录则不含任何段），配置里没有「声明不占段」这件事。Vue 侧更险：`path: ''` 在 vue-router 里是**合法原生写法**（空 path 子路由精确匹配父路径），照搬进配置会被误当成「原生用法」。
+    - 报错文案按文件种类给出可行出口：页面配置指向 `asIndex: true`（精确匹配自身 path）与「删掉配置文件」（配置可选，想停用配置删文件即可）；布局配置指向字面量 seg（如 `path: '/user'`）。
+
 ## 0.11.0
 
 ### Minor Changes

@@ -145,7 +145,7 @@ src/pages/
 
 - 普通目录**继承其 URL 段**：`user/__layout__.tsx` → 容器 `path: 'user'`。
 - **分组目录**（如 `(marketing)/__layout__.tsx`）没有从目录派生的段，因此 React 生成**无 path 的布局路由**（不含 `path` 键），Vue 生成 `path: ''`。
-- **逃生舱：** 在分组目录内，于布局配置中显式写入 `path` 即可指定 URL 段——例如 `(user)/__layout__.config.ts` 写入 `path: '/user'`，行为与 `user/__layout__` 相同。
+- **逃生舱：** 在分组目录内，于布局配置中显式写入 `path` 即可指定 URL 段——例如 `(user)/__layout__.config.ts` 写入 `path: '/user'`，行为与 `user/__layout__` 相同。这里必须写字面量：**写空串会报错**——「不占段」本就是分组目录的默认行为，配置里没有「声明不占段」这件事。
 
 嵌套分组会产生嵌套容器。`path` 字段（含 `[currentPath]` 占位符）作用于容器节点，与今天的 `wrap` 完全一致。
 
@@ -771,12 +771,12 @@ export default defineConfig({
 
 ### 页面配置
 
-| 选项      | 类型                 | 默认值      | 说明                                                    |
-| --------- | -------------------- | ----------- | ------------------------------------------------------- |
-| `type`    | `'single' \| 'wrap'` | `'single'`  | 路由类型（已废弃 —— 请使用 `__layout__`）               |
-| `path`    | `string`             | `undefined` | 路由路径，支持使用 `[currentPath]` 占位符引用当前路径   |
-| `asIndex` | `boolean`            | `undefined` | 把该叶子页面下推为其自身 path 下的 index 子路由（见下） |
-| `*`       | `any`                | `any`       | 继承自路由配置                                          |
+| 选项      | 类型                 | 默认值      | 说明                                                                          |
+| --------- | -------------------- | ----------- | ----------------------------------------------------------------------------- |
+| `type`    | `'single' \| 'wrap'` | `'single'`  | 路由类型（已废弃 —— 请使用 `__layout__`）                                     |
+| `path`    | `string`             | `undefined` | 路由路径，支持使用 `[currentPath]` 占位符引用当前路径；**不能为空串**（见下） |
+| `asIndex` | `boolean`            | `undefined` | 把该叶子页面下推为其自身 path 下的 index 子路由（见下）                       |
+| `*`       | `any`                | `any`       | 继承自路由配置                                                                |
 
 #### path 使用示例
 
@@ -797,6 +797,8 @@ export default defineConfig({
   path: '[currentPath]/v2'
 })
 ```
+
+> **⚠️ 空串 `path` 直接报错。** 空串不表达任何意图——路由 path 恒由目录派生（分组目录则压根没有段），配置里的空串只会被下游的真值判断丢掉，所以插件改为**报错并点名文件**（页面配置与 `__layout__.config.*` 一视同仁）。想表达「不占 URL 段」请用分组目录，想让页面精确匹配自身 path 请用 `asIndex: true`，想停用这份配置直接删掉配置文件（配置文件本身是可选的）。
 
 #### asIndex 使用示例
 

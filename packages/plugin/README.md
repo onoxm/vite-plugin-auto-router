@@ -113,7 +113,7 @@ src/pages/
 
 > Group membership is surfaced in the preview only (`log: 'tree'` appends `[group: marketing]`; `log: 'json'` adds a `group` field). It is internal metadata and is **never** written into the generated `routes` array.
 
-A group directory can also hold a `__layout__.tsx` (or `.vue`). The layout becomes a container for the group's subtree but, like the group itself, **does not occupy a URL segment** — React emits a **pathless layout route** (a route object without a `path` key) and Vue emits `path: ''`. To give it a URL segment, set an explicit `path` in its config (the escape hatch). See [Directory Layouts `__layout__`](#directory-layouts-__layout__).
+A group directory can also hold a `__layout__.tsx` (or `.vue`). The layout becomes a container for the group's subtree but, like the group itself, **does not occupy a URL segment** — React emits a **pathless layout route** (a route object without a `path` key) and Vue emits `path: ''`. To give it a URL segment, set an explicit `path` in its config (the escape hatch — a literal path; **an empty string throws**, since a pathless container is simply what a group directory already gives you). See [Directory Layouts `__layout__`](#directory-layouts-__layout__).
 
 ### Directory Layouts `__layout__`
 
@@ -769,12 +769,12 @@ Injection rules:
 
 ### Page Configuration
 
-| Option    | Type                 | Default     | Description                                                                       |
-| --------- | -------------------- | ----------- | --------------------------------------------------------------------------------- |
-| `type`    | `'single' \| 'wrap'` | `'single'`  | Route type (deprecated — prefer `__layout__`)                                     |
-| `path`    | `string`             | `undefined` | Route path, supports `[currentPath]` placeholder to reference current path        |
-| `asIndex` | `boolean`            | `undefined` | Push this leaf page down into an index child route under its own path (see below) |
-| `*`       | `any`                | `any`       | Inherits from router config                                                       |
+| Option    | Type                 | Default     | Description                                                                                       |
+| --------- | -------------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| `type`    | `'single' \| 'wrap'` | `'single'`  | Route type (deprecated — prefer `__layout__`)                                                     |
+| `path`    | `string`             | `undefined` | Route path, supports the `[currentPath]` placeholder; **must not be an empty string** (see below) |
+| `asIndex` | `boolean`            | `undefined` | Push this leaf page down into an index child route under its own path (see below)                 |
+| `*`       | `any`                | `any`       | Inherits from router config                                                                       |
 
 #### path Usage Example
 
@@ -795,6 +795,8 @@ export default defineConfig({
   path: '[currentPath]/v2'
 })
 ```
+
+> **⚠️ An empty `path` throws.** An empty string carries no intent — the route path is always derived from the directory (and a group directory contributes no segment at all), so the value would be dropped downstream either way. The plugin therefore **throws and names the file**, for page configs and `__layout__.config.*` alike. To express "this page occupies no URL segment", use a group directory; to make a page match its own path exactly, use `asIndex: true`; to disable a config file, delete it (config files are optional).
 
 #### asIndex Usage Example
 

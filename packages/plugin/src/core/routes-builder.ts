@@ -151,18 +151,50 @@ const toRoutePath = (rawPath: string): string =>
   replaceBracketsWithColon(stripGroupSegments(rawPath))
 
 /**
+ * 断言配置里没有空串 `path`
+ * @description 空串在配置里**不表达任何意图**：路由 path 恒由目录派生（分组目录则无段），
+ *              而下游 `replacePath` 只在**真值**时才生效 —— 写 `path: ''` 既不改路径、
+ *              也不改产物，此前是一处**静默无效**的配置。这类「看起来表了态、实际什么都
+ *              没发生」的字段正是本仓库一贯直接报错的场景（同 `type` / `asIndex` 在布局
+ *              配置里的处理），且 Vue 侧更险：`path: ''` 在 vue-router 里本是合法写法
+ *              （空 path 子路由精确匹配父路径），照搬进配置会被误当成「原生用法」。
+ *              可行出口按文件种类不同，故由调用方传入 `hint`，报错格式只留这一个维护点。
+ */
+const assertNoEmptyPath = (
+  configPath: string,
+  config: PageConfigBase,
+  hint: string
+): void => {
+  const { path } = config
+  if (typeof path !== 'string' || path !== '') return
+
+  throw new Error(
+    `"path" cannot be an empty string: "${configPath}" sets path: "". ${hint}`
+  )
+}
+
+/** 页面配置写空串 path 的出口提示 */
+const PAGE_EMPTY_PATH_HINT =
+  'An empty path has no effect — a page\'s route path is always derived from its directory. Remove the field; use "asIndex: true" if the page should match its own path exactly; delete the config file (config files are optional) if you meant to disable it.'
+
+/** 布局配置写空串 path 的出口提示 */
+const LAYOUT_EMPTY_PATH_HINT =
+  'An empty path has no effect — a container\'s path is always derived from its directory (a group directory has none). Remove the field, or write a literal segment (e.g. path: "/user") if the container should occupy one.'
+
+/**
  * 收集布局文件并校验用法，收敛成「目录 → 容器信息」
  * @description 布局文件**不产出独立路由**，而是按**物理目录**收敛成容器信息（见 RouteLayout）。
  *              收集是「同一目录被多个布局占用」这类问题的唯一可见点 —— 一旦收敛成一个
  *              目录项，后来的布局就会静默覆盖先前的，用户完全看不出哪个生效了。
- *              因此四条布局校验都在此完成：
+ *              因此五条布局校验都在此完成：
  *              1. 同一目录出现多个布局文件；
  *              2. 布局配置里写了 `type`（「是不是外壳」已由布局文件是否存在决定，
  *                 配置不再表达这件事）；
  *              3. 纯分组目录（整条目录链都是 `(name)`）的布局配置用了 `[currentPath]`
  *                 —— 该目录没有目录名派生的 URL 段，占位符只能退化成空串；
  *              4. 布局配置里写了 `asIndex` —— 布局本身就是外壳，不存在「把自己下推成
- *                 index 子路由」这件事，静默忽略会让人误以为配置生效了。
+ *                 index 子路由」这件事，静默忽略会让人误以为配置生效了；
+ *              5. 布局配置里写了空串 `path` —— 见 `assertNoEmptyPath`。
  *              根布局与 `__root__` 的冲突依赖 `isRoot` 语义，放在调用方产出路由之后。
  */
 const collectLayouts = (
@@ -179,6 +211,10 @@ const collectLayouts = (
 
   for (const { compPath, configPath, pageConfig, rawPath } of entries) {
     if (!isLayoutPath(rawPath)) continue
+
+    // 空串 path 是误写而非「显式声明不占段」：不占段由分组目录表达，配置里的空串
+    // 只会被下游的真值判断丢掉（见 assertNoEmptyPath）
+    assertNoEmptyPath(configPath, pageConfig, LAYOUT_EMPTY_PATH_HINT)
 
     const dir = getLayoutDir(rawPath)
     const candidates = candidatesByDir.get(dir) ?? []
@@ -294,6 +330,8 @@ export const createBaseRoutes = (
 
   for (const { configPath, pageConfig, compPath, rawPath } of entries) {
     if (isLayoutPath(rawPath)) continue
+
+    assertNoEmptyPath(configPath, pageConfig, PAGE_EMPTY_PATH_HINT)
 
     // wrap 页面自己就是外壳（吞掉 index 层），`asIndex` 想让页面被下推成 index 子路由
     // —— 两者语义互斥，静默取一个会让配置看起来生效了，故直接报错

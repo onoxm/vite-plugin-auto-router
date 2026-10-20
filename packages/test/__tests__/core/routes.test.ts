@@ -1221,6 +1221,41 @@ describe('core/routes', () => {
       expect(run).toThrow(/\/section\.config\.ts/)
     })
 
+    it('页面配置里写 path: "" 报错，并把可行出口指向 asIndex', () => {
+      // 空串不表达任何意图：页面 path 恒由目录派生，下游只认真值的 replacePath，
+      // 写空串此前既不报错也不生效
+      const run = () =>
+        build(
+          { '/about.tsx': 'element(./about)' },
+          {
+            '/about.config.ts': { path: '' }
+          }
+        )
+
+      expect(run).toThrow(/"path" cannot be an empty string/)
+      expect(run).toThrow(/\/about\.config\.ts/)
+      // 报错必须给出可行出口，否则用户只能猜怎么改
+      expect(run).toThrow(/asIndex/)
+    })
+
+    it('布局配置里写 path: "" 报错（空串不是「显式声明不占段」）', () => {
+      // 不占段由分组目录表达；占段目录的容器本就继承目录段，空串两者都不是
+      const run = () =>
+        build(
+          {
+            '/order/__layout__.tsx': 'element(./order/__layout__)',
+            '/order/x.tsx': 'element(./order/x)'
+          },
+          {
+            '/order/__layout__.config.ts': { path: '' },
+            '/order/x.config.ts': {}
+          }
+        )
+
+      expect(run).toThrow(/"path" cannot be an empty string/)
+      expect(run).toThrow(/\/order\/__layout__\.config\.ts/)
+    })
+
     it('占段目录的布局配置仍可用 [currentPath]（有目录名可派生）', () => {
       // 与上一条互为对照：占段目录有派生的 URL 段，改名照旧可用
       const routes = build(
@@ -1377,6 +1412,44 @@ describe('core/routes', () => {
       const pricing = normalized[0].children!.find(c => c.path === 'pricing')!
       expect(pricing.component).toBe('component(./marketing/pricing)')
       expect(pricing.children).toBeUndefined()
+    })
+
+    it('分组目录布局配置写 path: "" 报错（无段是默认行为，不是配置能声明的事）', () => {
+      // 分组目录的容器默认就不占段，写 path: "" 看似与产物形状一致，但它仍是误写：
+      // 给容器加 URL 段的正规入口是同一个字段的字面量，空串会把它顶掉
+      const run = () =>
+        build(
+          {
+            '/(marketing)/__layout__.tsx': 'element(./marketing/__layout__)',
+            '/(marketing)/pricing.tsx': 'element(./marketing/pricing)'
+          },
+          {
+            '/(marketing)/__layout__.config.ts': { path: '' },
+            '/(marketing)/pricing.config.ts': {}
+          }
+        )
+
+      expect(run).toThrow(/"path" cannot be an empty string/)
+      expect(run).toThrow(/\(marketing\)\/__layout__\.config\.ts/)
+    })
+
+    it('Vue：布局配置写 path: "" 同样报错（产物里的空 path 由 adapter 生成）', () => {
+      // vue-router 的 `path: ''` 是原生写法，最容易被当成配置入口 —— 校验必须与框架无关
+      const run = () =>
+        build(
+          {
+            '/(marketing)/__layout__.vue': 'component(./marketing/__layout__)',
+            '/(marketing)/pricing.vue': 'component(./marketing/pricing)'
+          },
+          {
+            '/(marketing)/__layout__.config.ts': { path: '' },
+            '/(marketing)/pricing.config.ts': {}
+          },
+          vueAdapter
+        )
+
+      expect(run).toThrow(/"path" cannot be an empty string/)
+      expect(run).toThrow(/\/\(marketing\)\/__layout__\.config\.ts/)
     })
 
     it('嵌套分组：容器套容器，各层 element 为各自的布局组件', () => {
