@@ -1,6 +1,6 @@
 # ono-auto-router 项目摘要
 
-> 基于仓库当前代码整理；插件包版本 **v0.11.0**（MIT，作者 onoxm；版本号随 `0.10.7 → 0.11.0` 的版本提升一并落地）。
+> 基于仓库当前代码整理；插件包版本 **v0.11.1**（MIT，作者 onoxm；版本号随 `0.11.0 → 0.11.1` 的补丁发版一并落地）。
 > 口径：本摘要描述**已入库 / 已发布**的状态，**不含未提交的工作区改动**（工作区领先于 HEAD 的改动以 commit 后的版本为准）。
 
 ## 项目定位
@@ -45,7 +45,7 @@ ono-auto-router/
 
 `packages/<角色>`：主产物用承载职责的词（`plugin` = Vite 插件 + 生成器），可选增强件按 `preset-<框架>` 命名（规划中，见 `docs/roadmap.md` 的 0.12.x）。
 
-曾考虑把主包目录改成 `router`，以便与后续的可选增强包同级，**核实后不改** —— ① 发布链路对目录名**零依赖**（包名、`exports`、根 scripts、husky、`.changeset`、`pnpm-workspace.yaml` 的 `packages/*`、`apps/*` 全部按包名工作），改名不影响功能与发布；② 成本集中在 `packages/test` 的 45 个文件 85 处相对引用（2026-10-17 复核）与 `lint-staged.config.mjs` 的 glob（后者漏改是**静默**失效）；③ 消费者看不到目录名，而 `plugin` 已是自洽的角色命名。定案记录见 `docs/roadmap.md` 的「0.12.x 动工现状与待办」。
+曾考虑把主包目录改成 `router`，以便与后续的可选增强包同级，**核实后不改** —— ① 发布链路对目录名**零依赖**（包名、`exports`、根 scripts、husky、`.changeset`、`pnpm-workspace.yaml` 的 `packages/*`、`apps/*` 全部按包名工作），改名不影响功能与发布；② 成本集中在 `packages/test` 的 **45 个测试文件、94 处相对 `import`**（2026-10-20 语句级复核；文件数即「要逐个改写的文件」数，故这一项才是决策依据）与 `lint-staged.config.mjs` 的 glob（后者漏改是**静默**失效）；③ 消费者看不到目录名，而 `plugin` 已是自洽的角色命名。定案记录见 `docs/roadmap.md` 的「0.12.x 动工现状与待办」。
 
 ## 核心能力
 
@@ -61,6 +61,8 @@ ono-auto-router/
 - 调试输出：`log: 'tree'`（可读路由树，分组节点追加 `[group: a/b]`、布局容器追加 `[layout]` 标注）与 `log: 'json'`（格式化 JSON，2 空格缩进，分组与布局分别以 `group` / `layout` 字段体现）
 
 新增校验（0.11.0）：同一目录出现多个布局文件（如 `__layout__.tsx` 与 `__layout__.vue` 并存）报错；布局配置出现 `type` 报错；分组目录的布局配置出现 `[currentPath]` 报错；布局配置出现 `asIndex` 报错；`asIndex` 与 `type: 'wrap'` 并存在同一页面配置里报错。
+
+新增校验（0.11.1）：配置文件里写 `path: ''` 报错并点名文件（页面配置与 `__layout__.config.*` 一视同仁）—— 此前是**静默无效**的配置：`path` 的三处消费点（`createBaseRoutes` / `buildLayoutContainer` / `replacePaths`）都只在真值时生效，空串既不报错也不改产物。报错文案按文件种类给出口（页面配置指向 `asIndex: true` 或删掉配置文件，布局配置指向字面量段如 `path: '/user'`）。
 
 页面判定规则因框架而异：React 以页面目录中的默认导出为页面组件；Vue 以 views 目录的直接子 `.vue` 文件或嵌套目录中的 `index.vue` 为页面组件。布局文件与页面**走同一套判定**参与扫描，但不生成自己的路由条目，而是转为所在目录（及更深目录）的容器节点——布局组件沿用与页面同一套占位 key 机制，因此照常进入 import / component 生成范围。
 

@@ -2,7 +2,7 @@
 
 A Vite plugin for automatically generating React or Vue route files.
 
-English | [中文](./README.zh-CN.md)
+English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
 
 ## ✨ Features
 

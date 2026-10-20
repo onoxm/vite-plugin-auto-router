@@ -6,13 +6,16 @@ import {
   DEFAULT_KEEP_ROOT,
   DEFAULT_LAZY,
   formatRoutesFile,
-  type LogMode,
   useTs
 } from '../utils'
 import { frameworkAdapters } from './framework-adapters'
-import { generateRoutes, type GenerateRoutesOutput } from './generator'
+import {
+  generateRoutes,
+  type GenerateRoutesCommonParams,
+  type GenerateRoutesOutput
+} from './generator'
 
-export interface GenerateRoutesTemplateParams {
+export interface GenerateRoutesTemplateParams extends GenerateRoutesCommonParams {
   framework: 'react' | 'vue'
   pagesDir: string
   projectRoot: string
@@ -20,14 +23,6 @@ export interface GenerateRoutesTemplateParams {
   keepRoot?: boolean
   lazy?: boolean
   configPattern?: string
-  /** 增量模式：true 表示只处理变更文件 */
-  incremental?: boolean
-  /** 变更文件列表：增量模式下需要处理的文件 */
-  changedFiles?: string[]
-  /** 输出路由树形结构（'tree'）或机器可读 JSON（'json'）到控制台 */
-  log?: LogMode
-  /** 生成代码的回调（虚拟模块模式） */
-  onCodeGenerated?: (code: string) => void
 }
 
 export const generateRoutesTemplate = async ({

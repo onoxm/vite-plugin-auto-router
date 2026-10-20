@@ -101,7 +101,11 @@ function warnSkippedDirectories(dirs: string[]): void {
   )
 }
 
-export interface ParsedFilePattern {
+/**
+ * `parseFilePattern` 的返回值
+ * @description 仅本模块使用（消费方是下方三个导出函数），故不导出 —— 与 P8-D1/D2 同口径。
+ */
+interface ParsedFilePattern {
   /** 前缀，如 'config'（来自 '*.config.{ts,js}'），无前缀时为 '' */
   prefix: string
   /** 扩展名列表（不含前导点），如 ['ts', 'js'] */

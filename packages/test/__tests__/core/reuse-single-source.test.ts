@@ -30,13 +30,15 @@ describe('契约：复用率收敛的唯一实现点', () => {
   const read = (file: string): string =>
     fs.readFileSync(path.join(coreDir, file), 'utf8')
 
-  it('五个目标源文件确实被读到（防空集断言）', () => {
+  it('七个目标源文件确实被读到（防空集断言）', () => {
     for (const file of [
       'routes-builder.ts',
       'route-transforms.ts',
       'route-tree.ts',
       'templates.ts',
-      'route-snapshot.ts'
+      'route-snapshot.ts',
+      'generator.ts',
+      'generate-routes-file.ts'
     ]) {
       expect(read(file).length).toBeGreaterThan(200)
     }
@@ -180,6 +182,32 @@ describe('契约：复用率收敛的唯一实现点', () => {
     it('tree 与 json 共用同一份快照构建（都调 buildRouteSnapshot）', () => {
       const preview = read('preview.ts')
       expect(preview.match(/buildRouteSnapshot\(/g) ?? []).toHaveLength(2)
+    })
+  })
+
+  describe('R7｜两个生成入口的可选参数只声明一处（generator 的基接口）', () => {
+    it('四个字段只在 GenerateRoutesCommonParams 里声明，两个入口各自继承它', () => {
+      const generator = read('generator.ts')
+      const template = read('generate-routes-file.ts')
+
+      // 字段（含可选标记）在基接口各恰好一次；模板入口那份声明已删，不该再抄回来
+      for (const field of [
+        'incremental?: boolean',
+        'changedFiles?: string[]',
+        'log?: LogMode',
+        'onCodeGenerated?: (code: string) => void'
+      ]) {
+        expect(generator.split(field)).toHaveLength(2)
+        expect(template).not.toContain(field)
+      }
+
+      // 两个入口类型都继承同一基接口（对照：没有继承时字段就得各写一份）
+      expect(generator).toMatch(
+        /export interface GenerateRoutesParams extends GenerateRoutesCommonParams/
+      )
+      expect(template).toMatch(
+        /export interface GenerateRoutesTemplateParams\s*\n?\s*extends GenerateRoutesCommonParams/
+      )
     })
   })
 })

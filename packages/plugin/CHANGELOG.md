@@ -1,5 +1,13 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.11.2
+
+### Patch Changes
+
+- 内部重构：收敛生成入口的重复参数声明并收窄只自用的类型导出，**对外行为与公开 API 均不变**。
+  - **两个生成入口的共用参数收敛为唯一声明点**：`generateRoutesTemplate`（`GenerateRoutesTemplateParams`）与内部的 `generateRoutes`（`GenerateRoutesParams`）此前各自声明同一组 4 个可选字段（`incremental` / `changedFiles` / `log` / `onCodeGenerated`），其中 3 条 JSDoc 逐字相同，改一处容易漏另一处。现抽出 `GenerateRoutesCommonParams` 作为唯一声明点，两个入口类型都 `extends` 它；导入方向本就是 `generate-routes-file → generator`，反向继承不成环。两个接口都不在公共入口导出，故不影响使用者。
+  - **`ParsedFilePattern` 不再导出**：它是 `parseFilePattern` 的返回值，消费方（同模块的三个导出函数）都在本文件内，`utils` barrel 也从未再导出它 —— 属只自用的类型导出，与既有的导出面收窄同口径。若你曾从 `src/utils/files` 深路径导入该类型（非支持的用法），需改为本地声明。
+
 ## 0.11.1
 
 ### Patch Changes

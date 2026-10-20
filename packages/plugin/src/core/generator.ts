@@ -39,7 +39,25 @@ import { scanAllFiles } from './scanner'
 // replacePaths 直引真实归属模块：routes-builder 的转发层已删除（见其文件头注释）
 import { replacePaths, stripInternalFields } from './route-transforms'
 
-export interface GenerateRoutesParams {
+/**
+ * 两个生成入口共用的可选参数
+ * @description `generateRoutesTemplate`（对外的模板入口）与内部的 `generateRoutes`
+ *              都原样透传这几个字段，故收敛为唯一声明点 —— 否则字段与 JSDoc 各写两份，
+ *              改一处漏一处。声明在生成模块内：调用方向是 `generate-routes-file → generator`，
+ *              反向继承不会成环。
+ */
+export interface GenerateRoutesCommonParams {
+  /** 增量模式：true 表示只处理变更文件 */
+  incremental?: boolean
+  /** 变更文件列表：增量模式下需要处理的文件 */
+  changedFiles?: string[]
+  /** 输出路由树形结构（'tree'）或机器可读 JSON（'json'）到控制台 */
+  log?: LogMode
+  /** 生成代码的回调（虚拟模块模式下把源码交回调用方） */
+  onCodeGenerated?: (code: string) => void
+}
+
+export interface GenerateRoutesParams extends GenerateRoutesCommonParams {
   resolvedPagesDir: string
   projectRoot: string
   routesPath: string
@@ -49,14 +67,6 @@ export interface GenerateRoutesParams {
   keepRoot: boolean
   config: GeneratorConfig
   configPattern: string
-  /** 增量模式：true 表示只处理变更文件 */
-  incremental?: boolean
-  /** 变更文件列表：增量模式下需要处理的文件 */
-  changedFiles?: string[]
-  /** 输出路由树形结构（'tree'）或机器可读 JSON（'json'）到控制台 */
-  log?: LogMode
-  /** 生成代码的回调 */
-  onCodeGenerated?: (code: string) => void
 }
 
 /**
