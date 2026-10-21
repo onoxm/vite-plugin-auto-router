@@ -33,6 +33,7 @@ export { endsWithIdentifierChar, isIdentifierChar } from './identifier-char'
 export {
   debug,
   log,
+  logAlways,
   logError,
   type LogMode,
   logWithTime,

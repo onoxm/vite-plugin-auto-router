@@ -1,3 +1,4 @@
+import { log } from '@onoxm/vite-plugin-auto-router/log'
 import autoRoutes from '@onoxm/vite-plugin-auto-router/react'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -11,10 +12,7 @@ export default defineConfig({
     tailwindcss(),
     autoRoutes({
       lazy: false,
-      preset: ctx => {
-        console.log('ctx>>>>>>>>>>>>')
-        console.log(ctx.meta)
-      }
+      preset: log.tree
     })
   ],
   build: {

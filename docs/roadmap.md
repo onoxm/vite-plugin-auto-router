@@ -276,15 +276,15 @@ export function preset(): Preset // 返回值满足主包 @onoxm/vite-plugin-aut
 
 稳定序列化需要处理 `JSON.stringify` 覆盖不到的情况：对象键排序、数组保序、`undefined` / `NaN` / `±Infinity` / `-0` / `BigInt` / `Symbol` / 函数（按源码）/ `Date` / `RegExp` / `Map` / `Set`、循环引用固定标记、`toJSON` 优先。实现见 `core/stable-stringify.ts`。
 
-### 与 `log` 的关系（已决策：0.12.x 不合并）
+### 与 `log` 的关系（已决策：内置日志消费者，结构变化闸门）
 
-曾评估「把 `log` 做成 `log.tree` / `log.json` 两个内置 preset，用 `preset: log.tree` 启用」，**0.12.x 不做**，原因三条：
+曾评估「把 `log` 做成 `log.tree` / `log.json` 两个内置 preset」，早期结论是 0.12.x 不做（数据不足 / 触发语义不同 / 需新增运行时子路径）。**2026-10-21 修订**：0.12.x 落地为**内置消费者**，但不改变公开契约：
 
-1. **数据不足**：`log.tree` 需要保留布局容器与已拆分父壳的嵌套树，`log.json` 还需要 `componentCount` / `configImports`；而 preset 给的是扁平、已剔除结构节点的 `RouteRecord[]`。要合并就得把内部快照升为公开契约（等于把嵌套树与统计字段提前）。
-2. **触发语义不同**：`log` 每次生成都输出，preset 只在元信息变化时执行。合并后「纯改组件内容看不到预览」，属于行为变更。
-3. **兼容与出口**：`log` 是已文档化选项，直接移除会静默失效；`./preset` 是纯类型出口，运行时 `log` 对象需要新增子路径。
-
-**后续时机**：0.13.x 浏览器端点（`/_onoxm/routes`）落地时，端点、`log.tree`、`log.json` 共用同一份内部快照，统一为内置消费者。**已决策（2026-10-21）**：端点以插件选项 `devtools` 启用，不经 `preset`；`log` 若届时改为 `log.tree` / `log.json`，同样作为内置消费者，`PresetContext` 不因此新增 `tree` / `stats`。
+- `log.tree` / `log.json` 由新增的 `./log` 运行时子路径导出，作为 `preset` 数组里的特殊标记传入；由 `createPlugin` 识别为 `preview` 模式。
+- **复用的是生成产物而非公开元信息**：标记不进入 `PresetContext`，渲染直接读 `GenerateRoutesOutput`（`routes` / `config` / `cachedRoutes` / `cachedConfigImports`），因此 `log.tree` 的布局容器与 `log.json` 的统计字段都不需要升格为公开契约。
+- **触发语义改为结构变化**：标记与普通 preset 共享同一道元信息指纹闸门，只在路由结构变化时输出；**旧 `log` 选项保留**为废弃别名，仍是每次生成都打印（`log` 与标记冲突时直接报错）。
+- stdout 纯度按模式分别保证：`json` 模式仅输出 JSON 载荷；tree 模式复用 `logAlways` 打印同样前缀的预览，全局 logger 仍处于关闭状态。
+- **后续时机**：0.13.x 浏览器端点（`/_onoxm/routes`）落地时，端点、`log.tree`、`log.json` 共用同一份内部快照。**已决策（2026-10-21）**：端点以插件选项 `devtools` 启用，不经 `preset`；`PresetContext` 不因此新增 `tree` / `stats`。
 
 ### 与 `injectTypes` 的关系
 

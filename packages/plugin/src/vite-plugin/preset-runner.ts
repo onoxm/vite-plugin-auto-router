@@ -14,6 +14,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { GenerateRoutesOutput } from '../core/generator'
+import {
+  formatRoutesJson,
+  formatRoutesPreview,
+  logRoutesJson,
+  logRoutesPreview
+} from '../core/preview'
 import { buildRouteManifest } from '../core/route-manifest'
 import { fingerprintRoutes } from '../core/stable-stringify'
 import type { Preset, PresetContext, PresetFile } from './preset'
@@ -27,6 +33,14 @@ export interface PresetRunnerOptions {
   pagesDir: string
   /** 虚拟路由模块对应的内部路径 */
   routesFile: string
+  /** 预览输出里展示的磁盘路径（绝对路径） */
+  routesPath: string
+  /**
+   * 内置日志输出模式
+   * @description 与用户 preset 共用同一道指纹闸门：只有路由元信息变化时才渲染。
+   *              传 `null` / 省略表示不输出。
+   */
+  preview?: 'tree' | 'json' | null
   /** 是否把 preset 返回的 references 注入 vite-env.d.ts */
   injectTypes: boolean
 }
@@ -194,7 +208,8 @@ export const createPresetRunner = (
 
   return {
     async run(output) {
-      if (presets.length === 0) {
+      const previewMode = options.preview ?? null
+      if (presets.length === 0 && !previewMode) {
         return { ran: false, fingerprint: '' }
       }
 
@@ -207,6 +222,26 @@ export const createPresetRunner = (
 
       if (fingerprint === lastFingerprint) {
         return { ran: false, fingerprint }
+      }
+
+      // 内置日志与 preset 同步闸门：只有路由元信息变化时才输出，
+      // 渲染函数与旧 `log` 选项共用，保证内容一致
+      if (previewMode === 'tree') {
+        logRoutesPreview(
+          formatRoutesPreview(output.routes, output.config, {
+            cachedRoutes: output.cachedRoutes,
+            cachedConfigImports: output.cachedConfigImports,
+            routesPath: options.routesPath
+          })
+        )
+      } else if (previewMode === 'json') {
+        logRoutesJson(
+          formatRoutesJson(output.routes, output.config, {
+            cachedRoutes: output.cachedRoutes,
+            cachedConfigImports: output.cachedConfigImports,
+            routesPath: options.routesPath
+          })
+        )
       }
 
       const context: PresetContext = {

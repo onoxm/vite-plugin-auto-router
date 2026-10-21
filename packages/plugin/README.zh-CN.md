@@ -686,17 +686,17 @@ export const routes: RouteRecordRaw[] = [
 
 ### 插件配置
 
-| 选项            | 类型                        | 默认值                         | 说明                                                                                                |
-| --------------- | --------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                                    |
-| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录                                                                                            |
-| `keepHome`      | `boolean`                   | `false`                        | 是否保留 `home` 页面                                                                                |
-| `keepRoot`      | `boolean`                   | `false`                        | 是否保留 `__root__` 页面。**已废弃**——`keepRoot` 仅用于控制已废弃的 `__root__` 行为，将随它一并移除 |
-| `lazy`          | `boolean`                   | `true`                         | 是否启用懒加载                                                                                      |
-| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                                        |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览：`'tree'` 输出可读树形结构，`'json'` 输出格式化（2 空格缩进）的 JSON             |
-| `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件              |
-| `preset`        | `Preset \| Preset[]`        | `undefined`                    | 用生成的路由元信息产出文件，见[路由元信息输出](#路由元信息输出-preset)                              |
+| 选项            | 类型                        | 默认值                         | 说明                                                                                                                                                                      |
+| --------------- | --------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                                                                                                          |
+| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录                                                                                                                                                                  |
+| `keepHome`      | `boolean`                   | `false`                        | 是否保留 `home` 页面                                                                                                                                                      |
+| `keepRoot`      | `boolean`                   | `false`                        | 是否保留 `__root__` 页面。**已废弃**——`keepRoot` 仅用于控制已废弃的 `__root__` 行为，将随它一并移除                                                                       |
+| `lazy`          | `boolean`                   | `true`                         | 是否启用懒加载                                                                                                                                                            |
+| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                                                                                                              |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览：`'tree'` 输出可读树形结构，`'json'` 输出格式化（2 空格缩进）的 JSON。**已废弃** —— 推荐改用 `preset: log.tree` / `log.json`（仅在路由结构变化时输出） |
+| `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件                                                                                    |
+| `preset`        | `Preset \| Preset[]`        | `undefined`                    | 用生成的路由元信息产出文件，见[路由元信息输出](#路由元信息输出-preset)                                                                                                    |
 
 #### log 使用示例
 
@@ -716,6 +716,8 @@ autoRouter({
   log: 'json' // 以 JSON 格式打印路由信息（可管道至文件或其他工具）
 })
 ```
+
+> `log` 已废弃，推荐改用内置日志预设 `preset: log.tree` / `log.json`（见[内置日志预设](#内置日志预设)）。输出内容完全一致，但只在路由结构变化时打印，纯组件内容编辑不会反复刷屏。
 
 ### 虚拟模块
 
@@ -826,6 +828,25 @@ export default defineConfig({
 - **传数组时按顺序执行**，可组合多个产物生成器；**空数组等价于不传**，不产生任何开销。
 - **错误语义**：dev 下记录日志并继续提供服务；`vite build` 下让构建失败。失败的一轮不会记为已处理，下一轮会自动重试。
 - 若源码需要 import 生成的文件，请将生成文件纳入版本控制。
+
+#### 内置日志预设
+
+内置的 `log.tree` / `log.json` 是 `preset` 的特殊条目，等价于旧 `log` 选项的预览输出，但只在路由结构变化时打印：
+
+```ts
+import { log } from '@onoxm/vite-plugin-auto-router/log'
+import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  plugins: [onoAutoRouter({ preset: log.tree })] // 或 preset: log.json
+})
+```
+
+- 输出内容与 `log: 'tree'` / `log: 'json'` 完全一致（tree 带插件名前缀；json 仍为纯 JSON）。
+- 与普通 preset 共享同一道元信息指纹闸门：**只有路由结构变化时才打印**，纯组件内容编辑、重复启动都不会重复输出。
+- 不能与另一个日志标记或 `log` 选项同时配置，冲突时直接报错。
+- 只配置日志标记时，不会写出任何文件。
 
 ### 页面配置
 

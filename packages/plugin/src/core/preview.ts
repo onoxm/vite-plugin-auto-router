@@ -10,7 +10,7 @@
  *              纯函数实现：所有数据通过参数传入，无 fs/path 依赖。
  */
 
-import { log } from '../utils'
+import { logAlways } from '../utils'
 import type { GeneratorConfig } from './framework-adapters'
 import type { RouteObject } from './routes-builder'
 import {
@@ -93,7 +93,7 @@ export function formatRoutesPreview(
 }
 
 export function logRoutesPreview(formatted: string): void {
-  log(formatted)
+  logAlways(formatted)
 }
 
 /**

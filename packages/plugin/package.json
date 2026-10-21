@@ -49,6 +49,11 @@
     "./preset": {
       "types": "./dist/src/preset.d.ts"
     },
+    "./log": {
+      "types": "./dist/src/log.d.ts",
+      "import": "./dist/log.js",
+      "default": "./dist/log.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

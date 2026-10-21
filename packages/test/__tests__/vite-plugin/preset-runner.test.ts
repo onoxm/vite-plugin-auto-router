@@ -36,6 +36,7 @@ describe('vite-plugin/preset-runner', () => {
       projectRoot,
       pagesDir: 'src/pages',
       routesFile: 'virtual:onoxm-auto-router/react',
+      routesPath: path.resolve(projectRoot, 'src/routes.ts'),
       injectTypes: true
     }
   })

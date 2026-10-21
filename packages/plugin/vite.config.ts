@@ -13,7 +13,8 @@ export default defineConfig({
       entry: {
         index: resolvePath('./src/index.ts'), // 主入口
         react: resolvePath('./src/react.ts'), // React 入口
-        vue: resolvePath('./src/vue.ts') // Vue 入口
+        vue: resolvePath('./src/vue.ts'), // Vue 入口
+        log: resolvePath('./src/log.ts') // 内置日志预设
       },
       formats: ['es']
     },
@@ -51,6 +52,7 @@ export default defineConfig({
         'src/react.ts',
         'src/vue.ts',
         'src/preset.ts',
+        'src/log.ts',
         'src/virtual.d.ts',
         'src/vite-plugin/**/*.ts',
         'src/core/**/*.ts',

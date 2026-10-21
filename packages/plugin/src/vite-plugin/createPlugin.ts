@@ -16,6 +16,7 @@ import {
   generateRoutesTemplate,
   type GenerateRoutesTemplateParams
 } from '../core/generate-routes-file'
+import type { BuiltinLogPreset } from '../log'
 import {
   DEFAULT_CONFIG_PATTERN,
   DEFAULT_INJECT_TYPES,
@@ -28,12 +29,82 @@ import {
   invalidateFileCache,
   logError,
   setLoggerOptions,
-  useTs
+  useTs,
+  type LogMode
 } from '../utils'
 import { ensureVirtualModuleTypes } from './ensure-virtual-types'
 import { createHmrController } from './hmr-controller'
 import { createPresetRunner, type PresetRunner } from './preset-runner'
-import type { OnoVitePluginOptionsBase } from './types'
+import type { Preset } from './preset'
+import type { OnoVitePluginOptionsBase, PresetInput } from './types'
+
+/** 内置日志标记 → 生成器日志模式 */
+const BUILTIN_LOG_MODE = {
+  'log-tree': 'tree',
+  'log-json': 'json'
+} as const
+
+const isBuiltinLogPreset = (value: unknown): value is BuiltinLogPreset => {
+  if (typeof value !== 'object' || value === null) return false
+  const kind = (value as { kind?: unknown }).kind
+  return kind === 'log-tree' || kind === 'log-json'
+}
+
+/**
+ * 拆分 preset 配置
+ * @description 内置日志标记交给 preset runner，与用户 preset 共享同一道
+ *              元信息指纹闸门（仅在路由结构变化时输出）；旧 `log` 选项保持
+ *              **每次生成都打印**的原有行为。两者同时配置直接抛错。
+ */
+const normalizePresetInput = (
+  input: OnoVitePluginOptionsBase['preset'],
+  legacyLog: LogMode
+): {
+  presets: Preset[] | null
+  logMode: LogMode
+  previewMode: 'tree' | 'json' | null
+} => {
+  const entries: PresetInput[] =
+    input == null ? [] : Array.isArray(input) ? input : [input]
+  const presets: Preset[] = []
+  let markerMode: 'tree' | 'json' | null = null
+
+  entries.forEach((entry, index) => {
+    if (isBuiltinLogPreset(entry)) {
+      const mode = BUILTIN_LOG_MODE[entry.kind]
+      if (markerMode !== null) {
+        throw new Error(
+          markerMode === mode
+            ? `Duplicate log preset: log.${mode} is configured more than once.`
+            : `Conflicting log presets: log.${markerMode} and log.${mode} cannot be used together.`
+        )
+      }
+      markerMode = mode
+      return
+    }
+
+    if (typeof entry !== 'function') {
+      throw new Error(
+        `Invalid preset at index ${index}: expected a preset function or log.tree / log.json.`
+      )
+    }
+    presets.push(entry)
+  })
+
+  if (markerMode !== null && legacyLog !== false) {
+    throw new Error(
+      `Duplicate log configuration: the "log" option is "${legacyLog}" while preset contains log.${markerMode}. Use only one of them.`
+    )
+  }
+
+  return {
+    presets: presets.length > 0 ? presets : null,
+    // 内置日志标记由执行器自行闸门输出，不开启全局 logger 模式，
+    // 因此内容编辑时连诊断行都不会打印；旧 `log` 选项维持原行为
+    logMode: legacyLog,
+    previewMode: markerMode
+  }
+}
 
 export function createVitePlugin(framework: 'react' | 'vue') {
   return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptionsBase) {
@@ -56,9 +127,12 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       preset
     } = options || {}
 
-    // 空数组与不传等价：不创建执行器，避免每轮生成一次空调用
-    const activePresets =
-      Array.isArray(preset) && preset.length === 0 ? null : preset
+    // 内置日志标记交给执行器做「结构变化」闸门；空数组等价于不传，不创建执行器
+    const {
+      presets: activePresets,
+      logMode,
+      previewMode
+    } = normalizePresetInput(preset, logHmr)
 
     const virtualId = `virtual:onoxm-auto-router/${framework}`
 
@@ -103,12 +177,13 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         const formattedPagesDir = formatPagesDir(pagesDir)
 
         isBuildCommand = resolvedConfig.command === 'build'
-        setLoggerOptions({ mode: logHmr })
+        setLoggerOptions({ mode: logMode })
 
         const isTs = useTs(projectRoot)
-        resolvedRoutesPath = normalizePath(
-          formatRoutesFile(framework, projectRoot, isTs)
-        )
+        // 生成器内部同样用未归一化的绝对路径渲染 log 预览，
+        // 这里保留原值传给 preset runner，保证 log.tree / log.json 内容与旧 log 一致
+        const routesPath = formatRoutesFile(framework, projectRoot, isTs)
+        resolvedRoutesPath = normalizePath(routesPath)
 
         // TS 项目：自动注入 vite-env.d.ts 类型声明，
         // 让 `import { routes } from 'virtual:onoxm-auto-router/react'` 等命名导入通过 TS 检查。
@@ -125,6 +200,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           keepRoot,
           lazy,
           configPattern,
+          // 只有旧 `log` 选项驱动生成器内置打印；内置 log.tree / log.json
+          // 由 preset runner 在指纹变化时渲染，避免页面内容编辑也刷屏
           log: logHmr,
           onCodeGenerated: (code: string) => {
             const codeChanged = virtualCode !== code
@@ -142,19 +219,24 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         }
 
         // preset 需要 resolved 后的项目根与页面目录，因此只能在 configResolved
-        // 阶段创建；指纹状态随实例存活，dev server 重启后首次生成一定执行
-        presetRunner = activePresets
-          ? createPresetRunner({
-              presets: activePresets,
-              framework,
-              projectRoot,
-              pagesDir: formattedPagesDir,
-              // 对外暴露稳定的虚拟模块 id，而不是磁盘上的内部路径
-              routesFile: virtualId,
-              // 与 ensureVirtualModuleTypes 保持同一开关语义：非 TS 项目不注入
-              injectTypes: isTs && injectTypes
-            })
-          : null
+        // 阶段创建；指纹状态随实例存活，dev server 重启后首次生成一定执行。
+        // 只配置了 log.tree / log.json 时同样需要执行器：它们由指纹闸门控制输出
+        presetRunner =
+          activePresets || previewMode
+            ? createPresetRunner({
+                presets: activePresets ?? [],
+                framework,
+                projectRoot,
+                pagesDir: formattedPagesDir,
+                // 对外暴露稳定的虚拟模块 id，而不是磁盘上的内部路径
+                routesFile: virtualId,
+                // 预览需要磁盘上的内部路径（与旧 log 输出保持一致）
+                routesPath,
+                preview: previewMode,
+                // 与 ensureVirtualModuleTypes 保持同一开关语义：非 TS 项目不注入
+                injectTypes: isTs && injectTypes
+              })
+            : null
 
         controller.resolvePaths(projectRoot)
       },

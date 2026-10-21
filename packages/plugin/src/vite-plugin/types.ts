@@ -3,8 +3,12 @@
  * @description 定义自动路由插件的可配置项
  */
 
+import type { BuiltinLogPreset } from '../log'
 import type { LogMode } from '../utils'
 import type { Preset } from './preset'
+
+/** `preset` 配置项接受的条目：用户 preset 函数或内置日志标记 */
+export type PresetInput = Preset | BuiltinLogPreset
 
 /**
  * 通用配置选项（不含 framework，用于框架特定入口）
@@ -50,6 +54,11 @@ export interface OnoVitePluginOptionsBase {
    *   names, route tree, config imports, framework and routes file path, readable
    *   in the console and parseable by tools
    * @default false
+   * @deprecated Use the built-in log presets instead:
+   * `import { log } from '@onoxm/vite-plugin-auto-router/log'` and pass
+   * `preset: log.tree` / `preset: log.json`. They print the same preview but
+   * only when the route structure changes; this option still prints on every
+   * regeneration. Kept as an alias until 1.0.
    */
   log?: LogMode
   /**
@@ -69,11 +78,17 @@ export interface OnoVitePluginOptionsBase {
    * must be pure functions of their input. Passing an array runs them in order;
    * duplicate output paths throw.
    *
+   * `log.tree` / `log.json` (from `@onoxm/vite-plugin-auto-router/log`) are
+   * built-in entries: they share the same fingerprint gate as presets, so the
+   * preview is printed only when the route structure changes (not on every page
+   * content edit). The deprecated `log` option still prints on every
+   * regeneration. They cannot be combined with each other or with `log`.
+   *
    * Used by `@onoxm/auto-router-preset-react` / `@onoxm/auto-router-preset-vue`,
    * and by users who want to derive their own route manifest.
    * @default undefined
    */
-  preset?: Preset | Preset[]
+  preset?: PresetInput | PresetInput[]
 }
 
 /**

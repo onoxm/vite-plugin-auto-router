@@ -69,6 +69,16 @@ export function log(message: string): void {
   console.log(withPrefix(message))
 }
 
+/**
+ * 无视模式直接输出
+ * @description 供**已自行做触发闸门**的消费者使用（如 `preset: log.tree`）：
+ *              输出内容需要与 `log` 模式一致（同样的插件名前缀），但触发时机由
+ *              调用方按路由元信息变化控制，而不是每次生成都打印。
+ */
+export function logAlways(message: string): void {
+  console.log(withPrefix(message))
+}
+
 export function warn(message: string, error?: unknown): void {
   console.warn(formatMessage('WARN', message, error))
 }

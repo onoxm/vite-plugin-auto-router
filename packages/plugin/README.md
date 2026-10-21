@@ -684,17 +684,17 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option          | Type                        | Default                          | Description                                                                                                                                             |
-| --------------- | --------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                        | Framework type (usually determined by the import path; no need to set manually)                                                                         |
-| `pagesDir`      | `string`                    | `'./src/pages'`                  | Pages directory                                                                                                                                         |
-| `keepHome`      | `boolean`                   | `false`                          | Whether to keep `home` page path                                                                                                                        |
-| `keepRoot`      | `boolean`                   | `false`                          | Whether to keep `__root__` page path. **Deprecated** — `keepRoot` only exists to control the deprecated `__root__` behavior and will be removed with it |
-| `lazy`          | `boolean`                   | `true`                           | Whether to enable lazy loading                                                                                                                          |
-| `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                                                      |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON                                     |
-| `injectTypes`   | `boolean`                   | `true`                           | Inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to never touch your source files                            |
-| `preset`        | `Preset \| Preset[]`        | `undefined`                      | Emit files from the generated route metadata; see [Route Metadata Output](#route-metadata-output-preset)                                                |
+| Option          | Type                        | Default                          | Description                                                                                                                                                                                                    |
+| --------------- | --------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                        | Framework type (usually determined by the import path; no need to set manually)                                                                                                                                |
+| `pagesDir`      | `string`                    | `'./src/pages'`                  | Pages directory                                                                                                                                                                                                |
+| `keepHome`      | `boolean`                   | `false`                          | Whether to keep `home` page path                                                                                                                                                                               |
+| `keepRoot`      | `boolean`                   | `false`                          | Whether to keep `__root__` page path. **Deprecated** — `keepRoot` only exists to control the deprecated `__root__` behavior and will be removed with it                                                        |
+| `lazy`          | `boolean`                   | `true`                           | Whether to enable lazy loading                                                                                                                                                                                 |
+| `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                                                                                                             |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON. **Deprecated** — use `preset: log.tree` / `log.json`, which print only when routes change |
+| `injectTypes`   | `boolean`                   | `true`                           | Inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to never touch your source files                                                                                   |
+| `preset`        | `Preset \| Preset[]`        | `undefined`                      | Emit files from the generated route metadata; see [Route Metadata Output](#route-metadata-output-preset)                                                                                                       |
 
 #### log Usage Example
 
@@ -714,6 +714,8 @@ autoRouter({
   log: 'json' // Print route info as JSON (pipe to a file or another tool)
 })
 ```
+
+> `log` is deprecated. Prefer the built-in log presets `preset: log.tree` / `log.json` (see [Built-in Log Presets](#built-in-log-presets)). The output is identical, but it is printed only when the route structure changes, so page content edits do not spam the console.
 
 ### Virtual Module
 
@@ -824,6 +826,25 @@ Behavior:
 - **Arrays run in order**, so a preset list can combine several producers. An empty array is equivalent to omitting `preset` and costs nothing.
 - **Errors**: in dev the error is logged and the dev server keeps running; during `vite build` it fails the build. A failed round does not mark the metadata as processed, so the next round retries.
 - Commit generated files if your source code imports them.
+
+#### Built-in Log Presets
+
+`log.tree` / `log.json` are special `preset` entries equivalent to the deprecated `log` preview, but printed only when the route structure changes:
+
+```ts
+import { log } from '@onoxm/vite-plugin-auto-router/log'
+import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
+import { defineConfig } from 'vite'
+
+export default defineConfig({
+  plugins: [onoAutoRouter({ preset: log.tree })] // or preset: log.json
+})
+```
+
+- Output is identical to `log: 'tree'` / `log: 'json'` (tree keeps the plugin prefix; json stays pure JSON).
+- They share the same metadata fingerprint gate as presets: **printed only when the route structure changes** — page content edits and repeated startups do not print again.
+- They cannot be combined with each other or with the `log` option; conflicts throw.
+- Configuring only a log preset writes no files.
 
 ### Page Configuration
 
