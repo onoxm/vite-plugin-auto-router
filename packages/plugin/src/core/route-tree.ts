@@ -37,6 +37,7 @@ const processSingleRoute = (
       replacePath,
       groupChain,
       layoutChain,
+      layoutFiles,
       // asIndex 是**配置指令**（要不要拆），不是路由字段：必须在此剔除，否则它会
       // 跟着其余配置一起下推到 index 子路由、漏进生成产物
       asIndex: asIndexFlag,
@@ -69,6 +70,7 @@ const processSingleRoute = (
         ...(replacePath ? { replacePath } : {}),
         ...(groupChain ? { groupChain } : {}),
         ...(layoutChain ? { layoutChain } : {}),
+        ...(layoutFiles ? { layoutFiles } : {}),
         children: [
           indexRoute,
           ...(children ?? []).map((child: RouteObject) =>

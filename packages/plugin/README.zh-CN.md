@@ -308,6 +308,7 @@ type PageConfig = Partial<
   > & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -379,6 +380,7 @@ type PageConfig = Partial<
   > & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -467,6 +469,7 @@ type PageConfig = Partial<
   > & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -589,6 +592,7 @@ type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -649,6 +653,7 @@ type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -691,6 +696,7 @@ export const routes: RouteRecordRaw[] = [
 | `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                                        |
 | `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览：`'tree'` 输出可读树形结构，`'json'` 输出格式化（2 空格缩进）的 JSON             |
 | `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件              |
+| `preset`        | `Preset \| Preset[]`        | `undefined`                    | 用生成的路由元信息产出文件，见[路由元信息输出](#路由元信息输出-preset)                              |
 
 #### log 使用示例
 
@@ -769,6 +775,58 @@ export default defineConfig({
 
 > 注入会改写你受版本控制的文件。若不想让插件动你的源码树，设置 `injectTypes: false`（此时需要自行声明虚拟模块类型）。
 
+### 路由元信息输出（`preset`）
+
+`preset` 把生成的路由元信息变成你自己拥有的文件——路由清单、导航数据、类型声明等。路由代码本身仍由虚拟模块提供，只有 `preset` 返回的内容会写入磁盘。
+
+```ts
+import type { PresetContext } from '@onoxm/vite-plugin-auto-router/preset'
+import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
+import { defineConfig } from 'vite'
+
+const routeManifest = ({ routes }: PresetContext) => ({
+  files: [
+    {
+      path: 'src/config/routes.json',
+      content: JSON.stringify(routes, null, 2)
+    }
+  ]
+})
+
+export default defineConfig({
+  plugins: [onoAutoRouter({ preset: routeManifest })]
+})
+```
+
+`PresetContext` 字段：
+
+| 字段          | 类型               | 说明                                                    |
+| ------------- | ------------------ | ------------------------------------------------------- |
+| `framework`   | `'react' \| 'vue'` | 当前框架                                                |
+| `projectRoot` | `string`           | Vite 根目录（绝对路径）                                 |
+| `pagesDir`    | `string`           | 页面目录（相对 `projectRoot`）                          |
+| `routesFile`  | `string`           | 虚拟模块 id（`virtual:onoxm-auto-router/{react\|vue}`） |
+| `routes`      | `RouteRecord[]`    | 按路由树前序遍历的扁平列表                              |
+| `meta`        | `RouteMeta`        | 由 `routes` 派生的 `paths` / `patterns` / `names`       |
+
+每个 `RouteRecord` 描述一条路由：`path`（动态段为 `[id]` 形式）、`name`（默认等于 `path`）、`params`，以及可选的 `index` / `layout` / `notFound`、`componentPath`、`groups`、`layouts`、`parentPath`，还有剔除插件保留字段后的页面 `config`。
+
+回调返回值：
+
+| 字段         | 说明                                                                                         |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `files`      | `{ path, content }[]`，路径相对 `projectRoot`                                                |
+| `references` | 追加到 `vite-env.d.ts` 的 `/// <reference path="..." />` 路径；`injectTypes: false` 时不注入 |
+
+行为约定：
+
+- **仅在路由元信息变化时执行**：修改页面组件内容不会触发；新增/删除页面、改目录、改分组、改布局、改 `path` / `name` / 页面配置会触发。
+- **写盘幂等**：内容一致时不重写文件，避免每次保存都触发 TypeScript / Vite 重新处理。
+- **路径必须在 `projectRoot` 内**：多个 preset 输出同一路径时直接报错，不静默覆盖。
+- **传数组时按顺序执行**，可组合多个产物生成器；**空数组等价于不传**，不产生任何开销。
+- **错误语义**：dev 下记录日志并继续提供服务；`vite build` 下让构建失败。失败的一轮不会记为已处理，下一轮会自动重试。
+- 若源码需要 import 生成的文件，请将生成文件纳入版本控制。
+
 ### 页面配置
 
 | 选项      | 类型                 | 默认值      | 说明                                                                          |
@@ -776,6 +834,7 @@ export default defineConfig({
 | `type`    | `'single' \| 'wrap'` | `'single'`  | 路由类型（已废弃 —— 请使用 `__layout__`）                                     |
 | `path`    | `string`             | `undefined` | 路由路径，支持使用 `[currentPath]` 占位符引用当前路径；**不能为空串**（见下） |
 | `asIndex` | `boolean`            | `undefined` | 把该叶子页面下推为其自身 path 下的 index 子路由（见下）                       |
+| `name`    | `string`             | `undefined` | 唯一路由名；默认等于解析后的路径，须为非空字符串且全局唯一                    |
 | `*`       | `any`                | `any`       | 继承自路由配置                                                                |
 
 #### path 使用示例

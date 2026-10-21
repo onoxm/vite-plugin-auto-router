@@ -34,6 +34,12 @@ export interface PageConfigBase {
    *              写进布局配置或与 `type: 'wrap'` 同时出现会报错。
    */
   asIndex?: boolean
+  /**
+   * 路由名
+   * @description 默认取最终路径；显式配置时覆盖默认值。所有路由名（派生 ∪ 显式）
+   *              必须全局唯一，重复会在生成期报错。
+   */
+  name?: string
   [key: string]: unknown
 }
 

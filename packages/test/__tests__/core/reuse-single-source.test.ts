@@ -73,7 +73,7 @@ describe('契约：复用率收敛的唯一实现点', () => {
         /export const cleanIsRoot[\s\S]{0,120}?stripRouteFields\(route, IS_ROOT_FIELDS\)/
       )
       expect(content).toMatch(
-        /export const stripInternalFields[\s\S]{0,120}?stripRouteFields\(route, INTERNAL_FIELDS\)/
+        /export const stripInternalFields[\s\S]{0,260}?stripRouteFields\(route, fields\)/
       )
     })
 

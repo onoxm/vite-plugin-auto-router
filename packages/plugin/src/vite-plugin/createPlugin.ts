@@ -32,6 +32,7 @@ import {
 } from '../utils'
 import { ensureVirtualModuleTypes } from './ensure-virtual-types'
 import { createHmrController } from './hmr-controller'
+import { createPresetRunner, type PresetRunner } from './preset-runner'
 import type { OnoVitePluginOptionsBase } from './types'
 
 export function createVitePlugin(framework: 'react' | 'vue') {
@@ -40,6 +41,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     let virtualCode: string | null = null
     let resolvedRoutesPath: string | null = null
     let devServer: ViteDevServer | null = null
+    let presetRunner: PresetRunner | null = null
     /** 构建（而非 dev server）时，生成失败必须让构建失败，不能降级成日志 */
     let isBuildCommand = false
 
@@ -50,17 +52,36 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       lazy = DEFAULT_LAZY,
       configPattern = DEFAULT_CONFIG_PATTERN,
       log: logHmr = false,
-      injectTypes = DEFAULT_INJECT_TYPES
+      injectTypes = DEFAULT_INJECT_TYPES,
+      preset
     } = options || {}
 
+    // 空数组与不传等价：不创建执行器，避免每轮生成一次空调用
+    const activePresets =
+      Array.isArray(preset) && preset.length === 0 ? null : preset
+
     const virtualId = `virtual:onoxm-auto-router/${framework}`
+
+    /**
+     * 统一的生成入口
+     * @description 首次生成（buildStart）与 HMR 增量重建都走这里，避免 preset 在
+     *              HMR 路径上被漏掉。preset 抛错时向上抛出：dev 由调用方记日志，
+     *              build 让构建失败。
+     */
+    const generateWithPresets = async (
+      params: GenerateRoutesTemplateParams
+    ) => {
+      const output = await generateRoutesTemplate(params)
+      if (presetRunner) await presetRunner.run(output)
+      return output
+    }
 
     const controller = createHmrController({
       framework,
       pagesDir,
       configPattern,
       getResolvedParams: () => generationParams,
-      generate: generateRoutesTemplate,
+      generate: generateWithPresets,
       invalidateCache: invalidateFileCache
     })
 
@@ -120,12 +141,27 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           }
         }
 
+        // preset 需要 resolved 后的项目根与页面目录，因此只能在 configResolved
+        // 阶段创建；指纹状态随实例存活，dev server 重启后首次生成一定执行
+        presetRunner = activePresets
+          ? createPresetRunner({
+              presets: activePresets,
+              framework,
+              projectRoot,
+              pagesDir: formattedPagesDir,
+              // 对外暴露稳定的虚拟模块 id，而不是磁盘上的内部路径
+              routesFile: virtualId,
+              // 与 ensureVirtualModuleTypes 保持同一开关语义：非 TS 项目不注入
+              injectTypes: isTs && injectTypes
+            })
+          : null
+
         controller.resolvePaths(projectRoot)
       },
       async buildStart() {
         if (!generationParams) return
         try {
-          await generateRoutesTemplate(generationParams)
+          await generateWithPresets(generationParams)
         } catch (err) {
           // dev 下容错：不该因为页面目录还没建好就阻塞 dev server
           if (!isBuildCommand) {

@@ -50,6 +50,7 @@ export default defineConfig({
         'src/index.ts',
         'src/react.ts',
         'src/vue.ts',
+        'src/preset.ts',
         'src/virtual.d.ts',
         'src/vite-plugin/**/*.ts',
         'src/core/**/*.ts',

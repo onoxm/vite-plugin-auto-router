@@ -37,10 +37,17 @@ export const REACT_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
      * alongside \`type: 'wrap'\` throws.
      */
     asIndex?: boolean
+    /**
+     * Unique route name.
+     * @description Defaults to the resolved path (e.g. \`/order/[id]\`). Must be a non-empty
+     * string and unique across **all** routes — duplicates (including a name colliding with
+     * another route's derived path) throw at generation time.
+     */
+    name?: string
   }
 >`
 
-/** Vue 侧：配置字段继承自 vue-router 的 `RouteRecordRaw` */
+/** Vue 侧：配置字段继承自 vue-router 的 \`RouteRecordRaw\` */
 export const VUE_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
     /**
@@ -57,8 +64,15 @@ export const VUE_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
      * alongside \`type: 'wrap'\` throws.
      */
     asIndex?: boolean
+    /**
+     * Unique route name.
+     * @description Defaults to the resolved path (e.g. \`/order/[id]\`). Must be a non-empty
+     * string and unique across **all** routes — duplicates (including a name colliding with
+     * another route's derived path) throw at generation time.
+     */
+    name?: string
   }
 >`
 
-/** 生成文件里注入的 `defineConfig` 桩；React / Vue 共用（原先两份逐字相同） */
+/** 生成文件里注入的 \`defineConfig\` 桩；React / Vue 共用（原先两份逐字相同） */
 export const DEFINE_CONFIG = `export const defineConfig = (config: PageConfig) => config`

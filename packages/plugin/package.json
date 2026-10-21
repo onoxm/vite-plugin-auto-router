@@ -46,6 +46,9 @@
     "./virtual": {
       "types": "./dist/src/virtual.d.ts"
     },
+    "./preset": {
+      "types": "./dist/src/preset.d.ts"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

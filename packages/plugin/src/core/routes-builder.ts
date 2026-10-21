@@ -73,6 +73,13 @@ export interface RouteObject {
    */
   layoutChain?: RouteLayout[]
   /**
+   * 覆盖该路由的布局文件路径（相对项目根，由外到内）
+   * @description 与 `layoutChain` 同源，但只保留文件路径。分组布局被容器「消费」后
+   *              会从成员的 `layoutChain` 上摘掉，`layoutFiles` 则始终保留完整链，
+   *              供 0.12.x 的 preset 元信息直接消费。内部字段，下发模板前剥离。
+   */
+  layoutFiles?: string[]
+  /**
    * 目录容器标记
    * @description 由 `__layout__` 织入的目录节点带此标记：它的 `element`/`component`
    *              是**布局组件**，必须留在节点自身，不能像普通页面那样下推到 index 子路由
@@ -94,6 +101,8 @@ export interface RouteLayout {
   dir: string
   /** 布局组件在 `pagesComponent` 中的占位 key */
   component: string
+  /** 布局文件的占位 key 对应的源文件路径（相对项目根） */
+  compPath: string
   /** 布局配置文件的属性（`type` 由校验阶段拦截，不在此处过滤） */
   config: PageConfigBase
 }
@@ -270,6 +279,7 @@ const collectLayouts = (
     layoutMap.set(dir, {
       dir,
       component: pagesComponent[compPath],
+      compPath,
       config: layoutConfig
     })
   }
@@ -362,6 +372,9 @@ export const createBaseRoutes = (
       .filter((layout): layout is RouteLayout => Boolean(layout))
 
     const { path: replacePath, ...rest } = pageConfig
+    const layoutFiles = layoutChain.map(layout =>
+      layout.compPath.replace(/^\/+/, '')
+    )
 
     result.push(
       Object.assign(
@@ -373,7 +386,8 @@ export const createBaseRoutes = (
         },
         replacePath ? { replacePath } : {},
         groupChain.length > 0 ? { groupChain } : {},
-        layoutChain.length > 0 ? { layoutChain } : {}
+        layoutChain.length > 0 ? { layoutChain } : {},
+        layoutFiles.length > 0 ? { layoutFiles } : {}
       )
     )
   }

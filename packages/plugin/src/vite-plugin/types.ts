@@ -4,6 +4,7 @@
  */
 
 import type { LogMode } from '../utils'
+import type { Preset } from './preset'
 
 /**
  * 通用配置选项（不含 framework，用于框架特定入口）
@@ -59,6 +60,20 @@ export interface OnoVitePluginOptionsBase {
    * @default true
    */
   injectTypes?: boolean
+  /**
+   * Route preset(s) to run after the route metadata is generated.
+   * Each preset receives the final route metadata and describes the files to
+   * write; the plugin owns writing and reference injection.
+   *
+   * Presets are skipped when the generated route metadata is unchanged, so they
+   * must be pure functions of their input. Passing an array runs them in order;
+   * duplicate output paths throw.
+   *
+   * Used by `@onoxm/auto-router-preset-react` / `@onoxm/auto-router-preset-vue`,
+   * and by users who want to derive their own route manifest.
+   * @default undefined
+   */
+  preset?: Preset | Preset[]
 }
 
 /**

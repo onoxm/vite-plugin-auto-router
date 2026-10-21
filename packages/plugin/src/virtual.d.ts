@@ -34,6 +34,13 @@ declare module 'virtual:onoxm-auto-router/react' {
        * alongside `type: 'wrap'` throws.
        */
       asIndex?: boolean
+      /**
+       * Unique route name.
+       * @description Defaults to the resolved path (e.g. `/order/[id]`). Must be a non-empty
+       * string and unique across **all** routes — duplicates (including a name colliding with
+       * another route's derived path) throw at generation time.
+       */
+      name?: string
     }
   >
 
@@ -60,6 +67,13 @@ declare module 'virtual:onoxm-auto-router/vue' {
        * alongside `type: 'wrap'` throws.
        */
       asIndex?: boolean
+      /**
+       * Unique route name.
+       * @description Defaults to the resolved path (e.g. `/order/[id]`). Must be a non-empty
+       * string and unique across **all** routes — duplicates (including a name colliding with
+       * another route's derived path) throw at generation time.
+       */
+      name?: string
     }
   >
 

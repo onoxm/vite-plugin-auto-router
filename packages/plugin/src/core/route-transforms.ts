@@ -135,7 +135,20 @@ export const removeEmptyChildren = (
  *              命中 TS 的多余属性检查（且运行时多出未知属性）。因此必须在**下发到模板
  *              之前**剥掉。纯函数：返回新树，不改动入参。
  */
-const INTERNAL_FIELDS = ['groupChain', 'layoutChain', 'isLayout'] as const
+const INTERNAL_FIELDS = [
+  'groupChain',
+  'layoutChain',
+  'layoutFiles',
+  'isLayout'
+] as const
 
-export const stripInternalFields = (routes: RouteObject[]): RouteObject[] =>
-  routes.map(route => stripRouteFields(route, INTERNAL_FIELDS))
+export const stripInternalFields = (
+  routes: RouteObject[],
+  extraFields: readonly string[] = []
+): RouteObject[] => {
+  const fields =
+    extraFields.length > 0
+      ? [...INTERNAL_FIELDS, ...extraFields]
+      : INTERNAL_FIELDS
+  return routes.map(route => stripRouteFields(route, fields))
+}

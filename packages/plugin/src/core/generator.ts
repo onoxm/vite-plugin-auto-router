@@ -232,7 +232,12 @@ export async function generateRoutes({
 
   // 预览已经用过 groupChain/layoutChain/isLayout（分组归属与布局节点是调试信息的一部分），
   // 此处才剥离：它们都是内部载体，不属于路由契约，绝不能进入生成代码的对象字面量
-  const outputRoutes = stripInternalFields(processedRoutes)
+  // `name` 由插件识别为路由名，preset 会从 processedRoutes 读取；
+  // React Router 的路由对象没有该字段，保留会触发多余属性检查，故只对 React 剥离。
+  const outputRoutes = stripInternalFields(
+    processedRoutes,
+    config.framework === 'react' ? ['name'] : []
+  )
 
   const importList = config.generateImportList(lazy, cachedRoutes)
   const componentList = config.generateComponentList

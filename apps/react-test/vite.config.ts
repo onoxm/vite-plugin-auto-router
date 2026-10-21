@@ -11,7 +11,10 @@ export default defineConfig({
     tailwindcss(),
     autoRoutes({
       lazy: false,
-      log: 'tree'
+      preset: ctx => {
+        console.log('ctx>>>>>>>>>>>>')
+        console.log(ctx.meta)
+      }
     })
   ],
   build: {

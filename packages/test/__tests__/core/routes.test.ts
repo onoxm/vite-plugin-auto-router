@@ -994,7 +994,11 @@ describe('core/routes', () => {
       expect(order.title).toBe('OrderLayout')
       // 同目录 index 页面并入容器，不再是独立路由
       expect(order.children).toEqual([
-        { index: true, element: 'element(./order/index)' }
+        {
+          index: true,
+          element: 'element(./order/index)',
+          layoutFiles: ['order/__layout__.tsx']
+        }
       ])
       // 路由身份字段不下推到 index 子路由
       expect(order.children![0]).not.toHaveProperty('layoutChain')
@@ -1022,7 +1026,11 @@ describe('core/routes', () => {
       const order = routes.find(r => r.path === '/order')!
       expect(order.component).toBe('component(./order/__layout__)')
       expect(order.children).toEqual([
-        { path: '', component: 'component(./order/index)' }
+        {
+          path: '',
+          component: 'component(./order/index)',
+          layoutFiles: ['order/__layout__.vue']
+        }
       ])
     })
 
@@ -1096,14 +1104,16 @@ describe('core/routes', () => {
       expect(order.element).toBe('element(./order/__layout__)')
       expect(order.children![0]).toEqual({
         index: true,
-        element: 'element(./order/index)'
+        element: 'element(./order/index)',
+        layoutFiles: ['order/__layout__.tsx']
       })
 
       const detail = order.children!.find(c => c.path === 'detail')!
       expect(detail.element).toBe('element(./order/detail/__layout__)')
       expect(detail.children![0]).toEqual({
         index: true,
-        element: 'element(./order/detail/index)'
+        element: 'element(./order/detail/index)',
+        layoutFiles: ['order/__layout__.tsx', 'order/detail/__layout__.tsx']
       })
     })
   })

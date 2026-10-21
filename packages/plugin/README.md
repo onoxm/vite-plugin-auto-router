@@ -306,6 +306,7 @@ type PageConfig = Partial<
   > & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -377,6 +378,7 @@ type PageConfig = Partial<
   > & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -465,6 +467,7 @@ type PageConfig = Partial<
   > & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -587,6 +590,7 @@ type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -647,6 +651,7 @@ type PageConfig = Partial<
   Omit<RouteRecordRaw, 'component' | 'children'> & {
     type?: 'single' | 'wrap'
     asIndex?: boolean
+    name?: string
   }
 >
 
@@ -689,6 +694,7 @@ export const routes: RouteRecordRaw[] = [
 | `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                                                      |
 | `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON                                     |
 | `injectTypes`   | `boolean`                   | `true`                           | Inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to never touch your source files                            |
+| `preset`        | `Preset \| Preset[]`        | `undefined`                      | Emit files from the generated route metadata; see [Route Metadata Output](#route-metadata-output-preset)                                                |
 
 #### log Usage Example
 
@@ -767,6 +773,58 @@ Injection rules:
 
 > Injection rewrites a file that is usually tracked in version control. Set `injectTypes: false` if you would rather keep the plugin away from your source tree — you then declare the virtual module types yourself.
 
+### Route Metadata Output (`preset`)
+
+`preset` turns the generated route metadata into files you own — route manifests, navigation data, type declarations. Route code itself is still served from the virtual module; only what your `preset` returns gets written.
+
+```ts
+import type { PresetContext } from '@onoxm/vite-plugin-auto-router/preset'
+import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
+import { defineConfig } from 'vite'
+
+const routeManifest = ({ routes }: PresetContext) => ({
+  files: [
+    {
+      path: 'src/config/routes.json',
+      content: JSON.stringify(routes, null, 2)
+    }
+  ]
+})
+
+export default defineConfig({
+  plugins: [onoAutoRouter({ preset: routeManifest })]
+})
+```
+
+`PresetContext` fields:
+
+| Field         | Type               | Description                                                  |
+| ------------- | ------------------ | ------------------------------------------------------------ |
+| `framework`   | `'react' \| 'vue'` | Current framework                                            |
+| `projectRoot` | `string`           | Vite root (absolute)                                         |
+| `pagesDir`    | `string`           | Pages directory (project-root relative)                      |
+| `routesFile`  | `string`           | Virtual module id (`virtual:onoxm-auto-router/{react\|vue}`) |
+| `routes`      | `RouteRecord[]`    | Flat list in route-tree pre-order                            |
+| `meta`        | `RouteMeta`        | `paths` / `patterns` / `names` derived from `routes`         |
+
+Each `RouteRecord` describes one route: `path` (dynamic segments in `[id]` form), `name` (defaults to `path`), `params`, optional `index` / `layout` / `notFound`, `componentPath`, `groups`, `layouts`, `parentPath`, and the remaining page `config` (plugin-reserved fields removed).
+
+The callback returns:
+
+| Field        | Description                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------ |
+| `files`      | `{ path, content }[]`, written relative to `projectRoot`                                               |
+| `references` | Paths appended to `vite-env.d.ts` as `/// <reference path="..." />`; skipped when `injectTypes: false` |
+
+Behavior:
+
+- **Runs only when route metadata changes.** Editing a page component's contents does not re-run the preset; adding/removing pages, changing directories, groups, layouts, `path`, `name`, or page config does.
+- **Files are written idempotently.** Identical content is not rewritten, so TypeScript / Vite are not re-triggered on every save.
+- **Paths must stay inside `projectRoot`.** Duplicate output paths across presets throw instead of silently overwriting.
+- **Arrays run in order**, so a preset list can combine several producers. An empty array is equivalent to omitting `preset` and costs nothing.
+- **Errors**: in dev the error is logged and the dev server keeps running; during `vite build` it fails the build. A failed round does not mark the metadata as processed, so the next round retries.
+- Commit generated files if your source code imports them.
+
 ### Page Configuration
 
 | Option    | Type                 | Default     | Description                                                                                       |
@@ -774,6 +832,7 @@ Injection rules:
 | `type`    | `'single' \| 'wrap'` | `'single'`  | Route type (deprecated — prefer `__layout__`)                                                     |
 | `path`    | `string`             | `undefined` | Route path, supports the `[currentPath]` placeholder; **must not be an empty string** (see below) |
 | `asIndex` | `boolean`            | `undefined` | Push this leaf page down into an index child route under its own path (see below)                 |
+| `name`    | `string`             | `undefined` | Unique route name; defaults to the resolved path, must be non-empty and unique across all routes  |
 | `*`       | `any`                | `any`       | Inherits from router config                                                                       |
 
 #### path Usage Example

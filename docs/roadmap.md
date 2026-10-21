@@ -2,7 +2,7 @@
 
 > 记录已规划、尚未实现的功能。按 minor 版本分组，只写「做什么、为什么、怎么做、验收标准」与待决策项，不写排期。
 > **已完成的内容不进本文档**：对外行为变化写 `packages/plugin/CHANGELOG.md`，内部改动与验证写 `docs/plugin-optimization.md`，现状基线写 `docs/project-summary.md`。
-> 最近更新：2026-10-17
+> 最近更新：2026-10-21
 
 ## 版本基线
 
@@ -145,13 +145,13 @@ vue-router 的命名形态依赖 `RouteNamedMap` 的 key（即路由名），而
 
     兜底接口放在增强包里（**不在主包**）：主包不认识增强包，自然也不该替它提供兜底类型；而增强版 `Link` 需要「未生成时也不报错」，所以兜底必须与 `Link` 同包。
 
-  - 生成时机**由 `preset` 是否传入决定**（在 `configResolved` 内同步写），不传就完全不产生 `.onoxm/`；并需在 README 提示把生成文件纳入版本控制（「首次使用必读」一节已有同类说明可复用）。
+  - 生成时机**由 `preset` 是否传入决定**（在每次生成完成后写，含 HMR 增量重建），不传就完全不产生 `.onoxm/`；并需在 README 提示把生成文件纳入版本控制（「首次使用必读」一节已有同类说明可复用）。
   - **引用方式别依赖 `tsconfig.include`**：靠 `include` 扫到生成目录，等于重演 P0-1 的类型链断裂（漏一个目录就静默失效）。改走 `vite-env.d.ts` 里加一行 `/// <reference path="..." />` —— 该文件一定在项目 `include` 范围内，且这条通道 `ensure-virtual-types.ts` 已经在用。
 
-- **生成期**：`generator.ts` 在产出 `routes` 的同时产出**路由元信息**，交给类型文件生成。三形态都靠它，内容有三份：
-  - `paths`：最终路径联合（含动态段的模板字面量形式），供字符串形态与对象形态的 `path` 补全
-  - `patterns`：**路径模式 → 参数映射**（`{ '/order/detail/[id]': { id: string } }`），对象形态的 `params` 校验靠它 —— 这是「参数级安全」的全部来源
-  - `names`：路由名（取值规则见「命名形态」），供 Vue 的 `RouteNamedMap` key 与 React 的 `{ name }` 形态
+- **生成期**：`generator.ts` 在产出 `routes` 的同时产出**路由元信息**（`RouteRecord[]` + 派生的 `RouteMeta`），交给 preset。三形态都靠它，内容有三份：
+  - `paths`：有序去重的最终路径模式列表；字符串形态的**类型联合**由增强包按它拼接（含动态段的模板字面量形式）
+  - `patterns`：**路径模式 → 参数映射**（`{ '/order/detail/[id]': { id: 'string' } }`），对象形态的 `params` 校验靠它 —— 这是「参数级安全」的全部来源
+  - `names`：路由名 → 路径模式，供 Vue 的 `RouteNamedMap` key 与 React 的 `{ name }` 形态
   - ⚠️ **这份元信息必须是管道最末端的产物**：已剥掉 `(group)` 段、**已应用 `path` 改名（`replacePath`）**、已去重、已排除 404 通配。若取自改名之前的中间结果，`user/index.config.ts` 里写了 `path: '/users/v2'` 的项目，补全里会显示 `/user` 而真实路由是 `/users/v2` —— 类型安全反而**引导用户写错的路径**。类型清单必须与运行时路由同源，并复用 0.11.x 定稿后的同一套解析逻辑，**不要另写一份**。
   - ⚠️ **路径模式的语法要选一种并对齐**：插件对外是 `[id]`（`replaceBracketsWithColon` 转成 react-router 的 `:id`），vue-router 内部用 `:id`。建议**对外一律 `[id]`**（与目录名、README 一致），生成给 vue-router 的 `RouteRecordInfo.path` 时再转 `:id`，避免用户看到两套语法。
 - **为什么 React 侧必须自带封装（不能用模块增强替代）**：曾考虑「不导出新组件，直接 `declare module 'react-router'` 给 `to` 收窄」，核实 react-router 7.18.2 后**不可行** —— `To` 是 **type alias**（类型别名不参与接口合并）、`Path.pathname` 虽可合并但同名不同类型会直接报错、`NavigateFunction` 的接口合并语义是**追加重载**（新增签名会排在接受任意字符串的原签名之后），三条都收不窄 `to`。所以**增强版 `Link` / `useNavigate` 是必需的，不是可选糖**：只有自己声明 `to` 的类型才可能收窄。**这条不对称由上游设计决定，不是本插件的取舍** —— 对接 react-router 时不能假设它像 vue-router 一样可增强
@@ -167,52 +167,77 @@ vue-router 的命名形态依赖 `RouteNamedMap` 的 key（即路由名），而
   - `<Link relative="path" />`、`replace` / `state` / `preventScrollReset` 等剩余 props 原样透传
 - **运行时数据也要一条通道（别只想到类型）**：`resolveTarget` 在**运行时**需要真实的 `patterns` / `names` 数据，而 `.d.ts` 只给 TS 看。所以生成物有两份形态且必须同源：**类型**走 `.onoxm/*.d.ts`（`RouteRegistry` 接口），**运行时数据**走 `.onoxm/*.meta.js`，由增强包静态 `import`。⚠️ **不要走虚拟模块**：虚拟模块只在 dev 存在，`vite build` 之后增强包的 import 会解析不到；而磁盘文件是稳定契约，也顺带让增强包保持预构建、不必为每个用户重编译。若两者不同源，就是下一条失败模式的另一种触发方式。
 - **打包**：主包 `exports` **只增加一个类型专属子路径** `./preset`（`types` 条件 + 无 JS）；React 增强包 `@onoxm/auto-router-preset-react` 自己出 `exports`、自己声明 `react-router` 为 peer；Vue 增强包同理只需 `vue-router`（**不要照搬主包的 peer 列表** —— 这是本方案最容易被复制粘贴搞反的地方）；`vite.config.ts` 无需新增多入口。**版本强耦合在增强包与主包之间**，不是主包与框架之间：增强包的 `peerDependencies` 建议把主包锁到同 minor（`~0.12.0`），因为它消费的是主包的元信息形状。
-- **HMR**：路由变化不影响运行时行为，只影响类型与元信息文件；需明确「什么时候重新生成」——`configResolved` 只在 dev/build 启动时跑一次，编辑器里新增页面后 `tsc --watch` 未必刷新，否则用户会遇到「路由明明存在却标红」。
+- **HMR**：路由变化不影响运行时行为，只影响类型与元信息文件。已落地：首次 `buildStart` 与 HMR 增量重建共用同一入口，新增页面后元信息与生成件自动刷新；元信息未变化时按指纹跳过，不产生无意义写盘。
 
-## `preset` 契约（2026-10-03 定稿）
+## `preset` 契约（2026-10-20 修订为函数式，已落地）
 
-这一节定的是**主包与增强包之间过界的数据形状** —— 三个包唯一的共享面。原则：**主包只递数据、只写文件，其余全部由增强包决定**。名字与形状均已定；⚠️ 唯一带「暂住」性质的是主包这个 `./preset` 出口本身（见「设计目标 · 承载者」），将来可升为独立契约包。
+这一节定的是**主包与增强包之间过界的数据形状** —— 三个包唯一的共享面。原则：**主包只递数据、只写文件，其余全部由增强包决定**。⚠️ 唯一带「暂住」性质的是主包这个 `./preset` 出口本身（见「设计目标 · 承载者」），将来可升为独立契约包。
+
+> 2026-10-03 的初版是「`Preset` 对象 + `emit(meta, ctx)`」。实现时改为**函数 + 返回值**：同一挂载点既能给两个增强包用，也能让用户自己写个内联函数产出清单，不必为此再引入第二个并行机制。初版无任何实现，改动零迁移成本。
 
 ### 主包 `./preset` 子路径导出的内容（仅类型，无 JS）
 
 ```ts
-// ① 元信息 —— 管道最末端的产物
+// ① 单条路由 —— 已剥分组、已应用 replacePath、已建树的末端结果
+export interface RouteRecord {
+  path: string // 对外语法，动态段统一 [id]
+  name: string // 默认 = path；页面配置 name 覆盖
+  params: string[] // 按出现顺序提取
+  index?: true
+  layout?: true
+  notFound?: true
+  componentKey?: string
+  componentPath?: string // 相对 projectRoot
+  groups?: string[] // (a)/(b) → ['a','b']
+  layouts?: string[] // 由外到内，相对 projectRoot
+  parentPath?: string // 顶层为 undefined；供扁平列表重建树
+  config: Record<string, unknown> // 已剔除插件保留字段
+}
+
+// ② 元信息 —— 由 RouteRecord[] 派生，两侧共用
 export interface RouteMeta {
-  /** 最终路径联合：字面量 + 动态段的模板字面量形式，供字符串形态与 `to.path` 补全 */
-  paths: string
+  /** 有序去重的路径模式列表（类型联合由增强包自己拼） */
+  paths: string[]
   /** 路径模式 → 参数映射；键用对外语法 `[id]`。参数级安全的唯一来源 */
   patterns: Record<string, Record<string, string>>
-  /** 路由名联合：默认取最终路径模式，`config.ts` 显式 `name` 覆盖（见「命名形态」） */
-  names: string
+  /** 路由名 → 路径模式 */
+  names: Record<string, string>
 }
 
-// ② 生成期交出去的东西
-export interface PresetEmitContext {
+// ③ 回调入参
+export interface PresetContext {
+  framework: 'react' | 'vue'
   projectRoot: string
-  /** 生成件落盘目录（绝对路径），如 `<root>/.onoxm` */
-  outDir: string
+  pagesDir: string
+  /** 虚拟路由模块 id，如 virtual:onoxm-auto-router/react */
+  routesFile: string
+  /** 扁平列表，顺序与路由树前序遍历一致 */
+  routes: RouteRecord[]
+  meta: RouteMeta
 }
 
-// ③ 返回值：不写盘，只描述要写什么
-export interface PresetEmitResult {
-  /** 待写文件；内容必须自包含 —— 运行时元数据要内联进 JS，不能反过来 import 主包内部模块 */
-  files: Array<{ path: string; content: string }>
+// ④ 返回值：不写盘，只描述要写什么
+export interface PresetOutput {
+  /** 待写文件；路径相对 projectRoot，且必须落在项目根内 */
+  files?: PresetFile[]
   /** 追加进 `vite-env.d.ts` 的 `/// <reference path>` 行（**不含** reference 语法，由主包拼装） */
-  references: string[]
+  references?: string[]
 }
 
-// ④ 增强包实现这一个接口
-export interface Preset {
-  emit(meta: RouteMeta, ctx: PresetEmitContext): PresetEmitResult
-}
+// ⑤ 增强包实现这个函数类型
+export type Preset = (
+  context: PresetContext
+) => PresetOutput | void | Promise<PresetOutput | void>
 ```
 
-主包只依赖 `Preset` 这一个接口。增强包导出的 `preset()` 只要返回结构匹配的值即可，**不需要与主包共享实现**：
+主包只依赖 `Preset` 这一个类型。增强包导出的 `preset()` 只要返回结构匹配的函数即可，**不需要与主包共享实现**：
 
 ```ts
 // @onoxm/auto-router-preset-react
 export function preset(): Preset // 返回值满足主包 @onoxm/vite-plugin-auto-router/preset 的 Preset
 ```
+
+`RouteRecord.path` 与 `RouteMeta` 的键一律用**对外语法 `[id]`**：最终路由对象里是 react-router 的 `:id`，收集时统一转回；Vue 增强包生成 `RouteRecordInfo` 时再转回 `:id`。绝不能读 `cachedRoutes` 的原始路径 —— 那会绕开 `replacePath`。
 
 ### 两侧的增强点名字不对称（已定，不是可选项）
 
@@ -233,22 +258,33 @@ export function preset(): Preset // 返回值满足主包 @onoxm/vite-plugin-aut
 
 ### 四条设计决定（都写了理由，便于复查）
 
-1. **主包不 import 任何框架类型**：`RouteMeta` 全是可序列化的普通数据（`string` / `Record`）—— 这正是「一份元信息、两侧共用」在类型层的落地。框架相关的一切（`RouteRecordInfo` / React 组件）只出现在增强包的 `emit()` 里
-2. **由主包写盘，不由增强包自己写** ⚠️：若让增强包自己 `fs.writeFile`，写盘就散落在多处，且 `outDir` 与「改不改用户 `vite-env.d.ts`」的控制权会落到增强包手里 —— 主包必须能统一控制「我们改了用户哪些文件」
-3. **`references` 无条件返回**：文件生成出来了、类型却没有被引入，等于静默不可用（本路线图反复警惕的失败模式）。用户要「完全不碰源码树」时用既有的 `injectTypes: false`，**该开关同时覆盖 preset 的 reference 注入** —— 一条开关管两条通道
-4. **`emit` 是纯函数**：同一份 `(meta, ctx)` → 同一份 `files`，便于单测；增强包不持有状态，也不读磁盘
+1. **主包不 import 任何框架类型**：`RouteMeta` 全是可序列化的普通数据（`string[]` / `Record`）—— 这正是「一份元信息、两侧共用」在类型层的落地。框架相关的一切（拼接类型联合 / `RouteRecordInfo` / React 组件）只出现在增强包的 `preset()` 里
+2. **由主包写盘，不由增强包自己写** ⚠️：若让增强包自己 `fs.writeFile`，写盘就散落在多处，`projectRoot` 校验与「改不改用户 `vite-env.d.ts`」的控制权也会落到增强包手里 —— 主包必须能统一控制「我们改了用户哪些文件」
+3. **`references` 由增强包返回、主包注入**：文件生成出来了、类型却没有被引入，等于静默不可用（本路线图反复警惕的失败模式）。用户要「完全不碰源码树」时用既有的 `injectTypes: false`，**该开关同时覆盖 preset 的 reference 注入** —— 一条开关管两条通道
+4. **`preset` 是纯函数**：同一份 `PresetContext` → 同一份 `files`，便于单测、也是「指纹未变则跳过」成立的前提；增强包不持有状态，也不读磁盘
 
-### 调用时机：一个必须先解决的时序问题
+### 调用时机与重复执行控制（已落地）
 
-`configResolved` **是同步的**，而元信息来自 `generateRoutes`（异步）→ **写盘与「生成期元信息」之间存在竞态**，不能既保证同步写盘又保证元信息已就绪。两条路：
+初版设想的「`configResolved` 先写空骨架、生成后再补写」已废弃：元信息只能在异步生成完成后得到，写空骨架既多一条写盘路径，又会让首帧类型短暂为空。实现改为**只挂生成完成之后**：
 
-- **A（倾向）**：`configResolved` 里写一份**初值**，只含已就绪的安全内容（`references` 与空元信息骨架）；首次生成完成后立刻补写一次。代价：首帧的 `.d.ts` 可能是空的，编辑器补全短暂缺失
-- **B**：把写盘挂到首次生成完成之后（异步），启动期的类型产物会迟到。与 `ensure-virtual-types.ts` 现有「启动即可见」的承诺冲突
+- 首次 `buildStart` 与 HMR 增量重建共用同一个入口（`generateWithPresets`），因此「新增页面 → 元信息刷新」在 dev 期间自动跟随，不依赖 `tsc --watch`
+- ⚠️ **不要在 `onCodeGenerated` 里再写一次**：那是第三条写入路径。元信息与文件写入必须是同一份数据的两个视图，由同一次生成产出
+- **指纹跳过**：每轮生成后对 `routes` 做稳定序列化 + SHA-1；与上一轮相同则**完全不调用 preset**。`meta` 是 `routes` 的纯投影，其余上下文字段在实例生命周期内固定，不必参与指纹
+- **写盘前内容比对**：即使指纹变化，文件内容与现有内容一致时也跳过写入 —— 避免 mtime 抖动导致 TS Server 重新检查、或 Vite 监听触发模块失效
+- **失败不前移指纹**：任一 preset 抛错、产物路径重复、路径逃出项目根，整轮不提交，下一轮自动重试
+- 指纹状态放在 `createPlugin` 闭包（不是模块级变量），多个插件实例互不干扰；dev server 重启后复位，首次生成必执行
 
-倾向 **A**。要守住两条：
+稳定序列化需要处理 `JSON.stringify` 覆盖不到的情况：对象键排序、数组保序、`undefined` / `NaN` / `±Infinity` / `-0` / `BigInt` / `Symbol` / 函数（按源码）/ `Date` / `RegExp` / `Map` / `Set`、循环引用固定标记、`toJSON` 优先。实现见 `core/stable-stringify.ts`。
 
-- **两次写都是纯覆盖**，不做「追加」—— 生成件是主包拥有的产物，覆盖语义清晰
-- ⚠️ **不要在 `onCodeGenerated` 里再写一次**（那是第三条写入路径）。生成期元信息与文件写入必须是同一份数据的两个视图，由同一次生成产出
+### 与 `log` 的关系（已决策：0.12.x 不合并）
+
+曾评估「把 `log` 做成 `log.tree` / `log.json` 两个内置 preset，用 `preset: log.tree` 启用」，**0.12.x 不做**，原因三条：
+
+1. **数据不足**：`log.tree` 需要保留布局容器与已拆分父壳的嵌套树，`log.json` 还需要 `componentCount` / `configImports`；而 preset 给的是扁平、已剔除结构节点的 `RouteRecord[]`。要合并就得把内部快照升为公开契约（等于把嵌套树与统计字段提前）。
+2. **触发语义不同**：`log` 每次生成都输出，preset 只在元信息变化时执行。合并后「纯改组件内容看不到预览」，属于行为变更。
+3. **兼容与出口**：`log` 是已文档化选项，直接移除会静默失效；`./preset` 是纯类型出口，运行时 `log` 对象需要新增子路径。
+
+**后续时机**：0.13.x 浏览器端点（`/_onoxm/routes`）落地时，端点、`log.tree`、`log.json` 共用同一份内部快照，统一为内置消费者。**已决策（2026-10-21）**：端点以插件选项 `devtools` 启用，不经 `preset`；`log` 若届时改为 `log.tree` / `log.json`，同样作为内置消费者，`PresetContext` 不因此新增 `tree` / `stats`。
 
 ### 与 `injectTypes` 的关系
 
@@ -264,21 +300,62 @@ export function preset(): Preset // 返回值满足主包 @onoxm/vite-plugin-aut
 ```ts
 export interface OnoVitePluginOptionsBase {
   // …既有字段
-  /** 传入即启用类型增强：由它决定生成什么文件、如何被 TS 引用 */
-  preset?: Preset
+  /** 传入即启用：单个函数或按顺序执行的数组；不传行为与今天完全一致 */
+  preset?: Preset | Preset[]
 }
 ```
 
-未传时主包行为与今天**完全一致**（既有断言全绿）；`preset()` 本身是无状态的，可以安全地作为模块级单例调用。
+**为什么支持数组**：最常见的组合是「官方增强包 + 用户自己的清单生成」：
 
-### 配套：`config.ts` 新增 `name` 字段
+```ts
+onoAutoRouter({
+  preset: [
+    reactPreset(),
+    ({ routes }) => ({
+      files: [
+        {
+          path: 'src/config/route-menu.json',
+          content: JSON.stringify(
+            routes.filter(route => !route.notFound),
+            null,
+            2
+          )
+        }
+      ]
+    })
+  ]
+})
+```
+
+多个 preset 顺序执行；任一 preset 输出同一路径即报错（不静默覆盖），全部成功后才统一写盘。不传时主包行为与今天**完全一致**（既有断言全绿）；`preset()` 本身是无状态的，可以安全地作为模块级单例调用。
+
+### 配套：`config.ts` 新增 `name` 字段（已落地）
 
 路由名的覆盖入口（见「命名形态」，已定为 A + C）：
 
-- `PageConfigBase` 需要接受 `name?: string`。注意它通常会**被透传进路由对象**，而 react-router / vue-router 的原生 `name` 字段语义不同（vue-router 用它做命名路由），要确认透传是期望行为 —— **这条待验证**
-- 参与**重复检测**：解析后的最终 name 重复要在**生成期报错**（比对对象是「显式 name ∪ 路径派生 name」的全集，不能只比对显式的那部分）
+- `PageConfigBase` 接受 `name?: string`，并同步到 `src/virtual.d.ts` 镜像。已确认**透传行为分框架**：React 侧 `name` 在生成产物前剥离（react-router 无此字段），Vue 侧原生保留（vue-router 用它做命名路由）
+- 参与**重复检测**：解析后的最终 name 重复在**生成期报错**（比对对象是「显式 name ∪ 路径派生 name」的全集，不能只比对显式的那部分）；`name` 非空字符串校验同样在生成期
 - 未被显式覆盖时，name = 最终路径模式（0.11.x 的分组剥离与 `path` 改名**之后**的值）
-- `name` 进入元信息的 `names` 联合，同时作为 Vue 侧 `RouteNamedMap` 的 key
+- `name` 进入元信息的 `names`，同时作为 Vue 侧 `RouteNamedMap` 的 key
+
+### 后续增量：嵌套树（不在 0.12.x 范围）
+
+`preset` 当前只给**扁平列表** + `parentPath`，两个官方增强包都不需要嵌套视图（Vue 的 `RouteNamedMap` 是扁平键值表，React 的 `patterns` / `names` 也是查表）。菜单类消费方可以靠 `parentPath` 自行重建。
+
+将来若需要，按**可选字段增量**扩展，不破坏现有契约：
+
+```ts
+export interface PresetContext {
+  // …既有字段
+  tree?: RouteRecordNode[] // 与 routes 同一批节点，只是嵌套视图
+}
+
+export interface RouteRecordNode extends RouteRecord {
+  children?: RouteRecordNode[]
+}
+```
+
+约束：`routes` 仍是前序遍历的扁平列表，`tree` 只是同一份数据的另一种视图，不引入第二套解析；新增字段全部可选，已有 preset 零改动。
 
 ---
 
@@ -355,7 +432,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - **Vue 侧依赖 Volar / `vue-tsc`**：模板补全只在 TS 管辖的项目里生效，纯 JS 项目拿不到。这是能力边界而非缺陷，需在 README 讲明。
 - **`resolveTarget` 与 `patterns` 漂移**：React 侧的运行时解析与生成期的类型产物必须同源。一旦漂移，症状是「编译期通过、运行时 404」—— 最隐蔽的失败模式。对策：解析器与生成期共用同一份元信息，并加「给定元信息 → 解析结果」的单测。
 - **测试成本**：类型测试需要引入新的工具链与断言写法，是本次的主要额外开销。
-- **生成类型可能陈旧**：类型文件只在 dev/build 启动时写一次，长驻编辑器 + 文件监听之间的时序需要设计，否则「路由存在却报错」的体感很差。
+- **生成类型可能陈旧**：dev 期间已由 HMR 增量重建覆盖（新增页面后自动刷新）；但 dev server 未运行、只用 `tsc --watch` 的场景无法感知文件新增，仍可能出现「路由存在却报错」，需在 README 讲明「先启动 dev server」。
 - **与官方能力的确切差异（已核实，对外说明必须写准）**：两侧的官方现状完全不同，这是最容易讲错的一节。
   - **Vue 侧 —— 官方已有这个能力**：vue-router 4.4+ 的「类型化路由」（实验性）。本插件不是发明者，而是 **`RouteNamedMap` 的生成方** —— 对接官方机制、不另造机制。对外必须这样表述，否则会被认为在重复造轮子。
   - **React 侧 —— 官方没有**。React Router 7 的 framework mode 确有类型安全，但**不是**对 `Link to` 的路径字符串做校验：它的类型安全来自 `+types` 代码生成与 `href('/products/:id', { id })` 这个**「函数 + 参数对象」**写法。**`Link to="/typo"` 官方并不报错** —— 本地 `react-router@7.18.2` 的 `.d.ts` 印证了这点：`To` 是 type alias（`string | Partial<Path>`），无法收窄。
@@ -365,7 +442,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - **与 React Router 7 类型体系的耦合**：`Link` / `useNavigate` 的类型签名版本间可能变动 → 收紧 `react-router` 的 peer 范围，责任落在 **React 增强包**上。
 - **契约类型暂住在主包（C1 的代价）**：`preset` 的接口与 `RouteMeta` 形状定义在主包的类型出口里，而主包的 `core/` 类型**正在变动**（0.11.x 就在改路径解析）。风险是「内部类型换个地方漂移」。对策：该出口标注为**暂住**、不写进稳定 API 承诺；两个增强包对主包锁同 minor；若 0.13.x 出现第三个消费方，按 C3 抽独立契约包。
 - **增强包与主包的版本耦合**：增强包消费的是主包产出的元信息**形状**，不是稳定公开 API。主包 minor 内改一次元信息字段，两个增强包可能同时失配 —— 症状是「类型生成成功但补全全错」或运行时 `resolveTarget` 解错。对策：锁同 minor + 在生成件里写版本提示 + 用 `apps/*` 各锁一条端到端断言。
-- **`preset` 未传时的静默降级**：这是本方案唯一残留的「静默」风险 —— 用户装了增强包但忘了把 `preset` 传给插件，`Link` 会退化成宽类型（补全没了但不报错）。对策：增强包在模块加载时无法感知，但**主插件可以在检测到「项目装了增强包、却没有传 `preset`」时打一行提示**（类似 P5 的口径：失败要可观测）。这条要在 0.12.0 定稿时决定是否实现。
+- **`preset` 未传时的静默降级**：这是本方案唯一残留的「静默」风险 —— 用户装了增强包但忘了把 `preset` 传给插件，`Link` 会退化成宽类型（补全没了但不报错）。对策：增强包在模块加载时无法感知，但**主插件可以在检测到「项目装了增强包、却没有传 `preset`」时打一行提示**（类似 P5 的口径：失败要可观测）。**尚未实现，待决定是否在 0.12.0 落地**。
 - **`generationParams` 是模块级变量**（`createPlugin.ts` 的 `let generationParams`）：多个插件实例会互相覆盖。`preset` 是新入口，**不要挂到那个状态上**，要从 `createPlugin` 的闭包走。
 
 ## 待决策
@@ -383,7 +460,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 已定（命名，2026-10-03）：
 
 - **包名**：`@onoxm/auto-router-preset-react` / `-vue`（目录 `packages/preset-{react,vue}`）
-- **契约侧名字**：`preset()` / `RouteMeta` / `Preset` / `PresetEmitResult` / `PresetEmitContext`；映射字段收在 `RouteMeta.patterns` 里，**不导出** `PatternMap` 之类单名；`paths` 保持 `string`，不引入 `RoutePath` 别名（别名只会给「未生成时退化为宽类型」多绕一层）
+- **契约侧名字**：`preset()` / `Preset` / `PresetContext` / `PresetOutput` / `RouteRecord` / `RouteMeta`；映射字段收在 `RouteMeta.patterns` 里，**不导出** `PatternMap` 之类单名。`RouteMeta.paths` 是运行时 `string[]`，字符串形态的类型联合由增强包按它拼接；不引入 `RoutePath` 别名（别名只会给「未生成时退化为宽类型」多绕一层）
 - **两侧增强点名字**：Vue 侧 `TypesConfig`（**上游 vue-router 定的，我们无权选**）、React 侧 `RouteRegistry`（我们自己的）。二者**不是候选关系**，见「`preset` 契约 · 两侧的增强点名字不对称」
 - **产物路径**：`.onoxm/routes.d.ts`（类型）+ `.onoxm/routes.meta.js`（运行时数据），放项目根下的隐藏目录，由 `vite-env.d.ts` 里一行 reference 引入；需在 README 提示纳入版本控制。备选 `node_modules/.onoxm/`（免提交但会被安装清掉，行为不可预期）**不采用**
 
@@ -395,7 +472,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 已有独立实现（当前放在本地 `E:\desktop\devServer\`，约 1050 行有效代码、零外部依赖）：在 dev 下注册一个只读端点 `/_onoxm/routes`，用浏览器查看完整的路由结构。
 
-**定位是「开发期可观测性」，不是面向运行时的功能** —— 不进任何 bundle、不影响产物、可独立发版。已确认纳入计划，但**不早于 0.13.x**。
+**定位是「开发期可观测性」，不是面向运行时的功能** —— 不进任何 bundle、不影响产物、随主包发版。已确认纳入计划，但**不早于 0.13.x**。
 
 它与 0.11.x / 0.12.x 没有代码依赖，但排在后面有代价，见下文「与既有 `log: 'json'` 的关系」。
 
@@ -452,18 +529,26 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 - **为什么跨包会卡在数据上**：Vite 插件之间访问不到对方的内部状态。三条出路的代价依次是「复制一遍用户的 `pagesDir` 扫描器（两套解析漂移）」「主插件长出扩展 API（0.12.x 的 `preset` 正好把这条从大承诺变成现成通道）」「子包做成纯渲染器，代价最小但那份快照就必须冻结成公开契约」—— 无论哪条，都要先把「数据以什么形状过界」定死
 - **不要走「optional peer + 检测到才启用」**：`plugin-optimization.md` 附录里的 `bundleTypes` 就是 optional peer，缺失时**打印一行提示后静默跳过**；可观测性工具最怕静默不可用。0.12.x 的 `preset` 不走这条路（显式传入，不传就是不启用）
-- **同包内的做法**：代码落 `packages/plugin/src/devServer/`、**代码分割**，由 `configureServer` 里 `await import()` 在端点被访问时加载；**`vite.config.ts` 的 dts `include` 必须纳入 `src/devServer/`**（否则重演 P0-1 的类型链断裂）；不新增 `exports` 子路径与公开 API（端点由中间件提供，数据走内部共享模块）；约 1050 行源码的产物只是服务端 chunk 里的几十 KB 文本，**不进用户 app bundle**；将来若要单独开关，同包内加一个 `./explorer` 入口导出插件工厂即可
+- **同包内的做法**：代码落 `packages/plugin/src/devServer/`、**代码分割**，由 `configureServer` 里 `await import()` 在端点被访问时加载；**`vite.config.ts` 的 dts `include` 必须纳入 `src/devServer/`**（否则重演 P0-1 的类型链断裂）；不新增 `exports` 子路径（公开面只增加 `devtools` 选项；端点由中间件提供，数据走内部共享模块）；约 1050 行源码的产物只是服务端 chunk 里的几十 KB 文本，**不进用户 app bundle**；启用与否由 `devtools` 选项控制，不需要额外的 `./explorer` 入口
 - **什么时候才该跨包**（任一条成立才重新评估）：① UI 演化到需要框架组件（对齐用户 app 的框架版本，`@tanstack/router-devtools` / `@nuxt/devtools` 独立成包的原因）；② 数据契约稳定（1.0 后）且出现第三方想消费路由快照；③ 包体积成为可感知问题；④ UI 迭代快到每次都要发插件版本。**前置条件**：先拆得出一个公开契约包（UnoCSS 的 `@unocss/core` 等价物）—— 本功能的等价物是包内 `core/` 的内部类型，尚未公开且正在变动，没有这一层，跨包只是把「内部类型」换个地方漂移
 - **三条硬规则**（按 `unocss@66.10.2` 的实际结构核实，约束根入口与子入口的位置）：① 根入口里的符号，其来源包必须是**硬依赖**，否则缺包会连坐整个入口；② 可选依赖只能藏在**独立入口**后面（UnoCSS 是独立子路径，0.12.x 起升级为独立包），用户不 import 就不进模块图；③ **静态重导出不可条件化** —— 「装了才导出」这种写法不存在
+
+## 形态决策（2026-10-21）
+
+- **启用方式：插件选项 `devtools?: boolean | { path?: string }`，默认关闭**。不传就不注册中间件、不产生运行时开销；显式传入才启用，与 0.12.x `preset`「显式传入才生效」的口径一致。
+- **不放进 `preset`**：`preset` 是纯函数产物管道（指纹跳过依赖这一前提），而端点在 `configureServer` 注册、需要长期持有最新快照、且只在 dev 存在。塞进 `preset` 会要求 `PresetContext` 暴露 `server` 与注册钩子，把 `./preset` 从纯类型出口变成运行时出口，并让每个 preset 作者自行保证中间件幂等。
+- **不做伴生插件**：`plugins: [onoAutoRouter(...), routeInspector()]` 需要显式传递主插件实例或共享内部状态，API 更繁；端点与插件同生命周期，做成选项最直接。
+- **数据层统一、配置层分开**：内部按「快照消费者」组织 —— `log.tree` / `log.json`、端点、`preset`（公开扁平 manifest）读同一份快照，不各写一份序列化；`preset` 契约不变。
+- **保留后续拆分空间**：若 UI 演化到需要框架组件或第三方依赖，再按「什么时候才该跨包」的条件评估；届时可加独立入口而不动 `devtools` 选项语义。
 
 ## 待决策
 
 1. **路由前缀 `/_onoxm/routes` 是否可配置**：固定值更简单；若可配置需评估与用户自身 dev 中间件的冲突。倾向固定。
-2. **是否提供关闭开关**：体积与开销都极小。倾向不提供（与 0.11.x 的倾向一致 —— 不再加回选项）。
+2. **是否提供关闭开关**：**已定（2026-10-21）**：以 `devtools` 选项显式启用、默认关闭，详见「形态决策」。体积与开销都极小，但显式启用可避免「端点悄悄暴露」。
 3. **快照刷新时机**：随每次重建同步刷新（开销摊在构建），还是请求时按需重算（每次请求重算整棵树）。
 4. **内联 CSS/JS 是否拆成独立文件**：现状是字符串内联（无需构建）；若长期维护负担显现，可改为 `?raw` 导入。
 
-> 原「发布形态」一条已定案并移入上节：同包 + 独立入口 + 懒加载，**不是新包，也不是「元包 + 子包重导出」**。
+> 原「发布形态」一条已定案并移入上节：同包 + 插件选项启用 + 代码分割懒加载，**不是新包，也不是「元包 + 子包重导出」**。
 
 ---
 
@@ -545,10 +630,10 @@ export default function About() {
 
 契约、命名、两侧增强点名字均已拍板，见「`preset` 契约」与「待决策 · 已定」两节 —— 实现时按那两份走，不要再自行发明名字：
 
-- 主包：`./preset` 仅类型出口（`RouteMeta` / `Preset` / `PresetEmitResult` / `PresetEmitContext`）、`preset?: Preset` 选项、末端元信息出口
-- React 增强包：`preset()` + 兜底接口 `RouteRegistry`（**同包，不在主包**）+ `Link` / `useNavigate` / `resolveTarget`
-- Vue 增强包：`preset()`，生成件往 **`vue-router` 的 `TypesConfig`** 里填 `RouteNamedMap`（名字由上游决定，不可改）
-- `config.ts` 新增 `name?: string`，参与「显式 ∪ 派生」全集的生成期重复检测
+- 主包（**已完成**）：`./preset` 仅类型出口（`RouteRecord` / `RouteMeta` / `PresetContext` / `PresetOutput` / `Preset`）、`preset?: Preset | Preset[]` 选项、末端元信息收集（`core/route-manifest.ts`）、执行器（`vite-plugin/preset-runner.ts`）
+- React 增强包（待实现）：`preset()` + 兜底接口 `RouteRegistry`（**同包，不在主包**）+ `Link` / `useNavigate` / `resolveTarget`
+- Vue 增强包（待实现）：`preset()`，生成件往 **`vue-router` 的 `TypesConfig`** 里填 `RouteNamedMap`（名字由上游决定，不可改）
+- `config.ts` 新增 `name?: string`（**已完成**），参与「显式 ∪ 派生」全集的生成期重复检测
 
 ## ⚠️ 与定案相反（必须先修，否则拆包无收益）
 
@@ -562,7 +647,10 @@ export default function About() {
 | 两者的 `devDependencies`                        | 各自只留自己那一个框架 + 构建工具                                     |
 | 两者的 `peerDependencies` 对主包                | **补上**，并锁同 minor（`~0.12.0`）—— 它消费的是主包产出的元信息形状  |
 
-## 发布与 changesets（0.12.x 起三个包各自发版）
+## 发布与 changesets（0.12.x 起三个包同批发版）
+
+- **0.12.0 的发布门槛（2026-10-21 定）**：主包必须与 `@onoxm/auto-router-preset-react` / `-vue` **同批发布**。因此 0.12.0 不能在两个增强包有产物之前发布。固定步骤：实现两个包 → 补齐 peer 依赖与版本对齐 → 从 `ignore` 移除两者 → 各补一份 changeset → `changeset version` → 同一次 `changeset publish`。只发主包视为违规。
+- **版本对齐方式**：两个包目前是 `0.0.0`，首次发布前把 `version` 置为 `0.11.0` 并各加一条 `minor` changeset，`changeset version` 会同步得到 `0.12.0`；**不要**直接把 `version` 写成 `0.12.0`（会被再次 bump 到 `0.13.0`）。
 
 多包之后发布规则变了，动工前先定这几条（语义按仓库当前实际核对：`.changeset/config.json` 的 `updateInternalDependencies: "patch"`，以及 `@changesets/config@4.0.0` 与 `@changesets/get-dependents-graph` 的实现）：
 
@@ -590,7 +678,7 @@ export default function About() {
 - 0.12.x 依赖 0.11.x 定稿的最终路径计算逻辑（分组段剥离 + `path` 改名），路由元信息必须复用同一套解析，避免两处逻辑漂移
 - `path` 改名链路（`replacePath` → `replacePaths`）在两版本间保持不变：0.11.x 让布局复用它，0.12.x 让路由元信息读到它的**结果**，两处都不应各自实现一遍改名
 - 两项原列为 0.12.x 的动工前置项 —— `plugin-optimization.md` 中的 **P0-1（类型声明链）** 与 **P0-2（`peerDependencies` 未声明）**，**已于 2026-09-13 闭环**，不再构成阻碍
-- 0.12.x 是独立大功能，单独发版，不与 0.11.x 合并为一次 minor
+- 0.12.x 是独立大功能，单独发版，不与 0.11.x 合并为一次 minor；但 0.12.0 必须与两个增强包同批发布（见「发布与 changesets」）
 - 0.12.x 的 Vue 侧把 `vue-router` 的**类型化路由（实验性，4.4+）**作为硬前提，peer 范围需据此收紧；React 侧则相反 —— 上游**没有**增强点，只能自带封装。两侧的 peer 声明分别落在**各自的增强包**上，主包不为它们承担
 - **跨版本的一次性改动（三处共用）**：`generateRoutesTemplate` 的数据出口（`onCodeGenerated` 今天只回传 `code`）被三件事同时需要 —— 0.11.x 的「路由树序列化归一」、0.12.x 的 `preset` 元信息、0.13.x 的浏览器快照。**应当一次性改造完**，否则要改三遍。⚠️ 另注意 `createPlugin` 的 `generationParams` 是模块级变量，`preset` 出口不要挂到那个状态上。**已完成（2026-10-15，见 P9）**：改造走**返回值**而非新回调，`onCodeGenerated` 签名保持不变以兼容既有调用
 - 0.12.x 的包名与目录：主包目录 **`packages/plugin`**（包名不变 `@onoxm/vite-plugin-auto-router`；2026-10-03 定案不改名 `router`，理由见「0.12.x 动工现状与待办」节），两个增强包 `packages/preset-react` → `@onoxm/auto-router-preset-react`、`packages/preset-vue` → `@onoxm/auto-router-preset-vue`
