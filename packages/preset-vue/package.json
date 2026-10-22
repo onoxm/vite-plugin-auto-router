@@ -1,6 +1,6 @@
 {
   "name": "@onoxm/auto-router-preset-vue",
-  "version": "0.0.0",
+  "version": "0.11.2",
   "private": false,
   "description": "a vite plugin for automatically generating react or vue route files",
   "keywords": [
@@ -40,11 +40,13 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
+    "@onoxm/vite-plugin-auto-router": "workspace:*",
     "terser": "^5.46.1",
     "vite-plugin-dts": "^5.0.2",
     "vue-router": "catalog:"
   },
   "peerDependencies": {
+    "@onoxm/vite-plugin-auto-router": ">=0.12.0 <1.0.0",
     "vite": "^6.0.0 || ^7.0.0 || ^8.0.0",
     "vue-router": "^4.0.0"
   },

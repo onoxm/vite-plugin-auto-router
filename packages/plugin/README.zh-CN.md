@@ -16,8 +16,8 @@
 - `__root__` 页面作为根路由容器，包裹所有其他路由（可配置）—— **已废弃**，推荐改用根目录 `__layout__`
 - 零配置热更新
 - 支持页面级配置文件
-- **仅虚拟模块**：路由代码**始终**通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供，**不会写入磁盘**，项目中不会残留任何生成产物
-- 自动注入 `vite-env.d.ts` 类型声明，TypeScript 类型安全开箱即用
+- **仅虚拟模块**：路由代码**始终**通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供，**不会写入磁盘**（仅 `preset` 产物会，如增强包生成的 `src/onoxm-auto-router.d.ts`）
+- 向 `vite-env.d.ts` 注入虚拟模块类型引用，TypeScript 类型安全开箱即用
 - 完整的 IDE 智能提示：所有插件选项附带英文 JSDoc 注释（含默认值），随发布的类型声明一起输出，悬停即可查看
 - TypeScript 类型安全
 
@@ -721,13 +721,13 @@ autoRouter({
 
 ### 虚拟模块
 
-路由代码**始终**通过 Vite 虚拟模块 `virtual:onoxm-auto-router/react`（或 `/vue`）在内存中提供，**不会写入磁盘**，项目中不会残留任何生成产物。
+路由代码**始终**通过 Vite 虚拟模块 `virtual:onoxm-auto-router/react`（或 `/vue`）在内存中提供，**不会写入磁盘**；磁盘上只可能出现 `preset` 产出的文件（如增强包的类型生成件）。
 
 > 🚨 **首次使用必读**
 >
-> 插件会在 Vite 启动后的 `configResolved` 钩子中，自动将 `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />` 注入到 `vite-env.d.ts`。如果你的构建脚本先跑 `tsc` 再跑 `vite build`（如 `tsc -b && vite build`），**第一次**构建可能会因为 `tsc` 无法解析 `virtual:onoxm-auto-router/*` 而失败。
+> 插件会在 Vite 启动后的 `configResolved` 钩子中，把 `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />` 注入到 `vite-env.d.ts`。如果你的构建脚本先跑 `tsc` 再跑 `vite build`（如 `tsc -b && vite build`），**第一次**构建可能会因为 `tsc` 无法解析 `virtual:onoxm-auto-router/*` 而失败。
 >
-> **解决方法：** 先单独运行一次 `vite dev` 或 `vite build`，插件会自动创建 `vite-env.d.ts`，之后将该文件提交到版本控制。后续所有构建都能正常通过。
+> **解决方法：** 先单独运行一次 `vite dev` 或 `vite build`，插件会自动更新 `vite-env.d.ts`，之后将该文件提交到版本控制。后续所有构建都能正常通过。
 
 在应用代码中直接从虚拟模块导入：
 
@@ -756,24 +756,28 @@ export default defineConfig({
 
 **TypeScript 类型声明自动注入**
 
-虚拟模块 `virtual:onoxm-auto-router/{react|vue}` 是内存模块，磁盘上没有实体文件，TypeScript 默认无法识别其命名导出（`routes`、`defineConfig`）。为了让 TS 类型检查通过，需要在项目的 `vite-env.d.ts` 里声明该模块的类型。
+虚拟模块 `virtual:onoxm-auto-router/{react|vue}` 是内存模块，磁盘上没有实体文件，TypeScript 默认无法识别其命名导出（`routes`、`defineConfig`）。为了让 TS 类型检查通过，需要在项目里声明该模块的类型。
 
-插件包通过 `./virtual` 子路径暴露了类型声明（`@onoxm/vite-plugin-auto-router/virtual`）。当项目为 TypeScript 项目（存在 `tsconfig.json`）时，插件会在 Vite 的 `configResolved` 钩子（dev 和 build 均会触发）**静默自动注入**以下内容到 `vite-env.d.ts`：
+插件包通过 `./virtual` 子路径暴露了类型声明（`@onoxm/vite-plugin-auto-router/virtual`）。当项目为 TypeScript 项目（存在 `tsconfig.json`）时，插件会在 Vite 的 `configResolved` 钩子（dev 和 build 均会触发）**静默注入**下面这一行到 `vite-env.d.ts`：
 
 ```typescript
 /// <reference types="@onoxm/vite-plugin-auto-router/virtual" />
 ```
 
+这一行是插件的基础能力，**不依赖任何生成文件**：未配置 `preset` 的项目只会多出这一行，不会产生额外文件。
+
+如果配置了增强包（`@onoxm/auto-router-preset-react` / `-vue`），它们会把类型增强写到 **`vite-env.d.ts` 同目录**的 `onoxm-auto-router.d.ts`（Vite 模板下即 `src/onoxm-auto-router.d.ts`）。该目录本来就在 `tsconfig.include` 范围内，因此**不需要**再追加 `/// <reference path>`，引用关系只有一层。文件名带 `onoxm-` 前缀，避免覆盖你自己写的同名文件。
+
 注入规则：
 
-| 场景                                      | 行为                                             |
-| ----------------------------------------- | ------------------------------------------------ |
-| `src/vite-env.d.ts` 存在且已含 reference  | 跳过，内容不变（幂等）                           |
-| `src/vite-env.d.ts` 存在但无 reference    | 末尾空一行后追加 reference                       |
-| 根目录 `vite-env.d.ts` 存在但 `src/` 下无 | 在根目录文件追加                                 |
-| `src/vite-env.d.ts` 和根目录都有          | 优先处理 `src/` 下那个，根目录文件不碰           |
-| 都不存在                                  | 在 `src/` 下创建 `vite-env.d.ts`，写入 reference |
-| 任何异常                                  | 仅 warn，不抛错，不阻塞 Vite 启动                |
+| 场景                                      | 行为                                    |
+| ----------------------------------------- | --------------------------------------- |
+| `src/vite-env.d.ts` 已含 types 引用       | 跳过，内容不变（幂等）                  |
+| `src/vite-env.d.ts` 存在但缺 types 引用   | 末尾空一行后追加                        |
+| 根目录 `vite-env.d.ts` 存在但 `src/` 下无 | 追加到根目录文件                        |
+| `src/vite-env.d.ts` 和根目录都有          | 优先处理 `src/` 下那个，根目录文件不碰  |
+| 都不存在                                  | 在 `src/` 下创建 `vite-env.d.ts` 并写入 |
+| 任何异常                                  | 仅 warn，不抛错，不阻塞 Vite 启动       |
 
 > 注入会改写你受版本控制的文件。若不想让插件动你的源码树，设置 `injectTypes: false`（此时需要自行声明虚拟模块类型）。
 
@@ -802,23 +806,24 @@ export default defineConfig({
 
 `PresetContext` 字段：
 
-| 字段          | 类型               | 说明                                                    |
-| ------------- | ------------------ | ------------------------------------------------------- |
-| `framework`   | `'react' \| 'vue'` | 当前框架                                                |
-| `projectRoot` | `string`           | Vite 根目录（绝对路径）                                 |
-| `pagesDir`    | `string`           | 页面目录（相对 `projectRoot`）                          |
-| `routesFile`  | `string`           | 虚拟模块 id（`virtual:onoxm-auto-router/{react\|vue}`） |
-| `routes`      | `RouteRecord[]`    | 按路由树前序遍历的扁平列表                              |
-| `meta`        | `RouteMeta`        | 由 `routes` 派生的 `paths` / `patterns` / `names`       |
+| 字段          | 类型               | 说明                                                                                                     |
+| ------------- | ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `framework`   | `'react' \| 'vue'` | 当前框架                                                                                                 |
+| `projectRoot` | `string`           | Vite 根目录（绝对路径）                                                                                  |
+| `pagesDir`    | `string`           | 页面目录（相对 `projectRoot`）                                                                           |
+| `typesDir`    | `string`           | 类型生成件目录（相对项目根，即 `vite-env.d.ts` 所在目录，项目根为空串）；写在这里的 `.d.ts` 无需额外引用 |
+| `routesFile`  | `string`           | 虚拟模块 id（`virtual:onoxm-auto-router/{react\|vue}`）                                                  |
+| `routes`      | `RouteRecord[]`    | 按路由树前序遍历的扁平列表                                                                               |
+| `meta`        | `RouteMeta`        | 由 `routes` 派生的 `paths` / `patterns` / `names`                                                        |
 
 每个 `RouteRecord` 描述一条路由：`path`（动态段为 `[id]` 形式）、`name`（默认等于 `path`）、`params`，以及可选的 `index` / `layout` / `notFound`、`componentPath`、`groups`、`layouts`、`parentPath`，还有剔除插件保留字段后的页面 `config`。
 
 回调返回值：
 
-| 字段         | 说明                                                                                         |
-| ------------ | -------------------------------------------------------------------------------------------- |
-| `files`      | `{ path, content }[]`，路径相对 `projectRoot`                                                |
-| `references` | 追加到 `vite-env.d.ts` 的 `/// <reference path="..." />` 路径；`injectTypes: false` 时不注入 |
+| 字段         | 说明                                                                                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `files`      | `{ path, content }[]`，路径相对 `projectRoot`                                                                                                         |
+| `references` | 追加到 `vite-env.d.ts` 的 `/// <reference path="..." />` 路径；`injectTypes: false` 时不注入。写进 `typesDir`（`vite-env.d.ts` 同目录）的文件不需要它 |
 
 行为约定：
 

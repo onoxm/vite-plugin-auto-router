@@ -40,6 +40,12 @@ export interface PresetContext {
   projectRoot: string
   /** 页面目录（相对 `projectRoot`） */
   pagesDir: string
+  /**
+   * 类型生成件的推荐目录（相对 `projectRoot`，项目根为空串）
+   * @description 取 `vite-env.d.ts` 所在目录 —— 该目录必然在 `tsconfig.include`
+   *              内，写在这里的 `.d.ts` 不需要额外的 path 引用就会被 TS 看到。
+   */
+  typesDir: string
   /** 虚拟路由模块 id（如 `virtual:onoxm-auto-router/react`） */
   routesFile: string
   /**

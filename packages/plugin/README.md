@@ -16,8 +16,8 @@ English | [中文](https://onoxm.github.io/ono-document/plugins/autoRouter.html)
 - `__root__` page as root route container, wrapping all other routes (configurable) — **deprecated**, prefer root-level `__layout__`
 - Zero-config hot module replacement
 - Supports page-level configuration files
-- **Virtual module only**: route code is **always** served in-memory via `virtual:onoxm-auto-router/{react|vue}` and **never** written to disk — no generated artifacts are left in your project
-- Auto-injects `vite-env.d.ts` type declarations, out-of-the-box TypeScript support
+- **Virtual module only**: route code is **always** served in-memory via `virtual:onoxm-auto-router/{react|vue}` and **never** written to disk (only `preset` outputs are, e.g. `src/onoxm-auto-router.d.ts` from an enhancement package)
+- Injects the virtual module type reference into `vite-env.d.ts`, out-of-the-box TypeScript support
 - Full IntelliSense: every plugin option ships with English JSDoc (including defaults) in the published type declarations — just hover in your IDE
 - TypeScript type safety
 
@@ -719,13 +719,13 @@ autoRouter({
 
 ### Virtual Module
 
-Route code is **always** served in-memory via the Vite virtual module `virtual:onoxm-auto-router/react` (or `/vue`). It is **never** written to disk — no generated artifacts are left in your project.
+Route code is **always** served in-memory via the Vite virtual module `virtual:onoxm-auto-router/react` (or `/vue`). It is **never** written to disk — the only files that can appear are `preset` outputs (e.g. the enhancement packages' type file).
 
 > 🚨 **First-time Setup Required**
 >
-> The plugin auto-injects `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />` into `vite-env.d.ts` during Vite startup. If your build script runs `tsc` before `vite build` (e.g., `tsc -b && vite build`), the **first** build may fail because `tsc` cannot resolve `virtual:onoxm-auto-router/*` yet.
+> During Vite startup the plugin injects `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />` into `vite-env.d.ts`. If your build script runs `tsc` before `vite build` (e.g., `tsc -b && vite build`), the **first** build may fail because `tsc` cannot resolve `virtual:onoxm-auto-router/*` yet.
 >
-> **Fix:** Run `vite dev` or `vite build` once to let the plugin create `vite-env.d.ts`, then commit that file to your version control. All subsequent builds will work.
+> **Fix:** Run `vite dev` or `vite build` once to let the plugin update `vite-env.d.ts`, then commit that file. All subsequent builds will work.
 
 Import directly from the virtual module in your app code:
 
@@ -754,24 +754,28 @@ The virtual module works in both `vite dev` and `vite build`, including SSR buil
 
 **TypeScript type declaration auto-injection**
 
-The virtual module `virtual:onoxm-auto-router/{react|vue}` is an in-memory module with no physical file on disk, so TypeScript cannot resolve its named exports (`routes`, `defineConfig`) by default. To pass TS type checks, the module's type declarations must be added to the project's `vite-env.d.ts`.
+The virtual module `virtual:onoxm-auto-router/{react|vue}` is an in-memory module with no physical file on disk, so TypeScript cannot resolve its named exports (`routes`, `defineConfig`) by default. To pass TS type checks, the module's type declarations must be referenced from the project.
 
-The plugin package exposes the type declarations via the `./virtual` subpath (`@onoxm/vite-plugin-auto-router/virtual`). When the project is a TypeScript project (i.e., `tsconfig.json` exists), the plugin **silently auto-injects** the following into `vite-env.d.ts` during Vite's `configResolved` hook (triggered by both dev and build):
+The plugin package exposes the type declarations via the `./virtual` subpath (`@onoxm/vite-plugin-auto-router/virtual`). When the project is a TypeScript project (i.e., `tsconfig.json` exists), the plugin **silently injects** the following line into `vite-env.d.ts` during Vite's `configResolved` hook (triggered by both dev and build):
 
 ```typescript
 /// <reference types="@onoxm/vite-plugin-auto-router/virtual" />
 ```
 
+This line is a base capability and **does not depend on any generated file**: projects without `preset` only get this single line and no extra files.
+
+When an enhancement package is configured (`@onoxm/auto-router-preset-react` / `-vue`), it writes its type augmentation to `onoxm-auto-router.d.ts` **next to `vite-env.d.ts`** (i.e. `src/onoxm-auto-router.d.ts` in Vite templates). That directory is already inside `tsconfig.include`, so **no** `/// <reference path>` is needed — there is only one layer of reference. The `onoxm-` prefix keeps the generated file from overwriting a same-named file of your own.
+
 Injection rules:
 
-| Scenario                                                      | Behavior                                                |
-| ------------------------------------------------------------- | ------------------------------------------------------- |
-| `src/vite-env.d.ts` exists and already contains the reference | Skipped, content unchanged (idempotent)                 |
-| `src/vite-env.d.ts` exists but lacks the reference            | Appended after a blank line                             |
-| Root `vite-env.d.ts` exists but no `src/` one                 | Appended to the root file                               |
-| Both `src/vite-env.d.ts` and root exist                       | Processes the `src/` one, leaves root untouched         |
-| Neither exists                                                | Creates `src/vite-env.d.ts` with the reference          |
-| Any error                                                     | Only warns, does not throw, does not block Vite startup |
+| Scenario                                                 | Behavior                                                |
+| -------------------------------------------------------- | ------------------------------------------------------- |
+| `src/vite-env.d.ts` already contains the types reference | Skipped, content unchanged (idempotent)                 |
+| `src/vite-env.d.ts` exists but lacks the types reference | Appended after a blank line                             |
+| Root `vite-env.d.ts` exists but no `src/` one            | Appended to the root file                               |
+| Both `src/vite-env.d.ts` and root exist                  | Processes the `src/` one, leaves root untouched         |
+| Neither exists                                           | Creates `src/vite-env.d.ts` with the reference          |
+| Any error                                                | Only warns, does not throw, does not block Vite startup |
 
 > Injection rewrites a file that is usually tracked in version control. Set `injectTypes: false` if you would rather keep the plugin away from your source tree — you then declare the virtual module types yourself.
 
@@ -800,23 +804,24 @@ export default defineConfig({
 
 `PresetContext` fields:
 
-| Field         | Type               | Description                                                  |
-| ------------- | ------------------ | ------------------------------------------------------------ |
-| `framework`   | `'react' \| 'vue'` | Current framework                                            |
-| `projectRoot` | `string`           | Vite root (absolute)                                         |
-| `pagesDir`    | `string`           | Pages directory (project-root relative)                      |
-| `routesFile`  | `string`           | Virtual module id (`virtual:onoxm-auto-router/{react\|vue}`) |
-| `routes`      | `RouteRecord[]`    | Flat list in route-tree pre-order                            |
-| `meta`        | `RouteMeta`        | `paths` / `patterns` / `names` derived from `routes`         |
+| Field         | Type               | Description                                                                                                                                                                        |
+| ------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`   | `'react' \| 'vue'` | Current framework                                                                                                                                                                  |
+| `projectRoot` | `string`           | Vite root (absolute)                                                                                                                                                               |
+| `pagesDir`    | `string`           | Pages directory (project-root relative)                                                                                                                                            |
+| `typesDir`    | `string`           | Directory for generated type files (relative to the project root — i.e. where `vite-env.d.ts` lives; empty string at the root). `.d.ts` files written here need no extra reference |
+| `routesFile`  | `string`           | Virtual module id (`virtual:onoxm-auto-router/{react\|vue}`)                                                                                                                       |
+| `routes`      | `RouteRecord[]`    | Flat list in route-tree pre-order                                                                                                                                                  |
+| `meta`        | `RouteMeta`        | `paths` / `patterns` / `names` derived from `routes`                                                                                                                               |
 
 Each `RouteRecord` describes one route: `path` (dynamic segments in `[id]` form), `name` (defaults to `path`), `params`, optional `index` / `layout` / `notFound`, `componentPath`, `groups`, `layouts`, `parentPath`, and the remaining page `config` (plugin-reserved fields removed).
 
 The callback returns:
 
-| Field        | Description                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------ |
-| `files`      | `{ path, content }[]`, written relative to `projectRoot`                                               |
-| `references` | Paths appended to `vite-env.d.ts` as `/// <reference path="..." />`; skipped when `injectTypes: false` |
+| Field        | Description                                                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `files`      | `{ path, content }[]`, written relative to `projectRoot`                                                                                                                       |
+| `references` | Paths appended to `vite-env.d.ts` as `/// <reference path="..." />`; skipped when `injectTypes: false`. Files written into `typesDir` (next to `vite-env.d.ts`) do not need it |
 
 Behavior:
 

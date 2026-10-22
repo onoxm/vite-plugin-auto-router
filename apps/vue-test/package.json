@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@ono-auto-router/ts-config": "workspace:*",
+    "@onoxm/auto-router-preset-vue": "workspace:*",
     "@onoxm/vite-plugin-auto-router": "workspace:*"
   }
 }

@@ -185,8 +185,9 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         const routesPath = formatRoutesFile(framework, projectRoot, isTs)
         resolvedRoutesPath = normalizePath(routesPath)
 
-        // TS 项目：自动注入 vite-env.d.ts 类型声明，
-        // 让 `import { routes } from 'virtual:onoxm-auto-router/react'` 等命名导入通过 TS 检查。
+        // TS 项目：向 `vite-env.d.ts` 注入虚拟模块的 types 引用（不依赖任何生成
+        // 文件）；增强包的模块增强另写在同目录的 `onoxm-auto-router.d.ts`，由 preset
+        // 负责产出，位置在 tsconfig include 内，无需额外引用。
         // 注入会改写用户受版本控制的文件，因此提供 injectTypes: false 关闭
         if (isTs && injectTypes) {
           ensureVirtualModuleTypes(projectRoot)

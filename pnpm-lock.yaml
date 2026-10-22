@@ -128,6 +128,9 @@ importers:
       '@ono-auto-router/ts-config':
         specifier: workspace:*
         version: link:../../packages/ts-config
+      '@onoxm/auto-router-preset-react':
+        specifier: workspace:*
+        version: link:../../packages/preset-react
       '@onoxm/vite-plugin-auto-router':
         specifier: workspace:*
         version: link:../../packages/plugin
@@ -163,6 +166,9 @@ importers:
       '@ono-auto-router/ts-config':
         specifier: workspace:*
         version: link:../../packages/ts-config
+      '@onoxm/auto-router-preset-vue':
+        specifier: workspace:*
+        version: link:../../packages/preset-vue
       '@onoxm/vite-plugin-auto-router':
         specifier: workspace:*
         version: link:../../packages/plugin
@@ -192,6 +198,9 @@ importers:
         specifier: ^6.0.0 || ^7.0.0 || ^8.0.0
         version: 8.0.16(@types/node@24.12.0)(jiti@2.6.1)(terser@5.48.0)(yaml@2.9.0)
     devDependencies:
+      '@onoxm/vite-plugin-auto-router':
+        specifier: workspace:*
+        version: link:../plugin
       react-router:
         specifier: 'catalog:'
         version: 7.18.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -208,6 +217,9 @@ importers:
         specifier: ^6.0.0 || ^7.0.0 || ^8.0.0
         version: 8.0.16(@types/node@24.12.0)(jiti@2.6.1)(terser@5.48.0)(yaml@2.9.0)
     devDependencies:
+      '@onoxm/vite-plugin-auto-router':
+        specifier: workspace:*
+        version: link:../plugin
       terser:
         specifier: ^5.46.1
         version: 5.48.0

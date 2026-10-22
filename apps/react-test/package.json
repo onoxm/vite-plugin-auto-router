@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@ono-auto-router/ts-config": "workspace:*",
+    "@onoxm/auto-router-preset-react": "workspace:*",
     "@onoxm/vite-plugin-auto-router": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:"

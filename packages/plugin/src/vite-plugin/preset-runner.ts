@@ -22,6 +22,7 @@ import {
 } from '../core/preview'
 import { buildRouteManifest } from '../core/route-manifest'
 import { fingerprintRoutes } from '../core/stable-stringify'
+import { resolveEnvFile, resolveTypesDir } from './ensure-virtual-types'
 import type { Preset, PresetContext, PresetFile } from './preset'
 
 export interface PresetRunnerOptions {
@@ -55,9 +56,6 @@ export interface PresetRunResult {
 export interface PresetRunner {
   run(output: GenerateRoutesOutput): Promise<PresetRunResult>
 }
-
-/** 候选 env 文件位置，与 ensure-virtual-types 保持一致 */
-const ENV_FILE_CANDIDATES = ['src/vite-env.d.ts', 'vite-env.d.ts'] as const
 
 /** 归一化为正斜杠，写入 reference 时不出现 Windows 反斜杠 */
 const toPosixPath = (value: string): string => value.replace(/\\/g, '/')
@@ -150,17 +148,12 @@ const writeFilesIfChanged = async (
 /**
  * 把项目根相对的 reference 路径注入 vite-env.d.ts
  * @description TS 的 `/// <reference path>` 相对于**声明所在文件**解析，因此需要把
- *              项目根相对路径换算成 env 文件目录相对路径，否则 `src/vite-env.d.ts`
- *              会去 `src/` 下找 `.onoxm/routes.d.ts`。
+ *              项目根相对路径换算成 env 文件目录相对路径。
  */
 const injectReferences = (references: string[], projectRoot: string): void => {
   if (references.length === 0) return
 
-  const existing = ENV_FILE_CANDIDATES.map(candidate =>
-    path.resolve(projectRoot, candidate)
-  ).find(candidate => fs.existsSync(candidate))
-
-  const envFile = existing ?? path.resolve(projectRoot, 'src/vite-env.d.ts')
+  const envFile = resolveEnvFile(projectRoot)
   const envDir = path.dirname(envFile)
 
   const lines: string[] = []
@@ -248,6 +241,8 @@ export const createPresetRunner = (
         framework: options.framework,
         projectRoot: options.projectRoot,
         pagesDir: options.pagesDir,
+        // 生成件与 vite-env.d.ts 同目录：自动落在 tsconfig include 范围内
+        typesDir: resolveTypesDir(options.projectRoot),
         routesFile: options.routesFile,
         ...manifest
       }
