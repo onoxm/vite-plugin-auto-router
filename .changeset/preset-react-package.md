@@ -10,4 +10,4 @@
   - `names`：路由名联合类型。
   - 生成件尚未产出时退化为宽类型，消费方不会报错，只是暂时没有补全。
 - 只 `import type` 主包契约（`@onoxm/vite-plugin-auto-router/preset`），不引入主包运行时；`react-router` 为可选 peer。
-- 需与主包同批发布：`peerDependencies` 把主包锁在 `>=0.12.0 <1.0.0`。
+- 版本独立演进：本包首个版本为 `0.1.0`，0.x 期间不与主包版本号对齐，到 `1.0` 后才与主包同步；`peerDependencies` 仍把主包锁在 `>=0.12.0 <1.0.0`。

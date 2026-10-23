@@ -647,18 +647,18 @@ export default function About() {
 | `preset-react` 的 `peerDependencies.vue-router` | 删掉                                                                  |
 | 两者的 `peerDependencies.vite`                  | 删掉（增强包不注册 Vite 插件，不接触 Vite API）                       |
 | 两者的 `devDependencies`                        | 各自只留自己那一个框架 + 构建工具                                     |
-| 两者的 `peerDependencies` 对主包                | **补上**，并锁同 minor（`~0.12.0`）—— 它消费的是主包产出的元信息形状  |
+| 两者的 `peerDependencies` 对主包                | **补上**，范围写 `>=0.12.0 <1.0.0` —— 它消费的是主包产出的元信息形状  |
 
 ## 发布与 changesets（0.12.x 起三个包同批发版）
 
-- **0.12.0 的发布门槛（2026-10-21 定）**：主包必须与 `@onoxm/auto-router-preset-react` / `-vue` **同批发布**。因此 0.12.0 不能在两个增强包有产物之前发布。固定步骤：实现两个包 → 补齐 peer 依赖与版本对齐 → 从 `ignore` 移除两者 → 各补一份 changeset → `changeset version` → 同一次 `changeset publish`。只发主包视为违规。**当前状态（2026-10-22）**：两个包已实现并导出 `preset`，版本对齐到 `0.11.2`，`ignore` 已清空，两个包各有一份 `minor` changeset —— 只待 `changeset version` 与同批发布。
-- **版本对齐方式**：两个包曾为 `0.0.0`，首次发布前把 `version` 置为与主包当前版本一致（`0.11.2`）并各加一条 `minor` changeset，`changeset version` 会同步得到 `0.12.0`；**不要**直接把 `version` 写成 `0.12.0`（会被再次 bump 到 `0.13.0`）。
+- **0.12.0 的发布门槛（2026-10-21 定）**：主包必须与 `@onoxm/auto-router-preset-react` / `-vue` **同批发布**。因此 0.12.0 不能在两个增强包有产物之前发布。固定步骤：实现两个包 → 补齐 peer 依赖与版本 → 从 `ignore` 移除两者 → 各补一份 changeset → `changeset version` → 同一次 `changeset publish`。只发主包视为违规。**当前状态（2026-10-23）**：两个包已实现并导出 `preset`，版本保持 `0.0.0`，`ignore` 已清空，各有一份 `minor` changeset —— 只待 `changeset version` 与同批发布。
+- **版本策略（2026-10-23 定）**：两个增强包在 0.x 期间**独立演进**，首个版本为 `0.1.0`（`0.0.0` + `minor`），不跟随主包的 `0.12.0`；到 `1.0` 后才与主包版本同步。因此 `package.json` 保持 `0.0.0`，不要预先写成 `0.1.0` 或 `0.12.0`（会被再次 bump）。由于 peer 范围 `>=0.12.0 <1.0.0` 覆盖整个主包 0.x，`updateInternalDependencies: "patch"` **不会**在主包 patch/minor 时连带升增强包，无需改动 `.changeset/config.json`。
 
 多包之后发布规则变了，动工前先定这几条（语义按仓库当前实际核对：`.changeset/config.json` 的 `updateInternalDependencies: "patch"`，以及 `@changesets/config@4.0.0` 与 `@changesets/get-dependents-graph` 的实现）：
 
 - **CHANGELOG 不用手写**：每个包一份，`changeset version` 会为被列到的包生成/追加；两个增强包现在还没有 `CHANGELOG.md`，首次列入时自动创建。要写的是 `.changeset/*.md`。
 - **一个 changeset 可列多个包，但描述是共享的**：同一文件里的说明会原样复制进**每个**被列包的 CHANGELOG。两侧要做的事不同（React 侧自带 `Link` / `useNavigate` / `resolveTarget`，Vue 侧只生成 `RouteNamedMap` 声明），因此**应当写成两个 changeset 文件**，而不是在一个文件里列两个包。
-- **⚠️ 主包升版会连带升两个增强包**：`updateInternalDependencies: "patch"` 的含义是「内部依赖只要发生 patch 及以上的提升，就自动更新依赖范围并连带升版」，而 changesets 的依赖图**把 `peerDependencies` 也算内部依赖**。所以只要增强包按上表把主包写进 `peerDependencies`（`~0.12.0`），主包每发一次 patch，两个增强包都会跟着升一个 patch，并自动生成一条依赖更新条目（默认生成器的固定文案）。两种收窄方式各有代价，**0.12.x 定稿时选一个写进本节**：① `updateInternalDependencies` 改 `"minor"` —— 只有主包 minor/major 才连带；② 增强包改用 `workspace:*` —— 发布时 pnpm 会落成确切版本，等于把「同版本」写死，消费方拿到的组合被钉住。
+- **主包升版默认不会连带升两个增强包**：`updateInternalDependencies: "patch"` 只在「新的主包版本**超出**增强包的 peer 范围」时才连带升版。增强包的范围是 `>=0.12.0 <1.0.0`，覆盖主包整个 0.x，因此主包每个 0.x 版本都在范围内 —— 两者独立演进成立；直到主包发 `1.0` 时才需要同步调整范围并连带升版。若将来收窄范围（例如 `~0.12.0`），则主包跨 minor 时会被连带升一个 patch，需另行取舍。
 - **`files` 必须显式含 `CHANGELOG.md`**：npm 的 always-included 清单**不含**它（P4-7 的教训）。两个增强包已从主包拷来这份 `files`，无需再改；文件尚未生成也不影响打包。
 - **`changeset version` 不会替增强包跑 build**：它们的 `build` 要自己接进根 `package.json` 的 `build` / `preflight`（见下节第一条）。
 - **两个增强包已具备发布条件**：都导出了 `preset` 并有实际产物，因此已从 `.changeset/config.json` 的 `ignore` 中移除（该列表最初用于阻止两个空壳包被 `changeset publish` 推上 npm）。

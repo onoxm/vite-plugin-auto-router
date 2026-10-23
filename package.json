@@ -8,7 +8,7 @@
     "dev:vue-test": "pnpm --filter @ono-auto-router/vue-test dev",
     "dev:react-js-test": "pnpm --filter @ono-auto-router/react-js-test dev",
     "dev:vue-js-test": "pnpm --filter @ono-auto-router/vue-js-test dev",
-    "typecheck": "pnpm --filter @onoxm/vite-plugin-auto-router typecheck",
+    "typecheck": "pnpm --filter \"./packages/**\" --if-present run typecheck",
     "fmt": "oxfmt",
     "build": "pnpm --filter \"./packages/**\" --if-present run build",
     "test": "pnpm --filter @ono-auto-router/test test",

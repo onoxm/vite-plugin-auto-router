@@ -193,10 +193,6 @@ importers:
         version: 4.6.4(vue@3.5.31(typescript@6.0.3))
 
   packages/preset-react:
-    dependencies:
-      vite:
-        specifier: ^6.0.0 || ^7.0.0 || ^8.0.0
-        version: 8.0.16(@types/node@24.12.0)(jiti@2.6.1)(terser@5.48.0)(yaml@2.9.0)
     devDependencies:
       '@onoxm/vite-plugin-auto-router':
         specifier: workspace:*
@@ -212,10 +208,6 @@ importers:
         version: 5.0.2(rolldown@1.0.3)(rollup@4.60.4)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(jiti@2.6.1)(terser@5.48.0)(yaml@2.9.0))
 
   packages/preset-vue:
-    dependencies:
-      vite:
-        specifier: ^6.0.0 || ^7.0.0 || ^8.0.0
-        version: 8.0.16(@types/node@24.12.0)(jiti@2.6.1)(terser@5.48.0)(yaml@2.9.0)
     devDependencies:
       '@onoxm/vite-plugin-auto-router':
         specifier: workspace:*
