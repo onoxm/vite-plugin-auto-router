@@ -73,6 +73,8 @@ Do not call it as a function — `preset` **is** the function.
 
 The difference from the React preset is deliberate: vue-router already understands `{ name, params }`, so nothing is compiled here. Only **derived names** (default = the path, with no real `name` field at runtime) are resolved through the plugin's `virtual:onoxm-auto-router/meta`; explicit names differ from their path pattern and are handed to vue-router as-is.
 
+String-path completions come from vue-router's own typed routes (candidates built from the generated `RouteNamedMap`, with `:id` for dynamic segments). The project's `[id]` syntax only exists in the object form, since a string has no `params` to fill — listing it would only lead to literal paths that cannot match.
+
 `string` passes through untouched (external links, runtime-built URLs). `{ name }` is narrowed to the names in the generated `RouteNamedMap`, and `params` keys are checked. `{ path }` stays exactly as loose as native vue-router — `RouteLocationAsPathTyped` accepts any string, so a typo in a plain path only surfaces at runtime; the `[id]` pattern form adds autocompletion and `params` key checking, but a missing key is not caught by the type checker because vue-router itself treats `params` as optional (the runtime resolver throws instead). Every form still ends up as a `RouteLocationRaw` — `query` / `hash` / `replace` / `state` are preserved.
 
 ## 📄 Generated file

@@ -11,9 +11,11 @@ English | [中文](./README.zh-CN.md)
   - `paths`: union of every navigable path; dynamic segments become template literal types (`` `/order/${string}` ``)
   - `patterns`: path pattern → param name → param type
   - `names`: union of route names
-- Runtime entry `@onoxm/auto-router-preset-react/navigation`: typed `Link` / `useNavigate`
-  - `to` accepts a path, `{ path, params }`, `{ name, params }` or the native `{ pathname, search, hash }`
-  - `params` keys come from the generated types; dynamic values are resolved at runtime by the plugin's `virtual:onoxm-auto-router/meta` module
+- Runtime entry `@onoxm/auto-router-preset-react/navigation`: typed `Link` / `Navigate` / `useNavigate`
+  - `to` accepts a plain string, `{ path, params }`, `{ name, params }`, or the native `{ pathname, search, hash }`
+  - Param keys come from the generated types; dynamic segments are resolved at runtime through the plugin's `virtual:onoxm-auto-router/meta`
+  - `Link` is built on the native `NavLink`: `end`, `caseSensitive`, `className` / `style` functions, render-prop `children`, and the `active` / `aria-current` behavior are all kept — no separate `NavLink` export
+  - `Navigate` performs declarative redirects; `replace` / `state` / `relative` are forwarded untouched
 - Runs the preset only when route metadata changes — editing page contents does not rewrite the file
 
 ## 🚀 Installation
@@ -63,6 +65,13 @@ export const Nav = () => {
       {/* path form: params keys and types are derived from the pattern */}
       <Link to={{ path: '/order/detail/[id]', params: { id: '42' } }} />
 
+      {/* active form: identical to the native NavLink */}
+      <Link
+        to="/order/detail/42"
+        end
+        className={({ isActive }) => (isActive ? 'active' : '')}
+      />
+
       {/* name form: survives path refactors when `name` is set in config */}
       <button
         onClick={() => navigate({ name: 'orderDetail', params: { id } })}
@@ -72,7 +81,14 @@ export const Nav = () => {
 }
 ```
 
-`string` stays in the union as an escape hatch for external links (`https://…`) and runtime-built paths — it is not spell-checked, everything else is. The `{ path }` form only accepts **known patterns** (it is the same list as `paths`), so use the plain string or `{ pathname, search, hash }` form for a URL you assemble at runtime.
+Declarative redirects accept the same forms:
+
+```tsx
+import { Navigate } from '@onoxm/auto-router-preset-react/navigation'
+;<Navigate to={{ path: '/order/detail/[id]', params: { id: '42' } }} replace />
+```
+
+The string form offers **completions for static paths** (derived from the generated `patterns`, e.g. `/`, `/about`, `/lib`) while still accepting any string, so external links (`https://…`) and runtime-built URLs keep working. Dynamic routes (`[id]`) are intentionally absent from the string completions — use the `{ path, params }` or `{ name, params }` form for those. The `{ path }` form only accepts **known patterns** (the same list as `paths`); for a URL you assemble at runtime use the plain string or `{ pathname, search, hash }` form.
 
 The preset must be registered for the runtime entry to work: the route metadata it relies on is the same metadata the preset receives.
 

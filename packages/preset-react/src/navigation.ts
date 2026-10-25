@@ -5,9 +5,10 @@
  *              纯 Node 可加载。
  */
 
-export { Link, useNavigate } from './link'
+export { Link, Navigate, useNavigate } from './link'
 export type {
   LinkProps,
+  NavigateProps,
   RouteLocationObject,
   RouteNameTarget,
   RouteNavigateFunction,

@@ -73,6 +73,8 @@ export default defineConfig({
 
 与 React 侧的区别是刻意的：vue-router 原生就支持 `{ name, params }`，所以这里不做额外编译；只有**派生名**（默认等于路径、运行时并不存在该 name）需要借助主包的 `virtual:onoxm-auto-router/meta` 换算成具体路径。显式配置的 `name` 与路径模式不相等，直接交给原生解析。
 
+字符串形态的路径补全由 vue-router 自己的类型化路由提供（候选来自生成件的 `RouteNamedMap`，动态段是 `:id` 写法）；项目自己的 `[id]` 写法只存在于对象形态，因为字符串里没有 `params` 可填，列出来只会引导出无法匹配的字面量。
+
 `string` 保持原样透传（外部链接、运行时拼出来的地址都不受校验）。`{ name }` 会收窄到生成件里的 `RouteNamedMap`，`params` 的键同样受校验。`{ path }` 与原生 vue-router 一样宽松 —— `RouteLocationAsPathTyped` 接受任意字符串，普通路径写错只会在运行时暴露；`[id]` 模式形态会补全路径并校验 `params` 键名，但**漏传**不会被类型层拦住（vue-router 本身就把 `params` 视为可选，运行时由 resolver 抛错）。所有形式最终都还是 `RouteLocationRaw`，`query` / `hash` / `replace` / `state` 一并保留。
 
 ## 📄 生成文件

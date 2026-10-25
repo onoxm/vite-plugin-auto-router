@@ -11,9 +11,11 @@
   - `paths`：所有可导航路径的联合类型，动态段变成模板字面量类型（如 `` `/order/${string}` ``）
   - `patterns`：路径模式 → 参数名 → 参数类型
   - `names`：路由名联合类型
-- 运行时入口 `@onoxm/auto-router-preset-react/navigation`：类型安全的 `Link` / `useNavigate`
+- 运行时入口 `@onoxm/auto-router-preset-react/navigation`：类型安全的 `Link` / `Navigate` / `useNavigate`
   - `to` 支持路径字符串、`{ path, params }`、`{ name, params }` 与原生 `{ pathname, search, hash }`
   - `params` 的键由生成件推导；动态值在运行时由主插件的 `virtual:onoxm-auto-router/meta` 解析
+  - `Link` 基于原生 `NavLink`：`end`、`caseSensitive`、`className` / `style` 函数、`children` 渲染函数与 `active` / `aria-current` 行为全部保留，不再单独导出 `NavLink`
+  - `Navigate` 是声明式重定向，`replace` / `state` / `relative` 原样透传
 - **仅在路由元信息变化时生成**：修改页面组件内容不会重写文件
 
 ## 🚀 安装
@@ -63,6 +65,13 @@ export const Nav = () => {
       {/* 路径对象形态：params 的键与类型由模式推导 */}
       <Link to={{ path: '/order/detail/[id]', params: { id: '42' } }} />
 
+      {/* active 形态：与原生 NavLink 完全一致 */}
+      <Link
+        to="/order/detail/42"
+        end
+        className={({ isActive }) => (isActive ? 'active' : '')}
+      />
+
       {/* 命名形态：在 config 里写了 name 后，路径改名不影响这里 */}
       <button
         onClick={() => navigate({ name: 'orderDetail', params: { id } })}
@@ -72,7 +81,14 @@ export const Nav = () => {
 }
 ```
 
-联合里保留 `string` 作为逃生口：外部链接（`https://…`）与运行时拼出来的路径不可能全部字面量化，它们不参与拼写检查，其余形态都参与。`{ path }` 形态只接受**已知路径模式**（与 `paths` 同一份列表）；运行时拼出来的地址请用字符串形态或原生 `{ pathname, search, hash }` 形态。
+声明式重定向同样支持这些形态：
+
+```tsx
+import { Navigate } from '@onoxm/auto-router-preset-react/navigation'
+;<Navigate to={{ path: '/order/detail/[id]', params: { id: '42' } }} replace />
+```
+
+字符串形态会给出**静态路径的补全**（来自生成件的 `patterns`，如 `/`、`/about`、`/lib`），同时仍接受任意字符串：外部链接（`https://…`）与运行时拼出来的地址不受影响，其余形态都参与校验。带 `[id]` 的动态路由不会出现在字符串补全里 —— 请用 `{ path, params }` 或 `{ name, params }` 形态。`{ path }` 形态只接受**已知路径模式**（与 `paths` 同一份列表）；运行时拼出来的地址请用字符串形态或原生 `{ pathname, search, hash }` 形态。
 
 运行时入口依赖主插件提供的路由元信息，因此 `preset` 必须注册；类型与运行时数据来自同一份元信息。
 
