@@ -5,12 +5,19 @@ import onoVitePluginAutoRoutesVue from '../../../plugin/src/vue'
 
 const PLUGIN_NAME = 'onoxm-vite-plugin-auto-router'
 
+/** 路由虚拟模块、meta 虚拟模块与增强包运行时入口都不能参与依赖预打包 */
+const excluded = (routesId: string) => [
+  routesId,
+  'virtual:onoxm-auto-router/meta',
+  '@onoxm/auto-router-preset-react/navigation'
+]
+
 describe('entry points', () => {
   it('index 入口默认创建 react 插件', () => {
     const plugin = onoVitePluginAutoRoutes()
     expect(plugin.name).toBe(PLUGIN_NAME)
     expect(plugin.config()).toEqual({
-      optimizeDeps: { exclude: ['virtual:onoxm-auto-router/react'] }
+      optimizeDeps: { exclude: excluded('virtual:onoxm-auto-router/react') }
     })
   })
 
@@ -18,7 +25,7 @@ describe('entry points', () => {
     const plugin = onoVitePluginAutoRoutes({ framework: 'vue' })
     expect(plugin.name).toBe(PLUGIN_NAME)
     expect(plugin.config()).toEqual({
-      optimizeDeps: { exclude: ['virtual:onoxm-auto-router/vue'] }
+      optimizeDeps: { exclude: excluded('virtual:onoxm-auto-router/vue') }
     })
   })
 
@@ -26,7 +33,7 @@ describe('entry points', () => {
     const plugin = onoVitePluginAutoRoutesReact({ pagesDir: 'src/views' })
     expect(plugin.name).toBe(PLUGIN_NAME)
     expect(plugin.config()).toEqual({
-      optimizeDeps: { exclude: ['virtual:onoxm-auto-router/react'] }
+      optimizeDeps: { exclude: excluded('virtual:onoxm-auto-router/react') }
     })
   })
 
@@ -34,7 +41,7 @@ describe('entry points', () => {
     const plugin = onoVitePluginAutoRoutesVue()
     expect(plugin.name).toBe(PLUGIN_NAME)
     expect(plugin.config()).toEqual({
-      optimizeDeps: { exclude: ['virtual:onoxm-auto-router/vue'] }
+      optimizeDeps: { exclude: excluded('virtual:onoxm-auto-router/vue') }
     })
   })
 

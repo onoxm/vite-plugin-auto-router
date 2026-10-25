@@ -25,7 +25,7 @@ export interface RouteNamedMap {
   '/user/[userId]': RouteRecordInfo<
     '/user/[userId]',
     '/user/:userId',
-    { userId: string },
+    { userId: string | number },
     { userId: string }
   >
   '/about1': RouteRecordInfo<
@@ -51,6 +51,42 @@ export interface RouteNamedMap {
 declare module 'vue-router' {
   interface TypesConfig {
     RouteNamedMap: RouteNamedMap
+  }
+}
+
+declare module '@onoxm/auto-router-preset-vue' {
+  interface RouteRegistry {
+    paths:
+      | '/'
+      | '/a'
+      | '/a/ba'
+      | '/a/ba/c'
+      | '/user'
+      | `/user/${string}`
+      | '/about1'
+      | '/about1/content'
+      | '/pricing'
+    patterns: {
+      '/': {}
+      '/a': {}
+      '/a/ba': {}
+      '/a/ba/c': {}
+      '/user': {}
+      '/user/[userId]': { userId: string }
+      '/about1': {}
+      '/about1/content': {}
+      '/pricing': {}
+    }
+    names:
+      | 'home'
+      | '/a'
+      | '/a/ba'
+      | '/a/ba/c'
+      | '/user'
+      | '/user/[userId]'
+      | '/about1'
+      | '/about1/content'
+      | '/pricing'
   }
 }
 

@@ -79,9 +79,8 @@ export default {
     themeColorCode: '',
     scopes: [
       { value: 'workspace', name: 'workspace:      工作区配置' },
-      { value: 'plugin', name: 'plugin:         插件核心' },
-      { value: 'react-core', name: 'react-core:     React核心' },
-      { value: 'vue-core', name: 'vue-core:       Vue核心' },
+      { value: 'plugin', name: 'plugin:         插件主包' },
+      { value: 'preset', name: 'preset:         增强包' },
       { value: 'react-test', name: 'react-test:     React测试项目' },
       { value: 'vue-test', name: 'vue-test:       Vue测试项目' },
       { value: 'react-js-test', name: 'react-js-test:  React JS测试项目' },

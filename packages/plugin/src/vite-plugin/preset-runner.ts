@@ -20,7 +20,7 @@ import {
   logRoutesJson,
   logRoutesPreview
 } from '../core/preview'
-import { buildRouteManifest } from '../core/route-manifest'
+import { buildRouteManifest, type RouteMeta } from '../core/route-manifest'
 import { fingerprintRoutes } from '../core/stable-stringify'
 import { resolveEnvFile, resolveTypesDir } from './ensure-virtual-types'
 import type { Preset, PresetContext, PresetFile } from './preset'
@@ -51,6 +51,8 @@ export interface PresetRunResult {
   ran: boolean
   /** 本轮路由元信息指纹 */
   fingerprint: string
+  /** 本轮路由元信息；未创建执行器或未配置 preset 时为 null */
+  meta: RouteMeta | null
 }
 
 export interface PresetRunner {
@@ -203,7 +205,7 @@ export const createPresetRunner = (
     async run(output) {
       const previewMode = options.preview ?? null
       if (presets.length === 0 && !previewMode) {
-        return { ran: false, fingerprint: '' }
+        return { ran: false, fingerprint: '', meta: null }
       }
 
       const manifest = buildRouteManifest({
@@ -214,7 +216,7 @@ export const createPresetRunner = (
       const fingerprint = fingerprintRoutes(manifest.routes)
 
       if (fingerprint === lastFingerprint) {
-        return { ran: false, fingerprint }
+        return { ran: false, fingerprint, meta: manifest.meta }
       }
 
       // 内置日志与 preset 同步闸门：只有路由元信息变化时才输出，
@@ -265,7 +267,7 @@ export const createPresetRunner = (
 
       // 全部成功后才前移指纹：中途失败时下一轮还会重试
       lastFingerprint = fingerprint
-      return { ran: true, fingerprint }
+      return { ran: true, fingerprint, meta: manifest.meta }
     }
   }
 }

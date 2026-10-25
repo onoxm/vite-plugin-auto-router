@@ -6,13 +6,15 @@ English | [中文](./README.zh-CN.md)
 
 ## ✨ Features
 
-- Exports `preset`, passed directly to the plugin's `preset` option
+- Exports `preset`, passed directly to the plugin's `preset` option (Node-safe root entry)
 - Generates `<typesDir>/onoxm-auto-router.d.ts` (next to `vite-env.d.ts`) with a `RouteRegistry` module augmentation:
   - `paths`: union of every navigable path; dynamic segments become template literal types (`` `/order/${string}` ``)
   - `patterns`: path pattern → param name → param type
   - `names`: union of route names
-- **Type-only**: no runtime code, no runtime dependencies
-- Runs only when route metadata changes — editing page contents does not rewrite the file
+- Runtime entry `@onoxm/auto-router-preset-react/navigation`: typed `Link` / `useNavigate`
+  - `to` accepts a path, `{ path, params }`, `{ name, params }` or the native `{ pathname, search, hash }`
+  - `params` keys come from the generated types; dynamic values are resolved at runtime by the plugin's `virtual:onoxm-auto-router/meta` module
+- Runs the preset only when route metadata changes — editing page contents does not rewrite the file
 
 ## 🚀 Installation
 
@@ -46,6 +48,34 @@ export default defineConfig({
 
 Do not call it as a function — `preset` **is** the function.
 
+### Typed navigation
+
+```tsx
+import { Link, useNavigate } from '@onoxm/auto-router-preset-react/navigation'
+
+export const Nav = () => {
+  const navigate = useNavigate()
+  return (
+    <>
+      {/* string form: completions + template-literal dynamic segments */}
+      <Link to="/order/detail/42" />
+
+      {/* path form: params keys and types are derived from the pattern */}
+      <Link to={{ path: '/order/detail/[id]', params: { id: '42' } }} />
+
+      {/* name form: survives path refactors when `name` is set in config */}
+      <button
+        onClick={() => navigate({ name: 'orderDetail', params: { id } })}
+      />
+    </>
+  )
+}
+```
+
+`string` stays in the union as an escape hatch for external links (`https://…`) and runtime-built paths — it is not spell-checked, everything else is. The `{ path }` form only accepts **known patterns** (it is the same list as `paths`), so use the plain string or `{ pathname, search, hash }` form for a URL you assemble at runtime.
+
+The preset must be registered for the runtime entry to work: the route metadata it relies on is the same metadata the preset receives.
+
 ## 📄 Generated file
 
 - Written to the directory containing `vite-env.d.ts` (usually `src/`), so `tsconfig.include` already covers it and no `/// <reference path>` is needed
@@ -55,6 +85,7 @@ Do not call it as a function — `preset` **is** the function.
 
 ## 📝 Notes
 
-- `react-router` is an optional peer dependency — install it only if your app imports it
+- The root entry has no runtime dependency; `./navigation` requires `react` and `react-router` (the latter is an optional peer — install it only if your app imports it)
 - `injectTypes: false` only stops the plugin from editing `vite-env.d.ts`; the generated file is still written
 - `RouteRegistry` falls back to a wide type until the file exists, so consumers never fail to compile — they just lose completions
+- Navigation by an explicit `name` in `{ name }` form falls back to a wide `params` type: explicit names are unrelated to path patterns, so param keys cannot be derived

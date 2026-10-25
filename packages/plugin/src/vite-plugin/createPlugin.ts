@@ -16,6 +16,7 @@ import {
   generateRoutesTemplate,
   type GenerateRoutesTemplateParams
 } from '../core/generate-routes-file'
+import type { RouteMeta } from '../core/route-manifest'
 import type { BuiltinLogPreset } from '../log'
 import {
   DEFAULT_CONFIG_PATTERN,
@@ -43,6 +44,32 @@ const BUILTIN_LOG_MODE = {
   'log-tree': 'tree',
   'log-json': 'json'
 } as const
+
+/**
+ * 增强包运行时数据的虚拟模块
+ * @description 增强包在 node_modules 里，无法静态 import 项目中的生成文件，
+ *              因此路由元信息（`patterns` / `names`）由主包经虚拟模块提供。
+ *              dev 与 build 都走同一条 resolveId/load 通道，用户无需额外导入。
+ */
+const META_VIRTUAL_ID = 'virtual:onoxm-auto-router/meta'
+/** `\0` 前缀：避免其他插件再处理这个 id */
+const META_RESOLVED_ID = '\0' + META_VIRTUAL_ID
+
+/**
+ * 序列化 meta 虚拟模块
+ * @description 只输出运行时解析对象形态所需的数据；生成内容随路由结构变化，
+ *              与 `.d.ts` 中的类型取自同一份 `RouteMeta`。
+ */
+const serializeMeta = (meta: RouteMeta | null): string => {
+  const paths = JSON.stringify(meta?.paths ?? [])
+  const patterns = JSON.stringify(meta?.patterns ?? {})
+  const names = JSON.stringify(meta?.names ?? {})
+  return `export const paths = ${paths}
+export const patterns = ${patterns}
+export const names = ${names}
+export default { paths, patterns, names }
+`
+}
 
 const isBuiltinLogPreset = (value: unknown): value is BuiltinLogPreset => {
   if (typeof value !== 'object' || value === null) return false
@@ -113,6 +140,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     let resolvedRoutesPath: string | null = null
     let devServer: ViteDevServer | null = null
     let presetRunner: PresetRunner | null = null
+    /** 最近一轮路由元信息，供 meta 虚拟模块读取 */
+    let latestMeta: RouteMeta | null = null
     /** 构建（而非 dev server）时，生成失败必须让构建失败，不能降级成日志 */
     let isBuildCommand = false
 
@@ -146,7 +175,16 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       params: GenerateRoutesTemplateParams
     ) => {
       const output = await generateRoutesTemplate(params)
-      if (presetRunner) await presetRunner.run(output)
+      if (presetRunner) {
+        const result = await presetRunner.run(output)
+        latestMeta = result.meta
+        // 路由结构变化时元信息模块的消费方（增强包）需要重新执行；
+        // 内容未变时 Vite 自己也会命中缓存，这里只在真正执行过 preset 时重载
+        if (result.ran && devServer) {
+          const mod = devServer.moduleGraph.getModuleById(META_RESOLVED_ID)
+          if (mod) devServer.reloadModule(mod)
+        }
+      }
       return output
     }
 
@@ -168,7 +206,13 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       config() {
         return {
           optimizeDeps: {
-            exclude: [virtualId]
+            // 虚拟模块不能在预打包阶段解析；官方 React 增强包的 `/navigation` 入口
+            // 会 import meta 虚拟模块，同样必须交给 Vite 的原生模块管道
+            exclude: [
+              virtualId,
+              META_VIRTUAL_ID,
+              '@onoxm/auto-router-preset-react/navigation'
+            ]
           }
         }
       },
@@ -259,6 +303,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         }
       },
       resolveId(id) {
+        if (id === META_VIRTUAL_ID) return META_RESOLVED_ID
         if (!resolvedRoutesPath) return
         if (id === virtualId) {
           return resolvedRoutesPath
@@ -272,6 +317,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         }
       },
       load(id) {
+        if (id === META_RESOLVED_ID) return serializeMeta(latestMeta)
         if (!resolvedRoutesPath) return
         const cleanId = id.split('?')[0]
         if (cleanId === resolvedRoutesPath) {

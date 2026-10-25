@@ -30,6 +30,11 @@
       "types": "./dist/src/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./navigation": {
+      "types": "./dist/src/navigation.d.ts",
+      "import": "./dist/navigation.js",
+      "default": "./dist/navigation.js"
     }
   },
   "publishConfig": {
@@ -43,10 +48,12 @@
     "@onoxm/vite-plugin-auto-router": "workspace:*",
     "terser": "^5.46.1",
     "vite-plugin-dts": "^5.0.2",
+    "vue": "catalog:",
     "vue-router": "catalog:"
   },
   "peerDependencies": {
     "@onoxm/vite-plugin-auto-router": ">=0.12.0 <1.0.0",
+    "vue": ">=3.3.0",
     "vue-router": "^4.4.0"
   },
   "peerDependenciesMeta": {

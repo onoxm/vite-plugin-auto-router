@@ -36,7 +36,7 @@ declare module '@onoxm/auto-router-preset-react' {
       | '/ab/b'
       | '/ab/c'
       | '/lib'
-      | '/lib/[id]'
+      | 'libDetail'
       | '/test'
       | '/user'
       | '/user/[id]'

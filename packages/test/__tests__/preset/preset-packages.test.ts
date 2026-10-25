@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { preset as reactPreset } from '../../../preset-react/src/index'
-import { preset as vuePreset } from '../../../preset-vue/src/index'
+// 从 preset 源码直接导入：入口 `index` 已拆成 Node 安全层，`/react` 子路径会加载
+// React 与虚拟模块，不该在 node 环境的单测里被连带求值
+import { preset as reactPreset } from '../../../preset-react/src/preset'
+import { preset as vuePreset } from '../../../preset-vue/src/preset'
 
 /** 只构造 preset 实际读取的字段 */
 const context = (
@@ -110,9 +112,9 @@ describe('@onoxm/auto-router-preset-vue', () => {
       "import type { RouteRecordInfo } from 'vue-router'"
     )
     expect(content).toContain('export interface RouteNamedMap')
-    // 对外语法 [id] 在生成给 vue-router 时转回 :id
+    // 对外语法 [id] 在生成给 vue-router 时转回 :id；paramsRaw 对齐 ParamValue<true>
     expect(content).toContain(
-      '"orderDetail": RouteRecordInfo<"orderDetail", "/order/:id", { "id": string }, { "id": string }>'
+      '"orderDetail": RouteRecordInfo<"orderDetail", "/order/:id", { "id": string | number }, { "id": string }>'
     )
     // 无参数路由用 Record<never, never>
     expect(content).toContain(
@@ -122,6 +124,17 @@ describe('@onoxm/auto-router-preset-vue', () => {
     expect(content).toContain('interface TypesConfig')
     expect(content).toContain('RouteNamedMap: RouteNamedMap')
     expect(content).toContain('export {}')
+  })
+
+  it('产出 RouteRegistry 模块增强，供 /vue 的类型安全导航使用', async () => {
+    const { files } = await output(vuePreset, META)
+
+    const content = files[0].content
+    expect(content).toContain("declare module '@onoxm/auto-router-preset-vue'")
+    // 与 React 包同一套语法：动态段用模板字面量
+    expect(content).toContain('paths: "/" | "/about" | `/order/${string}`')
+    expect(content).toContain('"/order/[id]": { "id": string }')
+    expect(content).toContain('"/" | "/about" | "orderDetail"')
   })
 
   it('typesDir 为空串时落在项目根', async () => {

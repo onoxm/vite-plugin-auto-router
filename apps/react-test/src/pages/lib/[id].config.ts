@@ -8,6 +8,7 @@ const def = <T>(callback: () => T) => {
 }
 
 export default defineConfig({
+  name: 'libDetail',
   action: async function () {
     return myAction()
   },

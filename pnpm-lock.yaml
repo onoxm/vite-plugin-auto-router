@@ -197,6 +197,12 @@ importers:
       '@onoxm/vite-plugin-auto-router':
         specifier: workspace:*
         version: link:../plugin
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.14
+      react:
+        specifier: 'catalog:'
+        version: 19.2.4
       react-router:
         specifier: 'catalog:'
         version: 7.18.2(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -218,6 +224,9 @@ importers:
       vite-plugin-dts:
         specifier: ^5.0.2
         version: 5.0.2(rolldown@1.0.3)(rollup@4.60.4)(supports-color@7.2.0)(typescript@6.0.3)(vite@8.0.16(@types/node@24.12.0)(jiti@2.6.1)(terser@5.48.0)(yaml@2.9.0))
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.31(typescript@6.0.3)
       vue-router:
         specifier: 'catalog:'
         version: 4.6.4(vue@3.5.31(typescript@6.0.3))

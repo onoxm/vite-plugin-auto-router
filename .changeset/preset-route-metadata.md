@@ -9,6 +9,10 @@
   - 支持传入数组，按配置顺序依次执行；多个 `preset` 输出同一路径时报错，不静默覆盖。空数组等价于未传，不产生任何开销。任一轮失败不记为已处理，下一轮自动重试。
   - 错误语义与现有生成流程一致：dev 下记录日志并继续运行，`vite build` 下让构建失败。
   - 类型从新子路径 `@onoxm/vite-plugin-auto-router/preset` 导入，该出口仅含类型、无运行时代码。
+- 新增**路由元信息虚拟模块 `virtual:onoxm-auto-router/meta`**：导出 `paths` / `patterns` / `names` 与默认导出对象，供增强包在运行时解析 `{ name }` / `{ path, params }` 导航目标。
+  - dev 与 build 走同一条 `resolveId` / `load` 通道，不落盘、用户无需任何配置；数据与 `preset` 收到的 `meta` 同源。
+  - 路由结构变化时才重新生成内容，纯组件编辑不会触发重载。
+  - 已把官方 React 增强包的 `/navigation` 入口加入 `optimizeDeps.exclude`，避免依赖预打包阶段解析不到该虚拟模块。
 - 新增**页面配置项 `name`**：为路由指定唯一名称，默认等于解析后的最终路径。
   - 须为非空字符串，且在「显式 `name` ∪ 路径派生 `name`」的全集中不重复，否则在生成期报错。
   - 已确认**透传行为分框架**：React 侧在生成产物前剥离该字段（react-router 无此字段），Vue 侧原生保留。

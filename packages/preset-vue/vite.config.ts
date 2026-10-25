@@ -9,17 +9,23 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     lib: {
-      entry: resolvePath('./src/index.ts'),
+      // 两个入口：`.` 只含预设（Node 可加载），`./navigation` 才是运行时
+      entry: {
+        index: resolvePath('./src/index.ts'),
+        navigation: resolvePath('./src/navigation.ts')
+      },
       formats: ['es'],
-      // 与 package.json 的 main / exports 对齐
-      fileName: () => 'index.js'
+      fileName: (_format, entryName) => `${entryName}.js`
     },
     rollupOptions: {
-      // 契约类型全部是 `import type`，运行时不依赖主包与框架
+      // 契约类型全部是 `import type`；运行时依赖由应用侧提供。
+      // `virtual:onoxm-auto-router/meta` 由主插件在用户项目里解析，不能打进产物
       external: [
         /^vite$/,
         /^node:/,
+        /^vue($|\/)/,
         /^vue-router($|\/)/,
+        /^virtual:onoxm-auto-router\//,
         /^@onoxm\/vite-plugin-auto-router($|\/)/
       ],
       output: {
@@ -31,6 +37,7 @@ export default defineConfig({
   },
   plugins: [
     dts({
+      // `src/virtual-meta.d.ts` 必须在程序内，`link.ts` 才能解析虚拟模块
       include: ['src/**/*.ts'],
       compilerOptions: {
         removeComments: false

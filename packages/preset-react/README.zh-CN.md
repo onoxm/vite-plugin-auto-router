@@ -6,12 +6,14 @@
 
 ## ✨ 功能
 
-- 导出 `preset`，直接传给主插件的 `preset` 配置项
+- 导出 `preset`，直接传给主插件的 `preset` 配置项（包根入口 Node 安全）
 - 生成 `<typesDir>/onoxm-auto-router.d.ts`（与 `vite-env.d.ts` 同目录），通过 `RouteRegistry` 模块增强：
   - `paths`：所有可导航路径的联合类型，动态段变成模板字面量类型（如 `` `/order/${string}` ``）
   - `patterns`：路径模式 → 参数名 → 参数类型
   - `names`：路由名联合类型
-- **纯类型**：没有运行时代码，也没有运行时依赖
+- 运行时入口 `@onoxm/auto-router-preset-react/navigation`：类型安全的 `Link` / `useNavigate`
+  - `to` 支持路径字符串、`{ path, params }`、`{ name, params }` 与原生 `{ pathname, search, hash }`
+  - `params` 的键由生成件推导；动态值在运行时由主插件的 `virtual:onoxm-auto-router/meta` 解析
 - **仅在路由元信息变化时生成**：修改页面组件内容不会重写文件
 
 ## 🚀 安装
@@ -46,6 +48,34 @@ export default defineConfig({
 
 不要把它当工厂函数调用 —— `preset` **本身就是**那个函数。
 
+### 类型安全导航
+
+```tsx
+import { Link, useNavigate } from '@onoxm/auto-router-preset-react/navigation'
+
+export const Nav = () => {
+  const navigate = useNavigate()
+  return (
+    <>
+      {/* 字符串形态：有补全，动态段用模板字面量约束 */}
+      <Link to="/order/detail/42" />
+
+      {/* 路径对象形态：params 的键与类型由模式推导 */}
+      <Link to={{ path: '/order/detail/[id]', params: { id: '42' } }} />
+
+      {/* 命名形态：在 config 里写了 name 后，路径改名不影响这里 */}
+      <button
+        onClick={() => navigate({ name: 'orderDetail', params: { id } })}
+      />
+    </>
+  )
+}
+```
+
+联合里保留 `string` 作为逃生口：外部链接（`https://…`）与运行时拼出来的路径不可能全部字面量化，它们不参与拼写检查，其余形态都参与。`{ path }` 形态只接受**已知路径模式**（与 `paths` 同一份列表）；运行时拼出来的地址请用字符串形态或原生 `{ pathname, search, hash }` 形态。
+
+运行时入口依赖主插件提供的路由元信息，因此 `preset` 必须注册；类型与运行时数据来自同一份元信息。
+
 ## 📄 生成文件
 
 - 写在 `vite-env.d.ts` 所在目录（通常是 `src/`），该目录本就在 `tsconfig.include` 内，因此不需要 `/// <reference path>`
@@ -55,6 +85,7 @@ export default defineConfig({
 
 ## 📝 说明
 
-- `react-router` 是可选 peer 依赖 —— 只有应用真的 import 它时才需要安装
+- 包根入口没有运行时依赖；`./navigation` 需要 `react` 与 `react-router`（后者是可选 peer，应用真的 import 它时才需要安装）
 - `injectTypes: false` 只关闭插件对 `vite-env.d.ts` 的改写，生成件本身仍会写入
 - 生成件尚未产出时 `RouteRegistry` 退化为宽类型，消费方不会编译失败，只是暂时没有补全
+- `{ name }` 形态在使用**显式配置的 name** 时，`params` 回退为宽类型：显式名与路径模式无关，参数键无法推导
