@@ -2,7 +2,7 @@
 
 > 记录已规划、尚未实现的功能。按 minor 版本分组，只写「做什么、为什么、怎么做、验收标准」与待决策项，不写排期。
 > **已完成的内容不进本文档**：对外行为变化写 `packages/plugin/CHANGELOG.md`，内部改动与验证写 `docs/plugin-optimization.md`，现状基线写 `docs/project-summary.md`。
-> 最近更新：2026-10-21
+> 最近更新：2026-10-29
 
 ## 版本基线
 
@@ -631,6 +631,69 @@ export default function About() {
 2. 同一页面**内联与独立配置并存**时的口径：内联优先 / 直接报错。
 3. `routeConfig` **形状正确但字段非法**（如 `asIndex: 'yes'`）是否报错 —— 这类与「同名打扰」可区分，倾向报错。
 4. 档位：档 1 启发式闭包是否足够（用最小原型量漏判率后定）。
+
+---
+
+# 0.12.x 之后 — 运行时路由补丁（`patchRoutes`，未排期）
+
+文件系统路由覆盖不到的少量改动（重定向别名、第三方页面、按 path 集中覆盖 `meta`），用一个运行时函数接收「路径 → 补丁」映射，返回合并后的 routes，用户直接交给 `createBrowserRouter` / `createRouter`。
+
+```ts
+import { patchRoutes } from '@onoxm/vite-plugin-auto-router/extend/react'
+
+const routes = patchRoutes({
+  '/user/[id]': { meta: { requiresAuth: true } }, // 已存在 → 改
+  settings: { element: Settings, parent: '/user/[id]' } // 不存在 → 加到 parent 的 children
+})
+```
+
+## 决策（2026-10-29）
+
+**位置**：主包新增浏览器侧子路径 `./extend/react`、`./extend/vue`，与 Node 侧插件入口 `./react` / `./vue` 分开。虚拟模块保持纯数据（`routes` + `defineConfig`）。
+
+- 不放进增强包：`patchRoutes` 只消费虚拟模块的 `routes` 与树的形状，不依赖类型安全导航；放增强包会让纯 JS / 非 typed-routes 项目为运行时能力多装一个包，且 Vue 增强包的 peer 锁了 `vue-router ^4.4.0`。
+- 类型代价：key 无法复用增强包的 `RouteRegistry` 收窄，只能宽成 `string`，拼错靠运行时校验兜底（新增分支本来也进不了字面量联合，收窄只剩补全）。若以后要 key 补全，在增强包 `/navigation` 加同名薄封装转交主包实现，不搬实现。
+
+**key 语义**：两种写法都支持，靠前导 `/` 区分。
+
+| 写法           | 含义     | `parent`                             |
+| -------------- | -------- | ------------------------------------ |
+| `'/user/[id]'` | 绝对路径 | 可省略；省略时按路径段前缀推导父节点 |
+| `'settings'`   | 相对段   | 必填，缺失直接 throw                 |
+
+- 显式 `parent` 与按 key 推导的结果不一致 → throw：`parent` 只做定位，不构成第二套位置来源。
+- 内部统一：先解析绝对路径（`[id]` → `:id` 转换），再决定改还是加；交给框架的永远是**相对段** —— 直接透传绝对路径会让 React 抛「嵌套绝对路径非法」，而 Vue 会静默当根路径用。
+
+**合并口径**：
+
+- 命中已有路由 → `{ ...route, ...patch }`，顶层字段替换。
+- 未命中 → 追加到父节点 `children` 末尾（React / Vue 都按评分匹配，顺序不影响命中）。
+- 输出前剥离 `parent`：它不是框架原生字段，与 `groupChain` / `asIndex` 同等处理。
+- 不修改传入数组，返回新树（结构性共享）—— 生成路由是模块级常量，HMR 会复用。
+- 值对象禁止 `path` / `children`（key 即身份，子路由各自用绝对路径寻址），写了 throw，避免子树手术。
+- 新增路由互相嵌套时先按深度解析父节点，不依赖对象键顺序；两条记录解析到同一绝对路径 → throw。
+- 父节点必须能挂子路由：叶子页面 throw —— React 里父路由没有 `<Outlet />` 时子路由静默不渲染，Vue 同理。
+- 两框架函数名、key 语法、返回值一致，值字段按各自原生命名（React `element` / `Component`，Vue `component`）。
+
+## 边界（必须写进 README）
+
+- patch 只影响运行时：不进 `RouteMeta`，`preset` / `log.tree` 看到的仍是生成期原始配置。
+- 「改」分支类型完全一致；「增」分支不进 meta —— `Link to` 无补全、`resolveTarget({ name })` 抛 `Unknown route name`。
+- 热更新重建 router 会丢失 router 内部状态，调用时机由用户控制。
+
+## 验收
+
+- React / Vue 各一套用例，覆盖绝对 key、相对 key、改、增、叶子父节点、`parent` 校验、重复解析、原数组未被修改。
+- 产物中不出现 `parent` 字段；两框架落点一致（`/user/123`，不是 `/user/user/123`）。
+- 主包 `typecheck` 与全量用例通过，README 中英双份同步。
+
+## 待决策
+
+1. **未知 key**：默认 throw（与「无效配置不静默」一致，代价是新增必须显式标注）还是直接新增（当前草案语义，代价是写错 `parent` 会静默新增一条）。
+2. **`meta` / `handle`** 是否做一层浅合并：只做顶层替换的话，只想加 `requiresAuth` 会冲掉原有 `title`。
+3. **新增路由的可渲染字段**：React 的 `element` / `Component`、Vue 的 `component` 缺失时 throw，还是允许先占位。
+4. **排期**：devtools（0.13.x）之后，或先插 0.13.0 把 devtools 顺延 —— 0.13.x 与前后版本无代码依赖，换序成本低。
+5. **命名**：`patchRoutes` 按「既可改也可增」命名；若最终只保留覆盖，名字要跟着收窄。
 
 ---
 
