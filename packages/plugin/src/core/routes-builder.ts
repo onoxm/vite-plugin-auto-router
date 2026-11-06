@@ -629,6 +629,39 @@ const wrapGroupLevel = (
 }
 
 /**
+ * 断言顶层没有不占段容器（仅出现在 Vue）
+ * @description vue-router 的 `RouteRecordRaw` 要求 path 必填，不占段容器只能写空串；
+ *              但**顶层的空串会被 vue-router 归一化成 `/`，并且压过真正的首页路由** ——
+ *              访问 `/` 命中的是「只有壳组件、没有默认子路由」的容器，直接白屏。
+ *              而分组路径里只要出现过任何真实目录段，就不再属于不占段布局（见
+ *              `isPathlessLayoutDir`），容器**必然**落在顶层、没有父路由可挂 ——
+ *              因此 Vue 侧的「分组布局」无法表达，只能报错。React Router 的
+ *              pathless layout 没有这个问题。
+ */
+const assertNoRootPathlessContainer = (
+  routes: RouteObject[],
+  config: FrameworkConfig
+): void => {
+  if (config.pathlessLayoutPath === undefined) return
+
+  const offender = routes.find(
+    route => route.path === config.pathlessLayoutPath
+  )
+  if (!offender) return
+
+  const group = (offender.groupChain ?? []).map(name => `(${name})`).join('/')
+  throw new Error(
+    `A "__layout__" inside the route group "${group}" is not supported for Vue: ` +
+      `vue-router requires a path on every record, and a pathless container resolves ` +
+      `to "/" and shadows the home route. Since the group occupies no URL segment, ` +
+      `there is no parent route to nest it under. Give this layout config an explicit ` +
+      `path (it will then occupy a segment), or move the shell into a real directory ` +
+      `(e.g. "user/__layout__.vue"). React projects are unaffected — pathless layout ` +
+      `routes claim no URL there.`
+  )
+}
+
+/**
  * 归拢分组目录（不占段）的 `__layout__` 容器
  * @description 整个管道（`applyLayouts` → 建树 → 格式化）之后执行：分组段已剥、树已成形，
  *              此时才能按 `layoutChain` 把分散的节点收进不占段容器。
@@ -637,8 +670,13 @@ const wrapGroupLevel = (
 export const wrapGroupLayouts = (
   routes: RouteObject[],
   config: FrameworkConfig
-): RouteObject[] =>
-  routes.some(hasPathlessLayout) ? wrapGroupLevel(routes, config) : routes
+): RouteObject[] => {
+  if (!routes.some(hasPathlessLayout)) return routes
+
+  const wrapped = wrapGroupLevel(routes, config)
+  assertNoRootPathlessContainer(wrapped, config)
+  return wrapped
+}
 
 // ============================================================================
 // 路由格式化总入口

@@ -11,6 +11,10 @@ interface PluginHooks {
   hotUpdate: (this: unknown, options: { file: string }) => void
 }
 
+/** 把 console spy 的全部调用拼成一段文本，便于断言内容 */
+const messages = (spy: { mock: { calls: unknown[][] } }): string =>
+  spy.mock.calls.map(call => call.map(String).join(' ')).join('\n')
+
 /**
  * preset 接入生成链路：
  * 1. 首次 buildStart 执行 preset，并写出文件
@@ -136,6 +140,31 @@ describe('vite-plugin preset 接入', () => {
     await expect(instance.buildStart.call({})).rejects.toThrow('preset boom')
   })
 
+  it('JS 项目：跳过 preset 的 .d.ts 产物，普通产物照常生成', async () => {
+    fs.rmSync(path.join(root, 'tsconfig.json'))
+    fs.rmSync(path.join(root, pagesDir), { recursive: true, force: true })
+    writePage('index.jsx')
+
+    const preset = vi.fn<Preset>(() => ({
+      files: [
+        { path: 'src/onoxm-auto-router.d.ts', content: 'export {}' },
+        { path: '.onoxm/routes.json', content: '[]' }
+      ],
+      references: ['src/onoxm-auto-router.d.ts']
+    }))
+
+    const instance = start(plugin(preset))
+    await instance.buildStart.call({})
+
+    expect(
+      fs.existsSync(path.join(root, 'src', 'onoxm-auto-router.d.ts'))
+    ).toBe(false)
+    expect(fs.readFileSync(outputFile(), 'utf8')).toBe('[]')
+    // references 也不注入，JS 项目不产生任何 env 文件
+    expect(fs.existsSync(path.join(root, 'vite-env.d.ts'))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'src', 'vite-env.d.ts'))).toBe(false)
+  })
+
   it('preset 为空数组时等价于不传', async () => {
     const instance = createVitePlugin('react')({
       preset: []
@@ -144,5 +173,41 @@ describe('vite-plugin preset 接入', () => {
 
     await expect(instance.buildStart.call({})).resolves.toBeUndefined()
     expect(fs.existsSync(path.join(root, '.onoxm'))).toBe(false)
+  })
+
+  it('装了增强包却没传 preset 时打一行警告', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        devDependencies: { '@onoxm/auto-router-preset-react': '^0.1.0' }
+      }),
+      'utf8'
+    )
+
+    createVitePlugin('react')({}).configResolved.call(
+      {},
+      { root, command: 'serve' }
+    )
+
+    expect(messages(warnSpy)).toContain('@onoxm/auto-router-preset-react')
+    expect(messages(warnSpy)).toContain('preset')
+  })
+
+  it('传了 preset 时不打「缺 preset」警告', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({
+        devDependencies: { '@onoxm/auto-router-preset-react': '^0.1.0' }
+      }),
+      'utf8'
+    )
+
+    createVitePlugin('react')({
+      preset: () => ({ files: [] })
+    }).configResolved.call({}, { root, command: 'serve' })
+
+    expect(messages(warnSpy)).not.toContain('preset')
   })
 })

@@ -1,18 +1,17 @@
 {
   "name": "@onoxm/auto-router-preset-react",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": false,
-  "description": "a vite plugin for automatically generating react or vue route files",
+  "description": "Typed routes for React Router, generated from your file-based routes by @onoxm/vite-plugin-auto-router",
   "keywords": [
     "auto-router",
     "file-based-routing",
-    "plugin",
     "react",
     "react-router",
+    "typed-routes",
+    "typescript",
     "vite",
-    "vite-plugin",
-    "vue",
-    "vue-router"
+    "vite-plugin"
   ],
   "license": "MIT",
   "author": "onoxm",
@@ -44,7 +43,8 @@
   },
   "scripts": {
     "build": "vite build",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "prepublishOnly": "pnpm run typecheck && pnpm run build"
   },
   "devDependencies": {
     "@onoxm/vite-plugin-auto-router": "workspace:*",
@@ -55,7 +55,7 @@
     "vite-plugin-dts": "^5.0.2"
   },
   "peerDependencies": {
-    "@onoxm/vite-plugin-auto-router": ">=0.12.0 <1.0.0",
+    "@onoxm/vite-plugin-auto-router": ">=0.12.0",
     "react": ">=18.0.0",
     "react-router": "^7.0.0"
   },

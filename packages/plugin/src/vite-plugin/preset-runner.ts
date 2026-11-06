@@ -32,6 +32,12 @@ export interface PresetRunnerOptions {
   projectRoot: string
   /** 页面目录（相对 projectRoot） */
   pagesDir: string
+  /**
+   * 类型生成件目录（相对 projectRoot）
+   * @description 显式配置优先；省略时按 `pagesDir` 自动探测 `vite-env.d.ts`
+   *              所在目录
+   */
+  typesDir?: string
   /** 虚拟路由模块对应的内部路径 */
   routesFile: string
   /** 预览输出里展示的磁盘路径（绝对路径） */
@@ -44,6 +50,13 @@ export interface PresetRunnerOptions {
   preview?: 'tree' | 'json' | null
   /** 是否把 preset 返回的 references 注入 vite-env.d.ts */
   injectTypes: boolean
+  /**
+   * 是否允许产出类型声明文件
+   * @description JS 项目（无 `tsconfig.json`）为 `false`：`.d.ts` 产物会被跳过，
+   *              避免在无法消费类型的环境里落盘噪音；其余产物不受影响。
+   * @default true
+   */
+  typesEnabled?: boolean
 }
 
 export interface PresetRunResult {
@@ -80,11 +93,20 @@ const readIfExists = async (filePath: string): Promise<string | null> => {
 }
 
 /**
+ * 类型声明文件后缀
+ * @description JS 项目跳过这些产物；`.d.mts` / `.d.cts` 同样是纯类型声明
+ */
+const DECLARATION_FILE_PATTERN = /\.d\.(?:ts|mts|cts)$/i
+
+/**
  * 合并所有 preset 的产物并校验
  * @description 重复输出路径直接报错：两个 preset 争抢同一个文件时，后者静默覆盖
  *              前者会让「配置了却没生效」变得极难排查。
  */
-const collectFiles = (results: unknown[]): PresetFile[] => {
+const collectFiles = (
+  results: unknown[],
+  typesEnabled = true
+): PresetFile[] => {
   const files: PresetFile[] = []
   const owners = new Map<string, string>()
 
@@ -110,6 +132,9 @@ const collectFiles = (results: unknown[]): PresetFile[] => {
           `Preset file "${filePath}" must provide string "content".`
         )
       }
+
+      // JS 项目无法消费类型声明：跳过 `.d.ts` 产物，其余文件照常写入
+      if (!typesEnabled && DECLARATION_FILE_PATTERN.test(filePath)) continue
 
       const key = toPosixPath(path.normalize(filePath)).toLowerCase()
       const owner = owners.get(key)
@@ -152,10 +177,14 @@ const writeFilesIfChanged = async (
  * @description TS 的 `/// <reference path>` 相对于**声明所在文件**解析，因此需要把
  *              项目根相对路径换算成 env 文件目录相对路径。
  */
-const injectReferences = (references: string[], projectRoot: string): void => {
+const injectReferences = (
+  references: string[],
+  projectRoot: string,
+  typesDir: string
+): void => {
   if (references.length === 0) return
 
-  const envFile = resolveEnvFile(projectRoot)
+  const envFile = resolveEnvFile(projectRoot, { typesDir })
   const envDir = path.dirname(envFile)
 
   const lines: string[] = []
@@ -172,7 +201,11 @@ const injectReferences = (references: string[], projectRoot: string): void => {
     }
 
     let relative = toPosixPath(path.relative(envDir, absolute))
-    if (!relative.startsWith('.')) relative = `./${relative}`
+    // 只认 './' / '../' 前缀：`.onoxm/x.d.ts` 这类以点开头的相对路径
+    // 也需要补 './'，否则产出非规范的 `.onoxm/...` 形态
+    if (!relative.startsWith('./') && !relative.startsWith('../')) {
+      relative = `./${relative}`
+    }
     lines.push(`/// <reference path="${relative}" />`)
   }
 
@@ -239,12 +272,16 @@ export const createPresetRunner = (
         )
       }
 
+      const typesDir =
+        options.typesDir ??
+        resolveTypesDir(options.projectRoot, { pagesDir: options.pagesDir })
+
       const context: PresetContext = {
         framework: options.framework,
         projectRoot: options.projectRoot,
         pagesDir: options.pagesDir,
         // 生成件与 vite-env.d.ts 同目录：自动落在 tsconfig include 范围内
-        typesDir: resolveTypesDir(options.projectRoot),
+        typesDir,
         routesFile: options.routesFile,
         ...manifest
       }
@@ -255,14 +292,17 @@ export const createPresetRunner = (
         results.push((await preset(context)) ?? {})
       }
 
-      await writeFilesIfChanged(collectFiles(results), options.projectRoot)
+      await writeFilesIfChanged(
+        collectFiles(results, options.typesEnabled ?? true),
+        options.projectRoot
+      )
 
-      if (options.injectTypes) {
+      if (options.injectTypes && (options.typesEnabled ?? true)) {
         const references = results.flatMap(result => {
           const value = (result as { references?: unknown }).references
           return Array.isArray(value) ? (value as string[]) : []
         })
-        injectReferences(references, options.projectRoot)
+        injectReferences(references, options.projectRoot, typesDir)
       }
 
       // 全部成功后才前移指纹：中途失败时下一轮还会重试

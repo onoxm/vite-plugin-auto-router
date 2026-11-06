@@ -42,7 +42,8 @@ export interface PresetContext {
   pagesDir: string
   /**
    * 类型生成件的推荐目录（相对 `projectRoot`，项目根为空串）
-   * @description 取 `vite-env.d.ts` 所在目录 —— 该目录必然在 `tsconfig.include`
+   * @description 取插件选项 `typesDir`（显式配置优先）；未配置时取
+   *              `vite-env.d.ts` 所在目录 —— 该目录必然在 `tsconfig.include`
    *              内，写在这里的 `.d.ts` 不需要额外的 path 引用就会被 TS 看到。
    */
   typesDir: string

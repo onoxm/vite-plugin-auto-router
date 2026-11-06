@@ -1402,26 +1402,26 @@ describe('core/routes', () => {
       expect(pricing.children).toBeUndefined()
     })
 
-    it('Vue：不占段容器用空 path 表达', () => {
-      const normalized = normalize(
-        {
-          '/(marketing)/__layout__.vue': 'component(./marketing/__layout__)',
-          '/(marketing)/pricing.vue': 'component(./marketing/pricing)'
-        },
-        {
-          '/(marketing)/__layout__.config.ts': {},
-          '/(marketing)/pricing.config.ts': {}
-        },
-        vueAdapter
-      )
+    it('Vue：分组布局报错（空 path 容器会抢占 "/"，且无处可挂）', () => {
+      // vue-router 要求每条记录都有 path，不占段容器只能写空串；但顶层的空串会被
+      // 归一化成 "/" 并压过首页路由 —— 访问 "/" 只剩壳组件、没有默认子路由，直接白屏。
+      // 分组路径里一旦出现真实目录段就不再是不占段布局，容器必然落在顶层、没有父路由
+      // 可挂，因此 Vue 侧的分组布局无法表达。React Router 的 pathless layout 没这问题
+      const run = () =>
+        normalize(
+          {
+            '/(marketing)/__layout__.vue': 'component(./marketing/__layout__)',
+            '/(marketing)/pricing.vue': 'component(./marketing/pricing)'
+          },
+          {
+            '/(marketing)/__layout__.config.ts': {},
+            '/(marketing)/pricing.config.ts': {}
+          },
+          vueAdapter
+        )
 
-      expect(normalized).toHaveLength(1)
-      expect(normalized[0].path).toBe('')
-      expect(normalized[0].component).toBe('component(./marketing/__layout__)')
-      // 成员同样是叶子：组件留在成员节点自身，path 相对化
-      const pricing = normalized[0].children!.find(c => c.path === 'pricing')!
-      expect(pricing.component).toBe('component(./marketing/pricing)')
-      expect(pricing.children).toBeUndefined()
+      expect(run).toThrow(/is not supported for Vue/)
+      expect(run).toThrow(/\(marketing\)/)
     })
 
     it('分组目录布局配置写 path: "" 报错（无段是默认行为，不是配置能声明的事）', () => {

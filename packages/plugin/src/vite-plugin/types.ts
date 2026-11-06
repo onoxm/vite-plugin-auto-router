@@ -70,6 +70,19 @@ export interface OnoVitePluginOptionsBase {
    */
   injectTypes?: boolean
   /**
+   * Directory for generated type declarations, relative to the project root.
+   * The virtual module reference is appended to `<typesDir>/vite-env.d.ts`
+   * (created when missing), and presets write their `.d.ts` files here.
+   *
+   * Takes precedence over auto-detection. When omitted, the plugin searches
+   * upward from `pagesDir` for an existing `vite-env.d.ts`, then falls back to
+   * `src/` and the project root; if none exists, it creates `src/vite-env.d.ts`
+   * when `src/` is present, otherwise `vite-env.d.ts` at the root. Must stay
+   * inside the project root.
+   * @default undefined
+   */
+  typesDir?: string
+  /**
    * Route preset(s) to run after the route metadata is generated.
    * Each preset receives the final route metadata and describes the files to
    * write; the plugin owns writing and reference injection.

@@ -82,6 +82,7 @@ export default defineConfig({
 - 写在 `vite-env.d.ts` 所在目录（通常是 `src/`），该目录本就在 `tsconfig.include` 内，因此不需要 `/// <reference path>`
 - 没有 env 文件时回退到项目根目录
 - 元信息未变化时内容与上一轮一致，不会触发 TypeScript / Vite 重新处理
+- 建议加入格式化工具的忽略列表（如 `.prettierignore`）—— 它是生成件，格式化后每次构建都会产生新的 diff
 - 建议纳入版本控制；若每次类型检查前都会重新生成，也可以加入 `.gitignore`
 
 ## 📝 说明

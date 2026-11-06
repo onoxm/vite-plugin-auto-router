@@ -27,11 +27,10 @@ it('实际生成 vue-test 的路由代码验证', async () => {
       }
     })
 
-    // 分组目录 `(marketing)` 不占 URL 段：不占段容器用空 path 表达，组内页面降为相对 path
-    expect(content).toMatch(
-      /path: "",\s*component: AppsVueTestViewsMarketingLayout/
-    )
-    expect(content).toContain('path: "pricing"')
+    // 分组目录 `(marketing)` 不占 URL 段：组内页面直接落到 `/pricing`
+    // （分组布局在 Vue 侧无法表达 —— 空 path 容器会抢 "/"，插件直接报错；
+    //   故 demo 里只演示「分组 + 页面」，布局演示留在有段的目录）
+    expect(content).toContain('path: "/pricing"')
 
     // 目录级布局 `__layout__`：容器承载布局组件与布局配置（name 落在容器上），
     // index 层保留（空 path 的默认子路由）—— 与 `type: 'wrap'` 不同（a 视图已实迁）

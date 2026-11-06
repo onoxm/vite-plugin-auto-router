@@ -69,9 +69,16 @@ const renderPatterns = (meta: RouteMeta): string => {
   return `{\n${lines.join('\n')}\n    }`
 }
 
+/** 构建期由 vite `define` 注入的包版本；直接跑源码（如单测）时没有该注入 */
+declare const __ONOXM_PRESET_VERSION__: string
+const VERSION =
+  typeof __ONOXM_PRESET_VERSION__ === 'string'
+    ? __ONOXM_PRESET_VERSION__
+    : 'dev'
+
 /** 渲染生成件内容 */
 const renderTypes = (meta: RouteMeta): string => `\
-// 该文件由 @onoxm/auto-router-preset-react 生成，请勿手动修改。
+// 该文件由 @onoxm/auto-router-preset-react@${VERSION} 生成，请勿手动修改。
 declare module '@onoxm/auto-router-preset-react' {
   interface RouteRegistry {
     paths: ${renderPathUnion(meta.paths)}

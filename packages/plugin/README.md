@@ -113,7 +113,11 @@ src/pages/
 
 > Group membership is surfaced in the preview only (`log: 'tree'` appends `[group: marketing]`; `log: 'json'` adds a `group` field). It is internal metadata and is **never** written into the generated `routes` array.
 
-A group directory can also hold a `__layout__.tsx` (or `.vue`). The layout becomes a container for the group's subtree but, like the group itself, **does not occupy a URL segment** — React emits a **pathless layout route** (a route object without a `path` key) and Vue emits `path: ''`. To give it a URL segment, set an explicit `path` in its config (the escape hatch — a literal path; **an empty string throws**, since a pathless container is simply what a group directory already gives you). See [Directory Layouts `__layout__`](#directory-layouts-__layout__).
+A group directory can also hold a `__layout__.tsx`. The layout becomes a container for the group's subtree but, like the group itself, **does not occupy a URL segment** — React emits a **pathless layout route** (a route object without a `path` key). To give it a URL segment, set an explicit `path` in its config (the escape hatch — a literal path; **an empty string throws**, since a pathless container is simply what a group directory already gives you). See [Directory Layouts `__layout__`](#directory-layouts-__layout__).
+
+> **⚠️ Vue: group layouts are not supported**
+>
+> vue-router requires a `path` on every record; a pathless container can only be written as `path: ''`, and a **top-level** `''` resolves to `/` and shadows the home route (the shell renders, its default child does not). A group never contributes a real directory segment, so the container always ends up at the top level with no parent route to nest it under — the plugin therefore **throws**. Use a layout in a real directory instead (e.g. `user/__layout__.vue`), or give the group layout config an explicit `path` (it will then occupy a segment). React projects are unaffected — pathless layout routes claim no URL there.
 
 ### Directory Layouts `__layout__`
 
@@ -144,7 +148,7 @@ A `__layout__` file **does not generate its own route**. Instead it attaches a l
 **URL segment**
 
 - A normal directory **inherits its URL segment**: `user/__layout__.tsx` → container `path: 'user'`.
-- A **group directory** (e.g. `(marketing)/__layout__.tsx`) has no directory-derived segment, so React emits a **pathless layout route** (no `path` key) and Vue emits `path: ''`.
+- A **group directory** (e.g. `(marketing)/__layout__.tsx`) has no directory-derived segment, so React emits a **pathless layout route** (no `path` key). **Vue cannot express this — see the warning above; the plugin throws.**
 - **Escape hatch:** inside a group directory, write an explicit `path` in the layout config to set the URL segment — e.g. `(user)/__layout__.config.ts` with `path: '/user'` behaves just like `user/__layout__`.
 
 Nested groups produce nested containers. The `path` field (including the `[currentPath]` placeholder) works on the container node exactly like `wrap` does today.
@@ -184,8 +188,6 @@ src/pages/
 ```ts
 // segment directory
 { path: 'user', component: UserLayout, children: [ { path: '', component: UserIndex }, { path: 'settings' } ] }
-// group directory → empty path
-{ path: '', component: MarketingLayout, children: [ { path: 'pricing' } ] }
 ```
 
 > **Note for Vue:** vue-router has no `index` concept; an exact match on `/user` is expressed by a default child route with an empty `path`.
@@ -684,17 +686,18 @@ export const routes: RouteRecordRaw[] = [
 
 ### Plugin Configuration
 
-| Option          | Type                        | Default                          | Description                                                                                                                                                                                                    |
-| --------------- | --------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                        | Framework type (usually determined by the import path; no need to set manually)                                                                                                                                |
-| `pagesDir`      | `string`                    | `'./src/pages'`                  | Pages directory                                                                                                                                                                                                |
-| `keepHome`      | `boolean`                   | `false`                          | Whether to keep `home` page path                                                                                                                                                                               |
-| `keepRoot`      | `boolean`                   | `false`                          | Whether to keep `__root__` page path. **Deprecated** — `keepRoot` only exists to control the deprecated `__root__` behavior and will be removed with it                                                        |
-| `lazy`          | `boolean`                   | `true`                           | Whether to enable lazy loading                                                                                                                                                                                 |
-| `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                                                                                                             |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON. **Deprecated** — use `preset: log.tree` / `log.json`, which print only when routes change |
-| `injectTypes`   | `boolean`                   | `true`                           | Inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to never touch your source files                                                                                   |
-| `preset`        | `Preset \| Preset[]`        | `undefined`                      | Emit files from the generated route metadata; see [Route Metadata Output](#route-metadata-output-preset)                                                                                                       |
+| Option          | Type                        | Default                          | Description                                                                                                                                                                                                                                                                                                    |
+| --------------- | --------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                        | Framework type (usually determined by the import path; no need to set manually)                                                                                                                                                                                                                                |
+| `pagesDir`      | `string`                    | `'./src/pages'`                  | Pages directory                                                                                                                                                                                                                                                                                                |
+| `keepHome`      | `boolean`                   | `false`                          | Whether to keep `home` page path                                                                                                                                                                                                                                                                               |
+| `keepRoot`      | `boolean`                   | `false`                          | Whether to keep `__root__` page path. **Deprecated** — `keepRoot` only exists to control the deprecated `__root__` behavior and will be removed with it                                                                                                                                                        |
+| `lazy`          | `boolean`                   | `true`                           | Whether to enable lazy loading                                                                                                                                                                                                                                                                                 |
+| `configPattern` | `string`                    | `'/**/*.config.{js,ts,jsx,tsx}'` | Config file format                                                                                                                                                                                                                                                                                             |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                          | Output route preview to console: `'tree'` for readable tree structure, `'json'` for formatted (pretty-printed) JSON. **Deprecated** — use `preset: log.tree` / `log.json`, which print only when routes change                                                                                                 |
+| `injectTypes`   | `boolean`                   | `true`                           | Inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to never touch your source files                                                                                                                                                                                   |
+| `typesDir`      | `string`                    | `undefined` (auto-detect)        | Directory for type files (project-root relative): both `vite-env.d.ts` and `onoxm-auto-router.d.ts` are written here. Explicit config takes precedence; when omitted, the plugin searches upward from `pagesDir` for the nearest `vite-env.d.ts`, then falls back to `src/`. Must stay inside the project root |
+| `preset`        | `Preset \| Preset[]`        | `undefined`                      | Emit files from the generated route metadata; see [Route Metadata Output](#route-metadata-output-preset)                                                                                                                                                                                                       |
 
 #### log Usage Example
 
@@ -764,24 +767,35 @@ The plugin package exposes the type declarations via the `./virtual` subpath (`@
 
 This line is a base capability and **does not depend on any generated file**: projects without `preset` only get this single line and no extra files.
 
-When an enhancement package is configured (`@onoxm/auto-router-preset-react` / `-vue`), it writes its type augmentation to `onoxm-auto-router.d.ts` **next to `vite-env.d.ts`** (i.e. `src/onoxm-auto-router.d.ts` in Vite templates). That directory is already inside `tsconfig.include`, so **no** `/// <reference path>` is needed — there is only one layer of reference. The `onoxm-` prefix keeps the generated file from overwriting a same-named file of your own.
+When an enhancement package is configured (`@onoxm/auto-router-preset-react` / `-vue`), it writes its type augmentation to `onoxm-auto-router.d.ts` in the **types directory** (i.e. `src/onoxm-auto-router.d.ts` in Vite templates). That directory is already inside `tsconfig.include`, so **no** `/// <reference path>` is needed — there is only one layer of reference. The `onoxm-` prefix keeps the generated file from overwriting a same-named file of your own.
+
+How the types directory is resolved (the `vite-env.d.ts` injection and the `onoxm-auto-router.d.ts` output share the same result):
+
+1. **Explicit `typesDir` wins**: when set, only that directory is used and detection is skipped. A path outside the project root throws.
+2. Otherwise, search upward from `pagesDir` for the nearest `vite-env.d.ts` (e.g. `src/renderer/pages` hits `src/renderer/vite-env.d.ts` first).
+3. If not found upward, fall back to `src/vite-env.d.ts`, then the root `vite-env.d.ts`.
+4. If none exists, create `src/vite-env.d.ts` when `src/` is present, otherwise create `vite-env.d.ts` at the project root (flat projects should not get a stray `src/`).
 
 Injection rules:
 
 | Scenario                                                 | Behavior                                                |
 | -------------------------------------------------------- | ------------------------------------------------------- |
+| `typesDir` configured                                    | Uses `<typesDir>/vite-env.d.ts`, created when missing   |
+| `vite-env.d.ts` found upward from `pagesDir`             | Appends to the nearest one                              |
 | `src/vite-env.d.ts` already contains the types reference | Skipped, content unchanged (idempotent)                 |
 | `src/vite-env.d.ts` exists but lacks the types reference | Appended after a blank line                             |
 | Root `vite-env.d.ts` exists but no `src/` one            | Appended to the root file                               |
-| Both `src/vite-env.d.ts` and root exist                  | Processes the `src/` one, leaves root untouched         |
-| Neither exists                                           | Creates `src/vite-env.d.ts` with the reference          |
-| Any error                                                | Only warns, does not throw, does not block Vite startup |
+| Neither exists, `src/` present                           | Creates `src/vite-env.d.ts` with the reference          |
+| Neither exists, no `src/`                                | Creates root `vite-env.d.ts` with the reference         |
+| Any injection error                                      | Only warns, does not throw, does not block Vite startup |
 
 > Injection rewrites a file that is usually tracked in version control. Set `injectTypes: false` if you would rather keep the plugin away from your source tree — you then declare the virtual module types yourself.
 
 ### Route Metadata Output (`preset`)
 
 `preset` turns the generated route metadata into files you own — route manifests, navigation data, type declarations. Route code itself is still served from the virtual module; only what your `preset` returns gets written.
+
+> JS projects (no `tsconfig.json`) cannot consume type declarations, so preset outputs ending in `.d.ts` / `.d.mts` / `.d.cts` are skipped and `references` are not injected. Regular outputs such as JSON or TS source files are still written.
 
 ```ts
 import type { PresetContext } from '@onoxm/vite-plugin-auto-router/preset'
@@ -804,15 +818,15 @@ export default defineConfig({
 
 `PresetContext` fields:
 
-| Field         | Type               | Description                                                                                                                                                                        |
-| ------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `framework`   | `'react' \| 'vue'` | Current framework                                                                                                                                                                  |
-| `projectRoot` | `string`           | Vite root (absolute)                                                                                                                                                               |
-| `pagesDir`    | `string`           | Pages directory (project-root relative)                                                                                                                                            |
-| `typesDir`    | `string`           | Directory for generated type files (relative to the project root — i.e. where `vite-env.d.ts` lives; empty string at the root). `.d.ts` files written here need no extra reference |
-| `routesFile`  | `string`           | Virtual module id (`virtual:onoxm-auto-router/{react\|vue}`)                                                                                                                       |
-| `routes`      | `RouteRecord[]`    | Flat list in route-tree pre-order                                                                                                                                                  |
-| `meta`        | `RouteMeta`        | `paths` / `patterns` / `names` derived from `routes`                                                                                                                               |
+| Field         | Type               | Description                                                                                                                                                                                                                                               |
+| ------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`   | `'react' \| 'vue'` | Current framework                                                                                                                                                                                                                                         |
+| `projectRoot` | `string`           | Vite root (absolute)                                                                                                                                                                                                                                      |
+| `pagesDir`    | `string`           | Pages directory (project-root relative)                                                                                                                                                                                                                   |
+| `typesDir`    | `string`           | Directory for type files (project-root relative): the plugin option `typesDir` when set (explicit config wins), otherwise the detected directory containing `vite-env.d.ts`; empty string at the root. `.d.ts` files written here need no extra reference |
+| `routesFile`  | `string`           | Virtual module id (`virtual:onoxm-auto-router/{react\|vue}`)                                                                                                                                                                                              |
+| `routes`      | `RouteRecord[]`    | Flat list in route-tree pre-order                                                                                                                                                                                                                         |
+| `meta`        | `RouteMeta`        | `paths` / `patterns` / `names` derived from `routes`                                                                                                                                                                                                      |
 
 Each `RouteRecord` describes one route: `path` (dynamic segments in `[id]` form), `name` (defaults to `path`), `params`, optional `index` / `layout` / `notFound`, `componentPath`, `groups`, `layouts`, `parentPath`, and the remaining page `config` (plugin-reserved fields removed).
 
@@ -850,6 +864,40 @@ export default defineConfig({
 - They share the same metadata fingerprint gate as presets: **printed only when the route structure changes** — page content edits and repeated startups do not print again.
 - They cannot be combined with each other or with the `log` option; conflicts throw.
 - Configuring only a log preset writes no files.
+
+#### Typed Navigation (Enhancement Packages)
+
+Typed routes are opt-in through two companion packages. Each exports a `preset` you pass to the plugin, plus a runtime entry for navigation:
+
+| Package                           | Type augmentation                                            | Runtime entry  |
+| --------------------------------- | ------------------------------------------------------------ | -------------- |
+| `@onoxm/auto-router-preset-react` | `RouteRegistry` used by `Link` / `Navigate` / `useNavigate`  | `./navigation` |
+| `@onoxm/auto-router-preset-vue`   | `vue-router`'s `TypesConfig.RouteNamedMap` + `RouteRegistry` | `./navigation` |
+
+```ts
+// vite.config.ts
+import { preset } from '@onoxm/auto-router-preset-react'
+import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
+
+export default defineConfig({
+  plugins: [onoAutoRouter({ preset })]
+})
+```
+
+```tsx
+// app code
+import {
+  Link,
+  Navigate,
+  useNavigate
+} from '@onoxm/auto-router-preset-react/navigation'
+```
+
+- The package root stays Node-safe (only `preset`), so `vite.config.ts` never loads React / react-router or the `virtual:onoxm-auto-router/meta` module.
+- `to` accepts a plain string, `{ path, params }`, `{ name, params }`, or react-router's native `{ pathname, search, hash }`. Path patterns use the plugin's own `[id]` syntax.
+- `Link` is built on `NavLink`, so `end`, `caseSensitive`, `className` / `style` functions, render-prop `children`, `active` and `aria-current` all behave as native.
+- Vue's `RouterLink` already handles active state natively, so installing the Vue preset is enough for typed paths and params. Use `/navigation`'s `Link` only when you need the `[id]` + `params` form.
+- If the package is listed in `package.json` but `preset` is not passed, the plugin prints a one-line warning. Runtime entries keep working; only the types fall back to wide types.
 
 ### Page Configuration
 

@@ -113,7 +113,11 @@ src/pages/
 
 > 分组归属只会体现在预览里（`log: 'tree'` 追加 `[group: marketing]`；`log: 'json'` 增加 `group` 字段）。它属于内部元数据，**不会**写进生成的 `routes` 数组。
 
-分组目录同样可以放置 `__layout__.tsx`（或 `.vue`）。该布局会成为分组子树的容器，但与分组本身一样**不占用 URL 段**——React 生成**无 path 的布局路由**（路由对象中不含 `path` 键），Vue 生成 `path: ''`。若要为它指定 URL 段，可在其配置里显式写入 `path`（逃生舱）。详见[目录布局 `__layout__`](#目录布局-__layout__)。
+分组目录同样可以放置 `__layout__.tsx`。该布局会成为分组子树的容器，但与分组本身一样**不占用 URL 段**——React 生成**无 path 的布局路由**（路由对象中不含 `path` 键）。若要为它指定 URL 段，可在其配置里显式写入 `path`（逃生舱）。详见[目录布局 `__layout__`](#目录布局-__layout__)。
+
+> **⚠️ Vue：不支持分组布局**
+>
+> vue-router 要求每条记录都有 `path`，不占段容器只能写成 `path: ''`；而**顶层**的 `''` 会被归一化成 `/` 并压过首页路由（命中壳组件、却没有默认子路由渲染）。分组本身不贡献任何真实目录段，容器必然落在顶层、没有父路由可挂 —— 因此插件**直接报错**。替代做法：把布局放到真实目录里（如 `user/__layout__.vue`），或给该分组布局配置写显式 `path`（它会因此占用一个 URL 段）。React 侧不受影响 —— pathless layout 不占用任何 URL。
 
 ### 目录布局 `__layout__`
 
@@ -144,7 +148,7 @@ src/pages/
 **URL 段**
 
 - 普通目录**继承其 URL 段**：`user/__layout__.tsx` → 容器 `path: 'user'`。
-- **分组目录**（如 `(marketing)/__layout__.tsx`）没有从目录派生的段，因此 React 生成**无 path 的布局路由**（不含 `path` 键），Vue 生成 `path: ''`。
+- **分组目录**（如 `(marketing)/__layout__.tsx`）没有从目录派生的段，因此 React 生成**无 path 的布局路由**（不含 `path` 键）。**Vue 无法表达这种容器 —— 见上方警告，插件会直接报错。**
 - **逃生舱：** 在分组目录内，于布局配置中显式写入 `path` 即可指定 URL 段——例如 `(user)/__layout__.config.ts` 写入 `path: '/user'`，行为与 `user/__layout__` 相同。这里必须写字面量：**写空串会报错**——「不占段」本就是分组目录的默认行为，配置里没有「声明不占段」这件事。
 
 嵌套分组会产生嵌套容器。`path` 字段（含 `[currentPath]` 占位符）作用于容器节点，与今天的 `wrap` 完全一致。
@@ -184,8 +188,6 @@ src/pages/
 ```ts
 // segment directory
 { path: 'user', component: UserLayout, children: [ { path: '', component: UserIndex }, { path: 'settings' } ] }
-// group directory → empty path
-{ path: '', component: MarketingLayout, children: [ { path: 'pricing' } ] }
 ```
 
 > **Vue 注意：** vue-router 没有 `index` 概念；对 `/user` 的精确匹配通过一个 `path` 为空的默认子路由来表达。
@@ -686,17 +688,18 @@ export const routes: RouteRecordRaw[] = [
 
 ### 插件配置
 
-| 选项            | 类型                        | 默认值                         | 说明                                                                                                                                                                      |
-| --------------- | --------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                                                                                                          |
-| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录                                                                                                                                                                  |
-| `keepHome`      | `boolean`                   | `false`                        | 是否保留 `home` 页面                                                                                                                                                      |
-| `keepRoot`      | `boolean`                   | `false`                        | 是否保留 `__root__` 页面。**已废弃**——`keepRoot` 仅用于控制已废弃的 `__root__` 行为，将随它一并移除                                                                       |
-| `lazy`          | `boolean`                   | `true`                         | 是否启用懒加载                                                                                                                                                            |
-| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                                                                                                              |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览：`'tree'` 输出可读树形结构，`'json'` 输出格式化（2 空格缩进）的 JSON。**已废弃** —— 推荐改用 `preset: log.tree` / `log.json`（仅在路由结构变化时输出） |
-| `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件                                                                                    |
-| `preset`        | `Preset \| Preset[]`        | `undefined`                    | 用生成的路由元信息产出文件，见[路由元信息输出](#路由元信息输出-preset)                                                                                                    |
+| 选项            | 类型                        | 默认值                         | 说明                                                                                                                                                                                                                          |
+| --------------- | --------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                                                                                                                                                              |
+| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录                                                                                                                                                                                                                      |
+| `keepHome`      | `boolean`                   | `false`                        | 是否保留 `home` 页面                                                                                                                                                                                                          |
+| `keepRoot`      | `boolean`                   | `false`                        | 是否保留 `__root__` 页面。**已废弃**——`keepRoot` 仅用于控制已废弃的 `__root__` 行为，将随它一并移除                                                                                                                           |
+| `lazy`          | `boolean`                   | `true`                         | 是否启用懒加载                                                                                                                                                                                                                |
+| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                                                                                                                                                                  |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览：`'tree'` 输出可读树形结构，`'json'` 输出格式化（2 空格缩进）的 JSON。**已废弃** —— 推荐改用 `preset: log.tree` / `log.json`（仅在路由结构变化时输出）                                                     |
+| `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件                                                                                                                                        |
+| `typesDir`      | `string`                    | `undefined`（自动探测）        | 类型文件目录（相对项目根）：`vite-env.d.ts` 与 `onoxm-auto-router.d.ts` 都写在这里。**显式配置优先**；未配置时从 `pagesDir` 逐级向上查找最近的 `vite-env.d.ts`，找不到则回退 `src/`，无 `src/` 目录时落项目根。不得越出项目根 |
+| `preset`        | `Preset \| Preset[]`        | `undefined`                    | 用生成的路由元信息产出文件，见[路由元信息输出](#路由元信息输出-preset)                                                                                                                                                        |
 
 #### log 使用示例
 
@@ -766,24 +769,35 @@ export default defineConfig({
 
 这一行是插件的基础能力，**不依赖任何生成文件**：未配置 `preset` 的项目只会多出这一行，不会产生额外文件。
 
-如果配置了增强包（`@onoxm/auto-router-preset-react` / `-vue`），它们会把类型增强写到 **`vite-env.d.ts` 同目录**的 `onoxm-auto-router.d.ts`（Vite 模板下即 `src/onoxm-auto-router.d.ts`）。该目录本来就在 `tsconfig.include` 范围内，因此**不需要**再追加 `/// <reference path>`，引用关系只有一层。文件名带 `onoxm-` 前缀，避免覆盖你自己写的同名文件。
+如果配置了增强包（`@onoxm/auto-router-preset-react` / `-vue`），它们会把类型增强写到**类型目录**下的 `onoxm-auto-router.d.ts`（Vite 模板下即 `src/onoxm-auto-router.d.ts`）。该目录本来就在 `tsconfig.include` 范围内，因此**不需要**再追加 `/// <reference path>`，引用关系只有一层。文件名带 `onoxm-` 前缀，避免覆盖你自己写的同名文件。
+
+类型目录的解析规则（`vite-env.d.ts` 注入与 `onoxm-auto-router.d.ts` 生成共用同一份结果）：
+
+1. **显式 `typesDir` 优先**：配置了就只用这个目录，不再探测。越出项目根会直接报错。
+2. 未配置时从 `pagesDir` 逐级向上查找最近的 `vite-env.d.ts`（例如 `src/renderer/pages` 会先命中 `src/renderer/vite-env.d.ts`）。
+3. 向上找不到再回退 `src/vite-env.d.ts`、根目录 `vite-env.d.ts`。
+4. 都不存在时：有 `src/` 目录则创建 `src/vite-env.d.ts`，否则创建根目录 `vite-env.d.ts`（扁平项目不必凭空多出 `src/`）。
 
 注入规则：
 
-| 场景                                      | 行为                                    |
-| ----------------------------------------- | --------------------------------------- |
-| `src/vite-env.d.ts` 已含 types 引用       | 跳过，内容不变（幂等）                  |
-| `src/vite-env.d.ts` 存在但缺 types 引用   | 末尾空一行后追加                        |
-| 根目录 `vite-env.d.ts` 存在但 `src/` 下无 | 追加到根目录文件                        |
-| `src/vite-env.d.ts` 和根目录都有          | 优先处理 `src/` 下那个，根目录文件不碰  |
-| 都不存在                                  | 在 `src/` 下创建 `vite-env.d.ts` 并写入 |
-| 任何异常                                  | 仅 warn，不抛错，不阻塞 Vite 启动       |
+| 场景                                      | 行为                                          |
+| ----------------------------------------- | --------------------------------------------- |
+| 配置了 `typesDir`                         | 使用 `<typesDir>/vite-env.d.ts`，不存在则创建 |
+| `pagesDir` 向上找到 `vite-env.d.ts`       | 追加到最近的那一份                            |
+| `src/vite-env.d.ts` 已含 types 引用       | 跳过，内容不变（幂等）                        |
+| `src/vite-env.d.ts` 存在但缺 types 引用   | 末尾空一行后追加                              |
+| 根目录 `vite-env.d.ts` 存在但 `src/` 下无 | 追加到根目录文件                              |
+| 都不存在、有 `src/` 目录                  | 创建 `src/vite-env.d.ts` 并写入               |
+| 都不存在、无 `src/` 目录                  | 创建根目录 `vite-env.d.ts` 并写入             |
+| 任何注入异常                              | 仅 warn，不抛错，不阻塞 Vite 启动             |
 
 > 注入会改写你受版本控制的文件。若不想让插件动你的源码树，设置 `injectTypes: false`（此时需要自行声明虚拟模块类型）。
 
 ### 路由元信息输出（`preset`）
 
 `preset` 把生成的路由元信息变成你自己拥有的文件——路由清单、导航数据、类型声明等。路由代码本身仍由虚拟模块提供，只有 `preset` 返回的内容会写入磁盘。
+
+> JS 项目（无 `tsconfig.json`）无法消费类型声明，因此 preset 产出的 `.d.ts` / `.d.mts` / `.d.cts` 会被跳过，`references` 也不会注入；JSON、TS 源码等普通产物照常生成。
 
 ```ts
 import type { PresetContext } from '@onoxm/vite-plugin-auto-router/preset'
@@ -806,15 +820,15 @@ export default defineConfig({
 
 `PresetContext` 字段：
 
-| 字段          | 类型               | 说明                                                                                                     |
-| ------------- | ------------------ | -------------------------------------------------------------------------------------------------------- |
-| `framework`   | `'react' \| 'vue'` | 当前框架                                                                                                 |
-| `projectRoot` | `string`           | Vite 根目录（绝对路径）                                                                                  |
-| `pagesDir`    | `string`           | 页面目录（相对 `projectRoot`）                                                                           |
-| `typesDir`    | `string`           | 类型生成件目录（相对项目根，即 `vite-env.d.ts` 所在目录，项目根为空串）；写在这里的 `.d.ts` 无需额外引用 |
-| `routesFile`  | `string`           | 虚拟模块 id（`virtual:onoxm-auto-router/{react\|vue}`）                                                  |
-| `routes`      | `RouteRecord[]`    | 按路由树前序遍历的扁平列表                                                                               |
-| `meta`        | `RouteMeta`        | 由 `routes` 派生的 `paths` / `patterns` / `names`                                                        |
+| 字段          | 类型               | 说明                                                                                                                                                              |
+| ------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`   | `'react' \| 'vue'` | 当前框架                                                                                                                                                          |
+| `projectRoot` | `string`           | Vite 根目录（绝对路径）                                                                                                                                           |
+| `pagesDir`    | `string`           | 页面目录（相对 `projectRoot`）                                                                                                                                    |
+| `typesDir`    | `string`           | 类型文件目录（相对项目根）：取插件选项 `typesDir`（显式配置优先），未配置时为自动探测到的 `vite-env.d.ts` 所在目录，项目根为空串。写在这里的 `.d.ts` 无需额外引用 |
+| `routesFile`  | `string`           | 虚拟模块 id（`virtual:onoxm-auto-router/{react\|vue}`）                                                                                                           |
+| `routes`      | `RouteRecord[]`    | 按路由树前序遍历的扁平列表                                                                                                                                        |
+| `meta`        | `RouteMeta`        | 由 `routes` 派生的 `paths` / `patterns` / `names`                                                                                                                 |
 
 每个 `RouteRecord` 描述一条路由：`path`（动态段为 `[id]` 形式）、`name`（默认等于 `path`）、`params`，以及可选的 `index` / `layout` / `notFound`、`componentPath`、`groups`、`layouts`、`parentPath`，还有剔除插件保留字段后的页面 `config`。
 
@@ -852,6 +866,40 @@ export default defineConfig({
 - 与普通 preset 共享同一道元信息指纹闸门：**只有路由结构变化时才打印**，纯组件内容编辑、重复启动都不会重复输出。
 - 不能与另一个日志标记或 `log` 选项同时配置，冲突时直接报错。
 - 只配置日志标记时，不会写出任何文件。
+
+#### 类型安全导航（增强包）
+
+类型化路由通过两个独立的增强包按需启用。每个包都导出一个 `preset` 传给插件，并提供运行时导航入口：
+
+| 包                                | 类型增强                                                      | 运行时入口     |
+| --------------------------------- | ------------------------------------------------------------- | -------------- |
+| `@onoxm/auto-router-preset-react` | 供 `Link` / `Navigate` / `useNavigate` 使用的 `RouteRegistry` | `./navigation` |
+| `@onoxm/auto-router-preset-vue`   | `vue-router` 的 `TypesConfig.RouteNamedMap` + `RouteRegistry` | `./navigation` |
+
+```ts
+// vite.config.ts
+import { preset } from '@onoxm/auto-router-preset-react'
+import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
+
+export default defineConfig({
+  plugins: [onoAutoRouter({ preset })]
+})
+```
+
+```tsx
+// 应用代码
+import {
+  Link,
+  Navigate,
+  useNavigate
+} from '@onoxm/auto-router-preset-react/navigation'
+```
+
+- 包根入口 Node 安全（只导出 `preset`），因此 `vite.config.ts` 不会加载 React / react-router，也不会加载 `virtual:onoxm-auto-router/meta`。
+- `to` 支持路径字符串、`{ path, params }`、`{ name, params }` 与 react-router 原生的 `{ pathname, search, hash }`；路径模式使用插件自己的 `[id]` 语法。
+- `Link` 基于 `NavLink`，`end`、`caseSensitive`、`className` / `style` 函数、渲染函数 `children`、`active` 与 `aria-current` 都与原生一致。
+- Vue 的 `RouterLink` 本身就有 active 能力，装上 Vue 增强包即可获得路径与参数补全；只有需要 `[id]` + `params` 形态时才用 `/navigation` 的 `Link`。
+- 如果 `package.json` 里有增强包但没传 `preset`，插件会打印一行提示：运行时入口仍可用，只是类型退回宽类型。
 
 ### 页面配置
 

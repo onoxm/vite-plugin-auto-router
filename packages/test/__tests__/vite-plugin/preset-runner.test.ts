@@ -192,11 +192,48 @@ describe('vite-plugin/preset-runner', () => {
     })
 
     it('env 文件不存在时在 src/ 下创建', async () => {
+      fs.mkdirSync(path.resolve(projectRoot, 'src'), { recursive: true })
+
       const runner = createPresetRunner({ ...options, presets: preset })
       await runner.run(output())
 
       expect(read('src/vite-env.d.ts')).toBe(
         '/// <reference path="../.onoxm/routes.d.ts" />\n'
+      )
+    })
+
+    it('env 文件不存在且无 src/ 时在项目根创建', async () => {
+      const runner = createPresetRunner({ ...options, presets: preset })
+      await runner.run(output())
+
+      expect(read('vite-env.d.ts')).toBe(
+        '/// <reference path="./.onoxm/routes.d.ts" />\n'
+      )
+    })
+
+    it('JS 项目跳过 .d.ts 产物，其余产物照常写入', async () => {
+      const mixed: Preset = () => ({
+        files: [
+          { path: '.onoxm/routes.d.ts', content: 'export {}' },
+          { path: '.onoxm/routes.json', content: '[]' }
+        ],
+        references: ['.onoxm/routes.d.ts']
+      })
+
+      const runner = createPresetRunner({
+        ...options,
+        typesEnabled: false,
+        presets: mixed
+      })
+      await runner.run(output())
+
+      expect(
+        fs.existsSync(path.resolve(projectRoot, '.onoxm/routes.d.ts'))
+      ).toBe(false)
+      expect(read('.onoxm/routes.json')).toBe('[]')
+      // 类型声明被跳过时，references 也不再注入 env 文件
+      expect(fs.existsSync(path.resolve(projectRoot, 'vite-env.d.ts'))).toBe(
+        false
       )
     })
 
@@ -211,6 +248,70 @@ describe('vite-plugin/preset-runner', () => {
       expect(read('.onoxm/routes.d.ts')).toBe('export {}')
       expect(
         fs.existsSync(path.resolve(projectRoot, 'src/vite-env.d.ts'))
+      ).toBe(false)
+    })
+
+    it('显式 typesDir：生成件与 reference 都落在该目录', async () => {
+      const seen: string[] = []
+      const typedPreset: Preset = context => {
+        seen.push(context.typesDir)
+        return {
+          files: [
+            {
+              path: `${context.typesDir}/onoxm-auto-router.d.ts`,
+              content: 'types'
+            }
+          ],
+          references: ['src/types/onoxm-auto-router.d.ts']
+        }
+      }
+
+      const runner = createPresetRunner({
+        ...options,
+        typesDir: 'src/types',
+        presets: typedPreset
+      })
+      await runner.run(output())
+
+      expect(seen).toEqual(['src/types'])
+      expect(read('src/types/onoxm-auto-router.d.ts')).toBe('types')
+      expect(read('src/types/vite-env.d.ts')).toBe(
+        '/// <reference path="./onoxm-auto-router.d.ts" />\n'
+      )
+    })
+
+    it('未配置 typesDir 时按 pagesDir 探测到的目录生成', async () => {
+      const rendererEnv = path.resolve(
+        projectRoot,
+        'src/renderer/vite-env.d.ts'
+      )
+      fs.mkdirSync(path.dirname(rendererEnv), { recursive: true })
+      fs.writeFileSync(rendererEnv, '', 'utf8')
+
+      const seen: string[] = []
+      const typedPreset: Preset = context => {
+        seen.push(context.typesDir)
+        return {
+          files: [
+            {
+              path: `${context.typesDir}/onoxm-auto-router.d.ts`,
+              content: 'types'
+            }
+          ]
+        }
+      }
+
+      const runner = createPresetRunner({
+        ...options,
+        pagesDir: 'src/renderer/pages',
+        presets: typedPreset
+      })
+      await runner.run(output())
+
+      expect(seen).toEqual(['src/renderer'])
+      expect(read('src/renderer/onoxm-auto-router.d.ts')).toBe('types')
+      expect(
+        fs.existsSync(path.resolve(projectRoot, 'src/onoxm-auto-router.d.ts'))
       ).toBe(false)
     })
   })

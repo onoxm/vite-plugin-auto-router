@@ -5,11 +5,12 @@ import onoVitePluginAutoRoutesVue from '../../../plugin/src/vue'
 
 const PLUGIN_NAME = 'onoxm-vite-plugin-auto-router'
 
-/** 路由虚拟模块、meta 虚拟模块与增强包运行时入口都不能参与依赖预打包 */
+/** 路由虚拟模块、meta 虚拟模块与两个增强包的 runtime 入口都不能参与依赖预打包 */
 const excluded = (routesId: string) => [
   routesId,
   'virtual:onoxm-auto-router/meta',
-  '@onoxm/auto-router-preset-react/navigation'
+  '@onoxm/auto-router-preset-react/navigation',
+  '@onoxm/auto-router-preset-vue/navigation'
 ]
 
 describe('entry points', () => {

@@ -133,7 +133,8 @@ v0.10.0 起虚拟模块是唯一的输出模式（`virtualModule` 等开关选�
 - 增量删除处理：文件从磁盘消失后，扫描器会从缓存移除其路由条目与组件名；配置文件删除/重解析时，通过 import 归属索引（`configImportOwners`，记录每个 import 被哪些配置文件引用）清理不再被任何文件引用的 import 条目，仍被其他配置文件引用的 import 保留
 - `configureServer` 只捕获 dev server 引用，**不返回任何函数**：Vite 会在中间件安装完成后立即调用 `configureServer` 返回的 post hook（其设计用途是注册自定义中间件，而非 server 关闭清理），若在其中置空 `devServer` 或执行清理，启动后 HMR 将完全失效（曾因此引发 `devServer` 始终为 null、虚拟模块永不重载的 bug）
 - 组件内容编辑通常不改变路由表（生成代码逐字节相同），此时 `hotUpdate` 不返回过滤结果、不拦截 Vite 默认 HMR 流程，React/Vue 组件的 Fast Refresh 正常生效、不触发整页刷新；注意 `server.hmr: false` 时 Vite 不派发 `hotUpdate`，dev 期间路由变更需重启 dev server
-- TS 项目会在 `configResolved` 阶段向 `vite-env.d.ts` 注入 `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />`（优先 `src/vite-env.d.ts`，文件不存在则创建，操作幂等，异常只告警不阻塞启动），让虚拟模块的命名导入通过类型检查
+- TS 项目会在 `configResolved` 阶段向 `vite-env.d.ts` 注入 `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />`（显式 `typesDir` 优先；未配置时从 `pagesDir` 向上查找最近的 `vite-env.d.ts`，再回退 `src/`/根目录；均不存在时有 `src/` 则创建 `src/vite-env.d.ts`，否则创建根目录 `vite-env.d.ts`。操作幂等，注入异常只告警不阻塞启动），让虚拟模块的命名导入通过类型检查。同一份目录解析结果也决定 `onoxm-auto-router.d.ts` 的生成位置
+- JS 项目（无 `tsconfig.json`）无法消费类型声明：preset 产出的 `.d.ts` / `.d.mts` / `.d.cts` 会被过滤，`references` 不注入；JSON、源码等普通产物照常写盘
 - dev 与 build 均支持，生成代码为纯数据，不依赖浏览器 API
 - 页面配置文件同样从虚拟模块导入 `defineConfig`
 
@@ -141,17 +142,18 @@ v0.10.0 起虚拟模块是唯一的输出模式（`virtualModule` 等开关选�
 
 ## 插件选项
 
-`OnoVitePluginOptionsBase`（`packages/plugin/src/vite-plugin/types.ts`）共 **7** 项，全部带英文 JSDoc（含 `@default` 默认值），随发布类型声明一起输出：
+`OnoVitePluginOptionsBase`（`packages/plugin/src/vite-plugin/types.ts`）共 **9** 项，全部带英文 JSDoc（含 `@default` 默认值），随发布类型声明一起输出：
 
-| 选项            | 类型                        | 默认值                         | 说明                                                                                                 |
-| --------------- | --------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录（相对项目根）                                                                               |
-| `keepHome`      | `boolean`                   | `false`                        | 保留 `home` 字面路径而不映射为 `/`                                                                   |
-| `keepRoot`      | `boolean`                   | `false`                        | 保留 `__root__` 字面路径而不作为根容器（`__root__` 已 `@deprecated`，新代码改用根目录 `__layout__`） |
-| `lazy`          | `boolean`                   | `true`                         | 懒加载（React.lazy + Suspense / Vue 异步组件）                                                       |
-| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件 glob（相对 pagesDir）                                                                       |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台路由预览输出                                                                                   |
-| `injectTypes`   | `boolean`                   | `true`                         | 自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 可让插件完全不改写源码树                   |
+| 选项            | 类型                        | 默认值                         | 说明                                                                                                                                                                                                                 |
+| --------------- | --------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录（相对项目根）                                                                                                                                                                                               |
+| `keepHome`      | `boolean`                   | `false`                        | 保留 `home` 字面路径而不映射为 `/`                                                                                                                                                                                   |
+| `keepRoot`      | `boolean`                   | `false`                        | 保留 `__root__` 字面路径而不作为根容器（`__root__` 已 `@deprecated`，新代码改用根目录 `__layout__`）                                                                                                                 |
+| `lazy`          | `boolean`                   | `true`                         | 懒加载（React.lazy + Suspense / Vue 异步组件）                                                                                                                                                                       |
+| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件 glob（相对 pagesDir）                                                                                                                                                                                       |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台路由预览输出                                                                                                                                                                                                   |
+| `injectTypes`   | `boolean`                   | `true`                         | 自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 可让插件完全不改写源码树                                                                                                                                   |
+| `typesDir`      | `string`                    | `undefined`（自动探测）        | 类型文件目录（相对项目根）：显式配置优先，未配置时从 `pagesDir` 向上探测 `vite-env.d.ts` 所在目录，均不存在时按有无 `src/` 落到 `src/` 或项目根；同时决定 `vite-env.d.ts` 注入与 `onoxm-auto-router.d.ts` 的生成位置 |
 
 ## 双框架差异
 

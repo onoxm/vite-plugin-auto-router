@@ -27,5 +27,8 @@ dist-ssr
 coverage
 .workbuddy
 
+# 浏览器自动化 / 截图工具的输出目录
+.screenshots
+
 # DSH 沙箱文件权限的修复材料（备份 + 回滚脚本 + 报告），只对本仓库有意义，不入库
 .dsh-acl-recovery

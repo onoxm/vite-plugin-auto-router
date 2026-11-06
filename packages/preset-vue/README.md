@@ -82,6 +82,7 @@ String-path completions come from vue-router's own typed routes (candidates buil
 - Written to the directory containing `vite-env.d.ts` (usually `src/`), so `tsconfig.include` already covers it and no `/// <reference path>` is needed
 - Falls back to the project root when no env file exists
 - Content is identical to the previous run when metadata is unchanged, so TypeScript / Vite are not re-triggered on save
+- Add it to your formatter's ignore list (e.g. `.prettierignore`) — it is generated output, and formatting it would produce a diff on every build
 - Commit it, or add it to `.gitignore` if you regenerate it before every type check
 
 ## 📝 Notes

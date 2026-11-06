@@ -1,5 +1,34 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.12.0
+
+### Minor Changes
+
+- 58b2c37: - 新增**路由元信息输出 `preset` 选项**：把生成结果的末端数据交给用户函数，由主包统一写盘，用于产出路由清单、导航数据、类型声明等文件。
+  - 回调入参 `PresetContext` 提供 `framework` / `projectRoot` / `pagesDir` / `typesDir` / `routesFile`，以及 **`routes: RouteRecord[]`**（按路由树前序遍历的扁平列表）与由其派生的 **`meta`**（`paths` / `patterns` / `names`）。`RouteRecord.path` 统一使用对外语法 `[id]`，动态参数已提取到 `params`，`parentPath` 可用于自行重建树形。`typesDir` 为 `vite-env.d.ts` 所在目录（相对项目根，项目根为空串），写在这里的 `.d.ts` 无需额外引用即可被 TypeScript 看到。
+  - 回调返回 `{ files?, references? }`：`files` 由主包写盘（路径必须落在 `projectRoot` 内，内容未变化时不重写）；`references` 追加进 `vite-env.d.ts`，受现有 `injectTypes` 开关统一控制。
+  - **仅在路由元信息变化时执行**：页面组件内容编辑不触发；新增/删除页面、改目录、改分组、改布局、改 `path` / `name` / 页面配置会触发。指纹状态随插件实例存活。
+  - 支持传入数组，按配置顺序依次执行；多个 `preset` 输出同一路径时报错，不静默覆盖。空数组等价于未传，不产生任何开销。任一轮失败不记为已处理，下一轮自动重试。
+  - 错误语义与现有生成流程一致：dev 下记录日志并继续运行，`vite build` 下让构建失败。
+  - 类型从新子路径 `@onoxm/vite-plugin-auto-router/preset` 导入，该出口仅含类型、无运行时代码。
+  - 新增**路由元信息虚拟模块 `virtual:onoxm-auto-router/meta`**：导出 `paths` / `patterns` / `names` 与默认导出对象，供增强包在运行时解析 `{ name }` / `{ path, params }` 导航目标。
+    - dev 与 build 走同一条 `resolveId` / `load` 通道，不落盘、用户无需任何配置；数据与 `preset` 收到的 `meta` 同源。
+    - 路由结构变化时才重新生成内容，纯组件编辑不会触发重载。
+    - 已把官方 React 增强包的 `/navigation` 入口加入 `optimizeDeps.exclude`，避免依赖预打包阶段解析不到该虚拟模块。
+  - 新增**页面配置项 `name`**：为路由指定唯一名称，默认等于解析后的最终路径。
+    - 须为非空字符串，且在「显式 `name` ∪ 路径派生 `name`」的全集中不重复，否则在生成期报错。
+    - 已确认**透传行为分框架**：React 侧在生成产物前剥离该字段（react-router 无此字段），Vue 侧原生保留。
+  - 新增**内置日志预设 `log.tree` / `log.json`**（新运行时子路径 `@onoxm/vite-plugin-auto-router/log`）：作为 `preset` 条目传入即可输出与旧 `log` 选项完全一致的预览。
+    - 与普通 preset 共享元信息指纹闸门，**只在路由结构变化时输出**；纯组件内容编辑、重复启动不会重复打印。
+    - 不能与另一个日志标记或旧 `log` 选项同时配置，冲突时直接报错；仅配置日志标记时不写出任何文件。
+    - 旧 `log` 选项标记为废弃，但保留「每次生成都打印」的原行为，直至 1.0。
+  - 修复 **Vue 侧分组布局会抢占 `/` 的问题**：vue-router 要求每条记录都有 `path`，不占段容器只能写空串，而顶层的 `''` 会被归一化成 `/` 并压过首页路由（访问 `/` 只渲染壳组件）。分组本身不贡献真实目录段，容器必然落在顶层、没有父路由可挂，因此这类结构在 Vue 下**改为生成期报错**，并给出两条出口：给布局配置写显式 `path`（会占用一个段），或把壳放进真实目录（如 `user/__layout__.vue`）。React 侧的 pathless layout 不受影响。
+- - 新增**插件选项 `typesDir`**：显式指定类型文件目录（相对项目根）。配置后 `vite-env.d.ts` 注入与 `onoxm-auto-router.d.ts`（增强包 preset 产物）都落在该目录，优先于自动探测；越出项目根直接报错。
+    - `PresetContext.typesDir` 同步取该值，两个增强包无需改动即可跟随新位置。
+  - 修复**类型文件位置探测在非 Vite 模板布局下失效**：未配置 `typesDir` 时，改为从 `pagesDir` 逐级向上查找最近的 `vite-env.d.ts`（例如 `src/renderer/pages` 命中 `src/renderer/vite-env.d.ts`），再回退 `src/` 与根目录。此前只认固定两级候选，Electron / monorepo 项目会在 `src/` 下多创建一个重复的 `vite-env.d.ts`。
+  - 新增**扁平项目兜底**：任何位置都探测不到 `vite-env.d.ts` 时，有 `src/` 目录则沿用 `src/vite-env.d.ts`，没有 `src/` 目录则在项目根创建 `vite-env.d.ts`，不再凭空多出一个 `src/`。
+  - **JS 项目跳过类型文件生成**：无 `tsconfig.json` 时，preset 产出的 `.d.ts` / `.d.mts` / `.d.cts` 不再写盘，`references` 也不注入；JSON、源码等普通产物不受影响。此前 JS 项目传入增强包 preset 会留下无法被消费的 `onoxm-auto-router.d.ts`。
+
 ## 0.11.2
 
 ### Patch Changes

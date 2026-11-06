@@ -43,6 +43,7 @@ describe('vite-plugin 启动阶段', () => {
     plugin.buildStart.call({})
 
   const viteEnvFile = () => path.join(root, 'src', 'vite-env.d.ts')
+  const rootViteEnvFile = () => path.join(root, 'vite-env.d.ts')
 
   describe('生成失败的处理', () => {
     it('build 命令下：生成失败让构建失败，不再「产出空路由却报成功」', async () => {
@@ -69,12 +70,22 @@ describe('vite-plugin 启动阶段', () => {
   })
 
   describe('类型注入开关', () => {
-    it('默认注入：TS 项目会创建 src/vite-env.d.ts', () => {
+    it('默认注入：有 src/ 时创建 src/vite-env.d.ts', () => {
       fs.writeFileSync(path.join(root, 'tsconfig.json'), '{}', 'utf-8')
+      fs.mkdirSync(path.join(root, 'src'), { recursive: true })
 
       startPlugin('serve')
 
       expect(fs.existsSync(viteEnvFile())).toBe(true)
+    })
+
+    it('默认注入：无 src/ 时创建根目录 vite-env.d.ts', () => {
+      fs.writeFileSync(path.join(root, 'tsconfig.json'), '{}', 'utf-8')
+
+      startPlugin('serve')
+
+      expect(fs.existsSync(rootViteEnvFile())).toBe(true)
+      expect(fs.existsSync(path.join(root, 'src'))).toBe(false)
     })
 
     it('injectTypes: false 时不碰用户源码树', () => {
@@ -83,6 +94,42 @@ describe('vite-plugin 启动阶段', () => {
       startPlugin('serve', { injectTypes: false })
 
       expect(fs.existsSync(viteEnvFile())).toBe(false)
+    })
+
+    it('自动探测：pagesDir 附近的 env 文件优先于 src/', () => {
+      fs.writeFileSync(path.join(root, 'tsconfig.json'), '{}', 'utf-8')
+      const rendererDir = path.join(root, 'src', 'renderer')
+      fs.mkdirSync(rendererDir, { recursive: true })
+      const rendererEnv = path.join(rendererDir, 'vite-env.d.ts')
+      fs.writeFileSync(rendererEnv, '', 'utf-8')
+
+      startPlugin('serve', { pagesDir: '/src/renderer/pages' })
+
+      expect(fs.existsSync(viteEnvFile())).toBe(false)
+      expect(fs.readFileSync(rendererEnv, 'utf-8')).toContain(
+        '/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />'
+      )
+    })
+
+    it('显式 typesDir 优先于自动探测', () => {
+      fs.writeFileSync(path.join(root, 'tsconfig.json'), '{}', 'utf-8')
+      fs.mkdirSync(path.join(root, 'src'), { recursive: true })
+      fs.writeFileSync(viteEnvFile(), '/// src env\n', 'utf-8')
+
+      startPlugin('serve', { pagesDir: '/src/pages', typesDir: '/src/types' })
+
+      expect(fs.readFileSync(viteEnvFile(), 'utf-8')).toBe('/// src env\n')
+      expect(
+        fs.existsSync(path.join(root, 'src', 'types', 'vite-env.d.ts'))
+      ).toBe(true)
+    })
+
+    it('typesDir 越出项目根时启动即报错', () => {
+      fs.writeFileSync(path.join(root, 'tsconfig.json'), '{}', 'utf-8')
+
+      expect(() => startPlugin('serve', { typesDir: '../outside' })).toThrow(
+        /"typesDir" option must stay inside the project root/
+      )
     })
   })
 })

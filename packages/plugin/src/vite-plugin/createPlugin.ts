@@ -5,6 +5,8 @@
  *              HMR 调度逻辑（文件过滤、防抖重建、重入保护）在 ./hmr-controller.ts 中，
  *              文件事件通过 hotUpdate 钩子接入（覆盖新增/修改/删除三类事件）。
  */
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   normalizePath,
   type HotUpdateOptions,
@@ -31,9 +33,13 @@ import {
   logError,
   setLoggerOptions,
   useTs,
+  warn,
   type LogMode
 } from '../utils'
-import { ensureVirtualModuleTypes } from './ensure-virtual-types'
+import {
+  ensureVirtualModuleTypes,
+  resolveTypesDir
+} from './ensure-virtual-types'
 import { createHmrController } from './hmr-controller'
 import { createPresetRunner, type PresetRunner } from './preset-runner'
 import type { Preset } from './preset'
@@ -54,6 +60,46 @@ const BUILTIN_LOG_MODE = {
 const META_VIRTUAL_ID = 'virtual:onoxm-auto-router/meta'
 /** `\0` 前缀：避免其他插件再处理这个 id */
 const META_RESOLVED_ID = '\0' + META_VIRTUAL_ID
+
+/** 各框架对应的增强包名，仅用于「装了包却没传 preset」的提示 */
+const ENHANCEMENT_PACKAGE = {
+  react: '@onoxm/auto-router-preset-react',
+  vue: '@onoxm/auto-router-preset-vue'
+} as const
+
+/** 依赖声明字段：npm / pnpm / yarn 都可能写在不同字段里 */
+const DEPENDENCY_FIELDS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies'
+] as const
+
+/**
+ * 项目是否声明了某个依赖
+ * @description 只读用户项目的 `package.json`，不尝试 `require.resolve` —— 后者在
+ *              pnpm 严格 node_modules 结构下容易受提升位置影响，且这里只需要
+ *              「用户装了增强包」这个弱信号。
+ */
+const declaresDependency = (projectRoot: string, name: string): boolean => {
+  const manifestPath = join(projectRoot, 'package.json')
+  if (!existsSync(manifestPath)) return false
+
+  try {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as Record<
+      string,
+      unknown
+    >
+    return DEPENDENCY_FIELDS.some(field => {
+      const deps = manifest[field]
+      return (
+        typeof deps === 'object' && deps !== null && name in (deps as object)
+      )
+    })
+  } catch {
+    return false
+  }
+}
 
 /**
  * 序列化 meta 虚拟模块
@@ -153,6 +199,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       configPattern = DEFAULT_CONFIG_PATTERN,
       log: logHmr = false,
       injectTypes = DEFAULT_INJECT_TYPES,
+      typesDir,
       preset
     } = options || {}
 
@@ -206,12 +253,13 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       config() {
         return {
           optimizeDeps: {
-            // 虚拟模块不能在预打包阶段解析；官方 React 增强包的 `/navigation` 入口
-            // 会 import meta 虚拟模块，同样必须交给 Vite 的原生模块管道
+            // 虚拟模块不能在预打包阶段解析；两个增强包的 `/navigation` 入口
+            // 都会 import meta 虚拟模块，同样必须交给 Vite 的原生模块管道
             exclude: [
               virtualId,
               META_VIRTUAL_ID,
-              '@onoxm/auto-router-preset-react/navigation'
+              '@onoxm/auto-router-preset-react/navigation',
+              '@onoxm/auto-router-preset-vue/navigation'
             ]
           }
         }
@@ -223,18 +271,39 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         isBuildCommand = resolvedConfig.command === 'build'
         setLoggerOptions({ mode: logMode })
 
+        // 增强包只有被 `preset` 消费时才会生成类型；装了包却忘了传配置时，
+        // `Link` 只是退化成宽类型 —— 不报错、不提示的话极难排查，因此这里给一行
+        // 可观测提示（不改变任何运行时行为）
+        if (activePresets === null) {
+          const enhancement = ENHANCEMENT_PACKAGE[framework]
+          if (declaresDependency(projectRoot, enhancement)) {
+            warn(
+              `Detected ${enhancement} but the "preset" option is missing. ` +
+                `Add \`import { preset } from '${enhancement}'\` (Node-safe root entry) ` +
+                `and pass \`preset\` to the plugin options to enable typed routes.`
+            )
+          }
+        }
+
         const isTs = useTs(projectRoot)
         // 生成器内部同样用未归一化的绝对路径渲染 log 预览，
         // 这里保留原值传给 preset runner，保证 log.tree / log.json 内容与旧 log 一致
         const routesPath = formatRoutesFile(framework, projectRoot, isTs)
         resolvedRoutesPath = normalizePath(routesPath)
 
+        // 类型文件位置：显式 `typesDir` 优先，未配置时从 pagesDir 向上探测
+        // `vite-env.d.ts`。越出项目根属于配置错误，直接抛出（不吞进 warn）
+        const resolvedTypesDir = resolveTypesDir(projectRoot, {
+          pagesDir: formattedPagesDir,
+          typesDir
+        })
+
         // TS 项目：向 `vite-env.d.ts` 注入虚拟模块的 types 引用（不依赖任何生成
         // 文件）；增强包的模块增强另写在同目录的 `onoxm-auto-router.d.ts`，由 preset
         // 负责产出，位置在 tsconfig include 内，无需额外引用。
         // 注入会改写用户受版本控制的文件，因此提供 injectTypes: false 关闭
         if (isTs && injectTypes) {
-          ensureVirtualModuleTypes(projectRoot)
+          ensureVirtualModuleTypes(projectRoot, { typesDir: resolvedTypesDir })
         }
 
         generationParams = {
@@ -273,13 +342,16 @@ export function createVitePlugin(framework: 'react' | 'vue') {
                 framework,
                 projectRoot,
                 pagesDir: formattedPagesDir,
+                typesDir: resolvedTypesDir,
                 // 对外暴露稳定的虚拟模块 id，而不是磁盘上的内部路径
                 routesFile: virtualId,
                 // 预览需要磁盘上的内部路径（与旧 log 输出保持一致）
                 routesPath,
                 preview: previewMode,
                 // 与 ensureVirtualModuleTypes 保持同一开关语义：非 TS 项目不注入
-                injectTypes: isTs && injectTypes
+                injectTypes: isTs && injectTypes,
+                // JS 项目跳过 preset 产出的 `.d.ts`，避免留下无法消费的类型文件
+                typesEnabled: isTs
               })
             : null
 

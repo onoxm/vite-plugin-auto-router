@@ -26,6 +26,8 @@ export default defineConfig({
     'pnpm-lock.yaml',
     'pnpm-workspace.yaml',
     '.gitignore',
-    '.gitattributes'
+    '.gitattributes',
+    // 生成件由插件写出，格式化会在每次构建后产生新的 diff
+    '**/onoxm-auto-router.d.ts'
   ]
 })
