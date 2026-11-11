@@ -1,0 +1,88 @@
+# Plugin Options
+
+| Option          | Type                        | Default                        | Description                                                                                                                                                                                                                                                                                                                                              |
+| --------------- | --------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`          | `'react'`                      | Framework type (usually determined by the import path; no manual configuration needed)                                                                                                                                                                                                                                                                   |
+| `pagesDir`      | `string`                    | `'./src/pages'`                | Pages directory                                                                                                                                                                                                                                                                                                                                          |
+| `keepHome`      | `boolean`                   | `false`                        | Whether to keep the `home` page (disables the automatic conversion to `/`)                                                                                                                                                                                                                                                                               |
+| `keepRoot`      | `boolean`                   | `false`                        | Whether to keep the `__root__` page. **Deprecated** — only exists to control the deprecated `__root__` behavior and will be removed with it                                                                                                                                                                                                              |
+| `lazy`          | `boolean`                   | `true`                         | Whether to enable lazy loading (React only)                                                                                                                                                                                                                                                                                                              |
+| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | Page config file pattern                                                                                                                                                                                                                                                                                                                                 |
+| `log`           | `false \| 'tree' \| 'json'` | `false`                        | Print a route preview to the console. **Deprecated** — use `preset: log.tree` / `log.json` instead (printed only when the route structure changes)                                                                                                                                                                                                       |
+| `injectTypes`   | `boolean`                   | `true`                         | Whether to inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to leave your source files completely untouched                                                                                                                                                                                                   |
+| `typesDir`      | `string`                    | `undefined` (auto-detect)      | Directory for type files (project-root relative): both `vite-env.d.ts` and `onoxm-auto-router.d.ts` are written here. An explicit setting wins; when omitted, the plugin searches upward from `pagesDir` for the nearest `vite-env.d.ts`, falls back to `src/`, and lands on the project root when there is no `src/`. Must stay inside the project root |
+| `preset`        | `Preset \| Preset[]`        | `undefined`                    | Emit files from the generated route metadata; see [preset Output](/en/reference/preset)                                                                                                                                                                                                                                                                  |
+
+## Framework entry points
+
+The three entries export the same plugin; only the default framework differs:
+
+```ts
+import autoRouter from '@onoxm/vite-plugin-auto-router/react' // same as framework: 'react'
+import autoRouter from '@onoxm/vite-plugin-auto-router/vue' // same as framework: 'vue'
+import autoRouter from '@onoxm/vite-plugin-auto-router' // requires an explicit framework
+```
+
+## `log` (deprecated)
+
+`log` only controls whether a route preview is printed to the console:
+
+- `false` (default): no output;
+- `'tree'`: prints a readable route tree, the component list, config imports, and the target file path;
+- `'json'`: prints formatted (2-space indented) JSON that can be read directly in the console, parsed by tooling, or piped.
+
+```ts
+autoRouter({ log: 'tree' })
+autoRouter({ log: 'json' })
+```
+
+::: warning Use a preset instead
+Prefer the built-in log presets `preset: log.tree` / `log.json`: the output is identical, but they print only when the route structure changes, so pure component content edits do not spam the console.
+
+```ts
+import { log } from '@onoxm/vite-plugin-auto-router/log'
+import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
+
+export default defineConfig({
+  plugins: [onoAutoRouter({ preset: log.tree })]
+})
+```
+
+The old `log` option keeps its "print on every generation" behavior unchanged and is only marked deprecated. Passing `log` together with a log preset, or passing two log presets, throws.
+:::
+
+## `preset`
+
+`preset` turns the generated route metadata into files you own — route manifests, navigation data, type declarations, and more. Arrays run in order; **an empty array is equivalent to omitting it**, creating no runners.
+
+```ts
+import type { PresetContext } from '@onoxm/vite-plugin-auto-router/preset'
+
+const routeManifest = ({ routes }: PresetContext) => ({
+  files: [
+    {
+      path: 'src/config/routes.json',
+      content: JSON.stringify(routes, null, 2)
+    }
+  ]
+})
+
+export default defineConfig({
+  plugins: [autoRouter({ preset: routeManifest })]
+})
+```
+
+For the full contract, see [preset Output](/en/reference/preset).
+
+## `typesDir`
+
+The types directory determines two things: where `vite-env.d.ts` is injected and where enhancement packages generate `onoxm-auto-router.d.ts`.
+
+Resolution order:
+
+1. **An explicit `typesDir` wins**: when set, only that directory is used and detection is skipped; a path outside the project root throws immediately.
+2. When omitted, the plugin searches upward from `pagesDir` for the nearest `vite-env.d.ts` (e.g. `src/renderer/pages` hits `src/renderer/vite-env.d.ts` first).
+3. If nothing is found upward, it falls back to `src/vite-env.d.ts`, then the root `vite-env.d.ts`.
+4. If neither exists: create `src/vite-env.d.ts` when a `src/` directory exists, otherwise create `vite-env.d.ts` at the project root.
+
+For the injection rules and the full comparison with `typesDir`, see [Virtual Modules and Type Injection](/en/reference/virtual-modules#type-injection-rules).

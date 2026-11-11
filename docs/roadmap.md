@@ -2,7 +2,7 @@
 
 > 记录已规划、尚未实现的功能。按 minor 版本分组，只写「做什么、为什么、怎么做、验收标准」与待决策项，不写排期。
 > **已完成的内容不进本文档**：对外行为变化写 `packages/plugin/CHANGELOG.md`，内部改动与验证写 `docs/plugin-optimization.md`，现状基线写 `docs/project-summary.md`。
-> 最近更新：2026-11-01
+> 最近更新：2026-11-11
 
 ## 版本基线
 
@@ -67,7 +67,7 @@ navigate(-1) {/* 数字重载保留 */}
   - `Link`：`to` 收窄为三形态联合；运行时把对象形态经 `resolveTarget` 编译成字符串后交给 react-router 原组件。**基于 `NavLink`** —— 不单独导出 `NavLink`，active 能力（`end` / `caseSensitive` / `className`·`style` 函数 / render-prop `children`）直接并入 `Link`
   - `Navigate`：与 `Link` 同一套 `to` 收窄，供声明式跳转
   - `useNavigate`：同上，并保留 `(delta: number)` 重载
-  - 不在 0.12.0：`useParams`（见「待决策」）
+  - 不在 0.12.0：`useParams` —— 方案已定、排入 0.12.x（见「待决策 · 后续增量」）
 - **产物**：一份类型文件 + 一条虚拟模块通道，内容同源（都是「路由元信息」：最终路径模式 + 参数映射 + 路由名）：
   - `onoxm-auto-router.d.ts` —— **类型**，只给 TS 看，写在 `PresetContext.typesDir`（插件选项 `typesDir` 显式优先；未配置时取从 `pagesDir` 向上探测到的 `vite-env.d.ts` 所在目录，Vite 模板为 `src`），自动落在 `tsconfig.include` 内
   - `virtual:onoxm-auto-router/meta` —— **运行时数据**，由主插件在 `resolveId` / `load` 中提供，供增强包的 `resolveTarget` 解析对象形态；dev 与 build 走同一条通道，不落盘、用户零配置
@@ -472,9 +472,15 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - **逃生口的强度（原第 2 条，已定）**：`to` 的联合里**保留** `string` 宽分支（`StaticPathUnion | (string & {})`）。保留 → 外部链接、模板拼接都能过，但字符串形态的拼写检查只对字面量收窄；收紧 → 拼写检查最强，但会拒掉合法用法。「只加类型、不改写法」优先，代价已写进 README。⚠️ 注意不能写成裸 `string | ...`：裸 `string` 会归并掉字面量，补全随之消失（`LiteralUnion` 模式的意义就在这里）
 - **Vue 不支持分组布局，生成期直接报错（2026-11-01 拍板）**：vue-router 要求每条记录都有 `path`，不占段容器只能写空串；但**顶层**的 `''` 会被归一化成 `/` 并压过首页路由（实测：`resolve('/')` 命中容器、默认子路由不渲染）。而「不占段布局」要求目录路径的每一段都是分组（`isPathlessLayoutDir`），只要出现真实目录段就不再是这种容器 —— 即容器**必然**落在顶层、没有父路由可挂。React 的 pathless layout 不占用任何 URL，不受影响。选择「生成期报错 + 出口（布局配置写显式 `path`，或把壳放进真实目录如 `user/__layout__.vue`）」，不选「静默丢布局」也不选「造合成根路由」（合成根没有组件，会把整棵树 `matched[0]` 打空）。demo 因此删掉了 `(marketing)/__layout__.vue`，分组只演示「分组 + 页面」
 
-后续增量（不在 0.12.0）：
+后续增量（**已排入 0.12.x**，不在 0.12.0）：
 
-1. **`useParams`**：它是 React 侧少数能做到「按当前路由推导参数类型」的入口，但需与页面配置、路由元信息打通，排在 0.12.x 之后
+1. **`useParams`（2026-11-06 定方案）**：React 侧唯一能做到「按当前路由推导参数类型」的入口 —— 原生 `useParams()` 返回 `Readonly<Params>`（字符串索引），与 `patterns` / `RouteRegistry` 完全无关，这正是增强包要补的缺口。
+   - **API**：`useParams<P extends keyof PatternMap & string = never>()`，返回 `[P] extends [never] ? Readonly<Params> : PatternMap[P]`。不传泛型时**完全等同** react-router 原生（可 drop-in 替换，既有代码不受影响）；传模式字面量时得到精确参数对象，多写或拼错的 key 直接编译报错
+   - **为什么是显式泛型而不是自动推导**：类型系统看不到运行时路由，hook 的返回类型无法由「当前 location」反向推出。唯一替代是「页面配置里声明 schema、由生成件把它绑到组件」，会侵入页面配置格式，代价大于收益 → 不做
+   - **运行时取值**：用 `meta.patterns` 把模式转成 `:id` 形式后按序 `matchPath(location.pathname)`，命中即返回该模式的 `params`；未命中（404 / `*` / pathless 容器）返回 `{}`，**不抛异常**
+   - **Vue 侧**：同样导出 `useParams<'/user/[id]'>()` —— `useRoute()` 不接泛型，`.params` 只会退化成 `RouteNamedMap` 的联合，需内部取 `matched` 的 name 再按该 name 收窄；`RouteNamedMap` 已带参数类型，无需额外生成
+   - **值类型保持 `string`**：路径参数运行时就是字符串。`{ id: number }` 这类解析（参数 schema + 与 `Link` / `resolveTarget` 的序列化规则配对）属于更大的设计，**不在本项范围**
+   - **验收**：① `useParams<'/user/[id]'>().id` 为 `string`、`.idx` 编译报错；② `useParams()` 与原生同型可互换；③ 404 / pathless 容器返回 `{}`；④ 两侧单测覆盖，错误信息中文
 
 已定（命名，2026-10-03）：
 
@@ -701,7 +707,7 @@ const routes = patchRoutes({
 
 # 0.12.x 动工现状与待办（截至 2026-11-01）
 
-包结构、两侧增强点、生成件、示例 app 与中英 README 均已落地；**剩下的只有发布动作**（见「发布与 changesets」），外加一项明确不在 0.12.0 的后续增量（`useParams`，见「待决策」）。
+包结构、两侧增强点、生成件、示例 app 与中英 README 均已落地；0.12.0 **剩下的只有发布动作**（见「发布与 changesets」）。另有一项已定方案、排入 0.12.x 的增量：`useParams`（见「待决策 · 后续增量」）。
 
 ## 已完成 / 已定案
 
