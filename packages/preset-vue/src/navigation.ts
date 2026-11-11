@@ -18,3 +18,4 @@ export type {
   RouteTargetLike,
   RouteTargetObject
 } from './resolve-target'
+export { useParams } from './use-params'

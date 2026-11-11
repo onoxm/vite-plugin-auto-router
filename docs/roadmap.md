@@ -67,7 +67,7 @@ navigate(-1) {/* 数字重载保留 */}
   - `Link`：`to` 收窄为三形态联合；运行时把对象形态经 `resolveTarget` 编译成字符串后交给 react-router 原组件。**基于 `NavLink`** —— 不单独导出 `NavLink`，active 能力（`end` / `caseSensitive` / `className`·`style` 函数 / render-prop `children`）直接并入 `Link`
   - `Navigate`：与 `Link` 同一套 `to` 收窄，供声明式跳转
   - `useNavigate`：同上，并保留 `(delta: number)` 重载
-  - 不在 0.12.0：`useParams` —— 方案已定、排入 0.12.x（见「待决策 · 后续增量」）
+  - 不在 0.12.0：`useParams` —— 已在增强包 `0.2.0` 落地，见「待决策 · 后续增量」
 - **产物**：一份类型文件 + 一条虚拟模块通道，内容同源（都是「路由元信息」：最终路径模式 + 参数映射 + 路由名）：
   - `onoxm-auto-router.d.ts` —— **类型**，只给 TS 看，写在 `PresetContext.typesDir`（插件选项 `typesDir` 显式优先；未配置时取从 `pagesDir` 向上探测到的 `vite-env.d.ts` 所在目录，Vite 模板为 `src`），自动落在 `tsconfig.include` 内
   - `virtual:onoxm-auto-router/meta` —— **运行时数据**，由主插件在 `resolveId` / `load` 中提供，供增强包的 `resolveTarget` 解析对象形态；dev 与 build 走同一条通道，不落盘、用户零配置
@@ -412,7 +412,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 需要落实的三点：
 
 - 生成件要为每条路由产出一个 `RouteRecordInfo<name, path, paramsRaw, params, childrenNames>` 五元组，其中 `path` 用 vue-router 的 `:id` 语法（转换规则见「实现要点 · 生成期」）
-- **`TypesConfig` 标着 `@internal` 与 "ONLY FOR INTERNAL USAGE"**，且官方把类型化路由标为**实验性（4.4.0+）** —— 版本变动可能破坏生成件。对策：把 `vue-router` 的 peer 范围收紧到实际验证过的 minor，生成件里带版本提示；**必须实测 `apps/vue-test` 后再定稿**
+- **`TypesConfig` 标着 `@internal` 与 "ONLY FOR INTERNAL USAGE"**，且官方把类型化路由标为**实验性（4.4.0+）** —— 版本变动可能破坏生成件。对策：把 `vue-router` 的 peer 范围收紧到实际验证过的 minor，生成件头部写明产出包名（**2026-11-11 决定不写版本号**：生成件随源码提交，写版本会让每次升版都产生一次纯噪声 diff）；**必须实测 `apps/vue-test` 后再定稿**
 - 官方文档自己给了 TIP：「这种方式繁琐且容易出错，强烈推荐用 unplugin-vue-router 自动生成」—— **本插件正是那个「生成方」**。一个约定式路由插件天然就是 `RouteNamedMap` 的生产者，这让 Vue 侧方案顺理成章，而不是绕路。**只是这个「生成方」的落点是增强包 `@onoxm/auto-router-preset-vue`，不是主包**
 - **Vue 增强包与 React 增强包同形**：都实现同一个 `preset` 契约、都只做「接收元信息 → 编译成生成件 → 交回文件与 reference 行」，区别只在产物（Vue 为 `.d.ts` + 可选的 `/navigation` 薄壳，React 为 `.d.ts` + 运行时组件，两者的运行时数据都来自主包的 meta 虚拟模块）。这样主包只需认识**一个**结构，两侧差异全部落在增强包内部
 
@@ -446,7 +446,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 ## 风险与依赖
 
 - **强依赖类型声明链修复**：`plugin-optimization.md` P0-1（dts `include` 漏 `core` / `parser` / `utils`，导致消费端符号退化为 `any`）必须先修，否则类型安全功能在消费端形同虚设。
-- **Vue 侧挂在上游的实验性接口上**：`TypesConfig` 标着 `@internal`，类型化路由官方标为实验性（4.4.0+）。生成件的稳定性取决于 vue-router 的版本策略 —— 收紧 peer 范围、生成件带版本提示、并在 CI 里用 `apps/vue-test` 锁住实际行为。
+- **Vue 侧挂在上游的实验性接口上**：`TypesConfig` 标着 `@internal`，类型化路由官方标为实验性（4.4.0+）。生成件的稳定性取决于 vue-router 的版本策略 —— 收紧 peer 范围、生成件头部写明产出包名、并在 CI 里用 `apps/vue-test` 锁住实际行为。
 - **Vue 侧依赖 Volar / `vue-tsc`**：模板补全只在 TS 管辖的项目里生效，纯 JS 项目拿不到。这是能力边界而非缺陷，需在 README 讲明。
 - **`resolveTarget` 与 `patterns` 漂移**：React 侧的运行时解析与生成期的类型产物必须同源。一旦漂移，症状是「编译期通过、运行时 404」—— 最隐蔽的失败模式。对策：解析器与生成期共用同一份元信息，并加「给定元信息 → 解析结果」的单测。
 - **测试成本**：类型测试需要引入新的工具链与断言写法，是本次的主要额外开销。
@@ -459,7 +459,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
   - 最接近的对照物是 **Next.js 的 typed routes**（它确实校验路径字符串）；TanStack Router 则是「补全体验接近、但用法需改写」。
 - **与 React Router 7 类型体系的耦合**：`Link` / `useNavigate` 的类型签名版本间可能变动 → 收紧 `react-router` 的 peer 范围，责任落在 **React 增强包**上。
 - **契约类型暂住在主包（C1 的代价）**：`preset` 的接口与 `RouteMeta` 形状定义在主包的类型出口里，而主包的 `core/` 类型**正在变动**（0.11.x 就在改路径解析）。风险是「内部类型换个地方漂移」。对策：该出口标注为**暂住**、不写进稳定 API 承诺；两个增强包对主包锁同 minor；若 0.13.x 出现第三个消费方，按 C3 抽独立契约包。
-- **增强包与主包的版本耦合**：增强包消费的是主包产出的元信息**形状**，不是稳定公开 API。主包 minor 内改一次元信息字段，两个增强包可能同时失配 —— 症状是「类型生成成功但补全全错」或运行时 `resolveTarget` 解错。对策：锁同 minor + 在生成件里写版本提示 + 用 `apps/*` 各锁一条端到端断言。
+- **增强包与主包的版本耦合**：增强包消费的是主包产出的元信息**形状**，不是稳定公开 API。主包 minor 内改一次元信息字段，两个增强包可能同时失配 —— 症状是「类型生成成功但补全全错」或运行时 `resolveTarget` 解错。对策：锁同 minor + 生成件头部写明产出包名（不写版本号，否则每次升版都产生纯噪声 diff）+ 用 `apps/*` 各锁一条端到端断言。
 - **`preset` 未传时的静默降级**：这是本方案唯一残留的「静默」风险 —— 用户装了增强包但忘了把 `preset` 传给插件，`Link` 会退化成宽类型（补全没了但不报错）。对策：增强包在模块加载时无法感知，但**主插件可以在检测到「项目装了增强包、却没有传 `preset`」时打一行提示**（类似 P5 的口径：失败要可观测）。**已落地（2026-10-31）**：`createPlugin` 的 `configResolved` 读项目 `package.json` 的四个依赖字段（`dependencies` / `devDependencies` / `optionalDependencies` / `peerDependencies`），命中对应框架的增强包且 `preset` 未传（`undefined` 与 `[]` 都算）时 `warn` 一行，指引补 `preset`；不改变任何运行时行为。
 - **`generationParams` 是模块级变量**（`createPlugin.ts` 的 `let generationParams`）：多个插件实例会互相覆盖。`preset` 是新入口，**不要挂到那个状态上**，要从 `createPlugin` 的闭包走。
 
@@ -472,15 +472,15 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - **逃生口的强度（原第 2 条，已定）**：`to` 的联合里**保留** `string` 宽分支（`StaticPathUnion | (string & {})`）。保留 → 外部链接、模板拼接都能过，但字符串形态的拼写检查只对字面量收窄；收紧 → 拼写检查最强，但会拒掉合法用法。「只加类型、不改写法」优先，代价已写进 README。⚠️ 注意不能写成裸 `string | ...`：裸 `string` 会归并掉字面量，补全随之消失（`LiteralUnion` 模式的意义就在这里）
 - **Vue 不支持分组布局，生成期直接报错（2026-11-01 拍板）**：vue-router 要求每条记录都有 `path`，不占段容器只能写空串；但**顶层**的 `''` 会被归一化成 `/` 并压过首页路由（实测：`resolve('/')` 命中容器、默认子路由不渲染）。而「不占段布局」要求目录路径的每一段都是分组（`isPathlessLayoutDir`），只要出现真实目录段就不再是这种容器 —— 即容器**必然**落在顶层、没有父路由可挂。React 的 pathless layout 不占用任何 URL，不受影响。选择「生成期报错 + 出口（布局配置写显式 `path`，或把壳放进真实目录如 `user/__layout__.vue`）」，不选「静默丢布局」也不选「造合成根路由」（合成根没有组件，会把整棵树 `matched[0]` 打空）。demo 因此删掉了 `(marketing)/__layout__.vue`，分组只演示「分组 + 页面」
 
-后续增量（**已排入 0.12.x**，不在 0.12.0）：
+后续增量（**已落地于增强包 `0.2.0`**）：
 
-1. **`useParams`（2026-11-06 定方案）**：React 侧唯一能做到「按当前路由推导参数类型」的入口 —— 原生 `useParams()` 返回 `Readonly<Params>`（字符串索引），与 `patterns` / `RouteRegistry` 完全无关，这正是增强包要补的缺口。
-   - **API**：`useParams<P extends keyof PatternMap & string = never>()`，返回 `[P] extends [never] ? Readonly<Params> : PatternMap[P]`。不传泛型时**完全等同** react-router 原生（可 drop-in 替换，既有代码不受影响）；传模式字面量时得到精确参数对象，多写或拼错的 key 直接编译报错
-   - **为什么是显式泛型而不是自动推导**：类型系统看不到运行时路由，hook 的返回类型无法由「当前 location」反向推出。唯一替代是「页面配置里声明 schema、由生成件把它绑到组件」，会侵入页面配置格式，代价大于收益 → 不做
-   - **运行时取值**：用 `meta.patterns` 把模式转成 `:id` 形式后按序 `matchPath(location.pathname)`，命中即返回该模式的 `params`；未命中（404 / `*` / pathless 容器）返回 `{}`，**不抛异常**
-   - **Vue 侧**：同样导出 `useParams<'/user/[id]'>()` —— `useRoute()` 不接泛型，`.params` 只会退化成 `RouteNamedMap` 的联合，需内部取 `matched` 的 name 再按该 name 收窄；`RouteNamedMap` 已带参数类型，无需额外生成
+1. **`useParams`（2026-11-06 定方案，2026-11-11 落地）**：原生 API 做不到「按当前路由推导参数类型」—— React 的 `useParams()` 返回 `Readonly<Params>`（字符串索引），Vue 不带泛型的 `useRoute().params` 是全部路由参数的并集，二者都与 `patterns` / `RouteNamedMap` 无关。这正是增强包要补的缺口。
+   - **API**：两侧同名 `useParams<P extends keyof PatternMap & string = never>()`，返回 `[P] extends [never] ? <原生类型> : PatternMap[P]`。React 默认 `Readonly<Params>`、Vue 默认 `RouteParamsGeneric` —— 不传泛型时与各自原生完全同型（可直接替换原生写法，既有代码不受影响）；传模式字面量时得到精确参数对象，多写或拼错的 key 直接编译报错
+   - **为什么是显式泛型而不是自动推导**：类型系统看不到运行中的 location，返回类型无法由「当前 URL」反推。唯一替代是「页面配置里声明 schema、由生成件把它绑到组件」，会侵入页面配置格式，代价大于收益 → 不做
+   - **运行时零逻辑（与原方案的偏差，2026-11-11）**：原计划用 `meta.patterns` 转成 `:id` 后按序 `matchPath(location.pathname)`。实测后否决：① 模式顺序即目录遍历顺序，`/user/[id]` 与 `/user/new` 这类静态/动态并存时**前者可能先命中**，与路由器的优先级规则不一致；② `matchPath` 无论如何都校验不了泛型 `P`（类型参数运行时被擦除），收益为零。改为直接转交框架：React 调原生 `useParams()`、Vue 返回 `route.params` —— 借用路由器自己的匹配结果（含父路由继承的参数），「未命中返回空对象、不抛异常」天然成立
+   - **Vue 侧的偏差**：不需要内部的 `matched` → name 查找，`route.params` 本身就是合并后的结果且保持响应式；`PatternMap` 在 Vue 侧同样由生成件提供，因此两侧模式键语法一致（都用 `[id]`，不是路由名）
    - **值类型保持 `string`**：路径参数运行时就是字符串。`{ id: number }` 这类解析（参数 schema + 与 `Link` / `resolveTarget` 的序列化规则配对）属于更大的设计，**不在本项范围**
-   - **验收**：① `useParams<'/user/[id]'>().id` 为 `string`、`.idx` 编译报错；② `useParams()` 与原生同型可互换；③ 404 / pathless 容器返回 `{}`；④ 两侧单测覆盖，错误信息中文
+   - **验收**：① `useParams<'/user/[id]/[uid]'>().id` 为 `string`、`.idx` 编译报错；② `useParams()` 与原生同型可互换；③ 未匹配场景不抛异常（由框架保证）。①② 用两个 demo app 的 `tsc -b` / `vue-tsc -b` 配合 `@ts-expect-error` 探针验证（探针验证后已移除）。⚠️ 仍缺**常驻**的类型测试（曾计划在此项内解决，实际未做），与「类型测试进 CI」一并推迟
 
 已定（命名，2026-10-03）：
 
@@ -705,14 +705,14 @@ const routes = patchRoutes({
 
 ---
 
-# 0.12.x 动工现状与待办（截至 2026-11-01）
+# 0.12.x 动工现状与待办（截至 2026-11-11）
 
-包结构、两侧增强点、生成件、示例 app 与中英 README 均已落地；0.12.0 **剩下的只有发布动作**（见「发布与 changesets」）。另有一项已定方案、排入 0.12.x 的增量：`useParams`（见「待决策 · 后续增量」）。
+包结构、两侧增强点、生成件、示例 app 与中英 README 均已落地，0.12.0 与增强包 0.1.0 已发布（见「发布与 changesets」）。其后补的一项增量：`useParams`（增强包 `0.2.0`，见「待决策 · 后续增量」）。
 
 ## 已完成 / 已定案
 
 - `packages/preset-react/`、`packages/preset-vue/` 已建，包名 `@onoxm/auto-router-preset-react` / `-vue` 与定案一致
-- **公开面已收口（2026-11-01）**：两个增强包都只有 `.`（`preset`，Node 安全）与 `./navigation`（运行时）两个入口。React 侧导出 `Link`（**基于 `NavLink`** —— 不单独导出 `NavLink`，`end` / `caseSensitive` / `className`·`style` 函数 / render-prop `children` 直接并入）、`Navigate`、`useNavigate`；Vue 侧导出 `Link` 薄壳与 `useNavigate`
+- **公开面已收口（2026-11-01，`useParams` 于 2026-11-11 补入）**：两个增强包都只有 `.`（`preset`，Node 安全）与 `./navigation`（运行时）两个入口。React 侧导出 `Link`（**基于 `NavLink`** —— 不单独导出 `NavLink`，`end` / `caseSensitive` / `className`·`style` 函数 / render-prop `children` 直接并入）、`Navigate`、`useNavigate`、`useParams`；Vue 侧导出 `Link` 薄壳、`useNavigate` 与 `useParams`
 - **`to` 形态两侧一致**：字符串 / `{ path, params }` / `{ name, params }` 三形态都带补全与参数级校验；原生对象（`{ pathname, search, hash }`）与 `navigate(-1)` 数字重载原样透传。字符串形态用 `StaticPathUnion | (string & {})` —— 保留逃生口，同时字面量补全仍然存在
 - **`preset` 未传可观测（P0，2026-11-01）**：`configResolved` 读项目 `package.json` 的四个依赖字段，装了对应框架的增强包却没传 `preset` 时打一行 warn（见「风险与依赖」）
 - **生成件不参与格式化（P0，2026-11-01）**：`oxfmt.config.ts` 的 `ignorePatterns` 已排除 `**/onoxm-auto-router.d.ts`；两个增强包 README（中英）提示加入各自格式化工具的忽略列表。生成件仍随源码提交，构建后不再产生无意义 diff
@@ -722,7 +722,7 @@ const routes = patchRoutes({
 
 ## 发布与 changesets（0.12.x 起三个包同批发版）
 
-- **0.12.0 的发布门槛（2026-10-21 定）**：主包必须与 `@onoxm/auto-router-preset-react` / `-vue` **同批发布**。因此 0.12.0 不能在两个增强包有产物之前发布。固定步骤：实现两个包 → 补齐 peer 依赖与版本 → 从 `ignore` 移除两者 → 各补一份 changeset → `changeset version` → 同一次 `changeset publish`。只发主包视为违规。**当前状态（2026-11-01）**：两个包已实现并导出 `preset`，版本保持 `0.0.0`，`ignore` 已清空，各有一份 `minor` changeset，发布前置（`prepublishOnly`）已补齐 —— 只待 `changeset version` 与同批发布。
+- **0.12.0 的发布门槛（2026-10-21 定）**：主包必须与 `@onoxm/auto-router-preset-react` / `-vue` **同批发布**。因此 0.12.0 不能在两个增强包有产物之前发布。固定步骤：实现两个包 → 补齐 peer 依赖与版本 → 从 `ignore` 移除两者 → 各补一份 changeset → `changeset version` → 同一次 `changeset publish`。只发主包视为违规。**当前状态（2026-11-11）**：主包 `0.12.0`、两个增强包 `0.1.0` 已同批发布；其后 `useParams` 以 `minor` changeset 计入增强包 `0.2.0`（待发）。
 - **版本策略（2026-10-23 定）**：两个增强包在 0.x 期间**独立演进**，首个版本为 `0.1.0`（`0.0.0` + `minor`），不跟随主包的 `0.12.0`；到 `1.0` 后才与主包版本同步。因此 `package.json` 保持 `0.0.0`，不要预先写成 `0.1.0` 或 `0.12.0`（会被再次 bump）。由于 peer 范围 `>=0.12.0 <1.0.0` 覆盖整个主包 0.x，`updateInternalDependencies: "patch"` **不会**在主包 patch/minor 时连带升增强包，无需改动 `.changeset/config.json`。
 
 多包之后发布规则变了，动工前先定这几条（语义按仓库当前实际核对：`.changeset/config.json` 的 `updateInternalDependencies: "patch"`，以及 `@changesets/config@4.0.0` 与 `@changesets/get-dependents-graph` 的实现）：

@@ -4,7 +4,7 @@ import { defineConfig } from 'vitepress'
  * GitHub Pages 的项目站点部署在 `https://<user>.github.io/<repo>/` 下，
  * 因此 base 必须与仓库名一致。仓库改名时这里要同步。
  */
-const base = '/ono-auto-router/'
+const base = '/vite-plugin-auto-router/'
 
 const zhSidebar = [
   {

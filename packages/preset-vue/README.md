@@ -1,20 +1,20 @@
 # @onoxm/auto-router-preset-vue
 
-Typed route augmentation for [`@onoxm/vite-plugin-auto-router`](../plugin/README.md) on Vue.
+Typed route augmentation for [`@onoxm/vite-plugin-auto-router`](../plugin/README.md) on Vue: it generates the typed route table for `vue-router`, so `RouterLink`, `useRoute` and the package's own `Link`, `useNavigate`, `useParams` get path and param completion in both templates and scripts.
 
 English | [中文](./README.zh-CN.md)
 
-## ✨ Features
+📖 **Full documentation: https://onoxm.github.io/vite-plugin-auto-router/en/guide/typed-navigation**
 
-- Exports `preset`, passed directly to the plugin's `preset` option (Node-safe root entry)
-- Generates `<typesDir>/onoxm-auto-router.d.ts` (next to `vite-env.d.ts`):
-  - A `vue-router` module augmentation — `TypesConfig.RouteNamedMap` — with one `RouteRecordInfo<Name, Path, ParamRaw, ParamNormalized>` per named route, enabling typed paths and params in `RouterLink`, `useRoute`, `useRouter` and friends
-  - A `RouteRegistry` augmentation consumed by the `/navigation` runtime entry
-  - Route syntax `[id]` is converted back to vue-router's `:id`; routes without params use `Record<never, never>`
-- Runtime entry `@onoxm/auto-router-preset-vue/navigation`: typed `Link` / `useNavigate`
-  - `Link` is a **thin wrapper** over `RouterLink`: every prop except `to`, plus `v-slot` / `custom` slots, `replace` / `state`, etc., is forwarded untouched. Its props and slot types mirror `RouterLink` (`active-class`, `exact-active-class`, `aria-current-value`, `isActive`, `isExactActive`, ...), so templates get the same completion and checks
-  - `to` additionally accepts the project's own `[id]` path pattern + `params`; native strings and `{ path }` / `{ name }` keep working as before
-- Runs only when route metadata changes — editing page contents does not rewrite the file
+## ✨ What you get
+
+- Generates `<typesDir>/onoxm-auto-router.d.ts` (next to `vite-env.d.ts` by default):
+  - Augments `vue-router`'s `TypesConfig.RouteNamedMap` with one `RouteRecordInfo` per named route, enabling typed `RouterLink` / `useRoute` / `useRouter`
+  - Augments this package's `RouteRegistry` for the `/navigation` entry
+  - The public `[id]` path syntax is converted back to vue-router's `:id`
+- Runtime entry `@onoxm/auto-router-preset-vue/navigation`: `Link`, `useNavigate`, `useParams`, `resolveTarget`
+- `Link` is a **thin wrapper** over `RouterLink`: every prop except `to`, plus `v-slot` / `custom` slots and `replace` / `state`, is forwarded untouched with the full native types
+- The generated file is rewritten only when route metadata changes — editing page contents does not trigger it
 
 ## 🚀 Installation
 
@@ -22,9 +22,9 @@ English | [中文](./README.zh-CN.md)
 npm install -D @onoxm/auto-router-preset-vue
 ```
 
-Requires `@onoxm/vite-plugin-auto-router@>=0.12.0` and `vue-router@>=4.4.0` (typed routes).
+Requires `@onoxm/vite-plugin-auto-router@>=0.12.0` and `vue-router@>=4.4.0` (typed routes landed in 4.4).
 
-## 🔧 Usage
+## 🔧 Register
 
 ```ts
 import { preset } from '@onoxm/auto-router-preset-vue'
@@ -36,19 +36,11 @@ export default defineConfig({
 })
 ```
 
-Pass it alone (`preset: preset` is shorthand for naming the import `preset`) or combine it with other presets, e.g. the built-in log preview:
+It can sit alongside other presets, e.g. the built-in log preview: `onoAutoRouter({ preset: [preset, log.tree] })`.
 
-```ts
-import { log } from '@onoxm/vite-plugin-auto-router/log'
+> `preset` **is the function itself** — pass the reference; calling `preset()` makes the runner skip it.
 
-export default defineConfig({
-  plugins: [onoAutoRouter({ preset: [preset, log.tree] })]
-})
-```
-
-Do not call it as a function — `preset` **is** the function.
-
-### Typed navigation
+## 🧭 Usage
 
 ```vue
 <script setup lang="ts">
@@ -58,36 +50,45 @@ Do not call it as a function — `preset` **is** the function.
 </script>
 
 <template>
-  <!-- string form: identical to native RouterLink -->
+  <!-- String form behaves exactly like native RouterLink -->
   <Link to="/about">about</Link>
 
-  <!-- project pattern: params keys come from the generated types -->
+  <!-- The project's own [id] pattern: params are derived and checked -->
   <Link :to="{ path: '/user/[userId]', params: { userId: '42' } }">user</Link>
 
-  <!-- native name form passes through; derived names resolve to a concrete path -->
+  <!-- Native name form is forwarded untouched -->
   <Link :to="{ name: 'userDetail', params: { userId: '42' } }">user</Link>
 
   <button @click="navigate('/pricing')">pricing</button>
 </template>
 ```
 
-The difference from the React preset is deliberate: vue-router already understands `{ name, params }`, so nothing is compiled here. Only **derived names** (default = the path, with no real `name` field at runtime) are resolved through the plugin's `virtual:onoxm-auto-router/meta`; explicit names differ from their path pattern and are handed to vue-router as-is.
+Narrowing params:
 
-String-path completions come from vue-router's own typed routes (candidates built from the generated `RouteNamedMap`, with `:id` for dynamic segments). The project's `[id]` syntax only exists in the object form, since a string has no `params` to fill — listing it would only lead to literal paths that cannot match.
+```ts
+// Without a type argument it returns the native RouteParamsGeneric
+const { userId } = useParams<'/user/[userId]'>()
+```
 
-`string` passes through untouched (external links, runtime-built URLs). `{ name }` is narrowed to the names in the generated `RouteNamedMap`, and `params` keys are checked. `{ path }` stays exactly as loose as native vue-router — `RouteLocationAsPathTyped` accepts any string, so a typo in a plain path only surfaces at runtime; the `[id]` pattern form adds autocompletion and `params` key checking, but a missing key is not caught by the type checker because vue-router itself treats `params` as optional (the runtime resolver throws instead). Every form still ends up as a `RouteLocationRaw` — `query` / `hash` / `replace` / `state` are preserved.
+`useParams` narrows by **path pattern** (the same `patterns` keys, `[id]` syntax), while `useRoute('/user/[userId]')` narrows by route **name**. Once `RouteNamedMap` is declared, calling `useRoute()` without an argument degrades to the union of all routes.
 
 ## 📄 Generated file
 
-- Written to the directory containing `vite-env.d.ts` (usually `src/`), so `tsconfig.include` already covers it and no `/// <reference path>` is needed
-- Falls back to the project root when no env file exists
-- Content is identical to the previous run when metadata is unchanged, so TypeScript / Vite are not re-triggered on save
-- Add it to your formatter's ignore list (e.g. `.prettierignore`) — it is generated output, and formatting it would produce a diff on every build
-- Commit it, or add it to `.gitignore` if you regenerate it before every type check
+- Written next to `vite-env.d.ts` (usually `src/`), which `tsconfig.include` already covers — no `/// <reference path>` needed; falls back to the project root when no env file exists
+- Before the file exists, `RouteRegistry` degrades to a wide type, so consumers still compile, just without completion
+- Add it to your formatter's ignore list and keep it under version control
+- `injectTypes: false` only stops the `vite-env.d.ts` rewrite; the generated file is still written
 
-## 📝 Notes
+## 📚 Documentation
 
-- Typed routes require `vue-router@>=4.4.0`; older versions still build, but the augmentation is ignored
-- Once `RouteNamedMap` is declared, `useRoute()` without arguments returns the **union of every route**, so `route.params` needs narrowing — pass the route name instead: `useRoute('/user/[id]')`
-- `vue-router` is an optional peer dependency — install it only if your app imports it
-- `injectTypes: false` only stops the plugin from editing `vite-env.d.ts`; the generated file is still written
+| Topic            | Link                                                                      |
+| ---------------- | ------------------------------------------------------------------------- |
+| Typed navigation | https://onoxm.github.io/vite-plugin-auto-router/en/guide/typed-navigation |
+| `preset` option  | https://onoxm.github.io/vite-plugin-auto-router/en/reference/preset       |
+| Types directory  | https://onoxm.github.io/vite-plugin-auto-router/en/reference/options      |
+| Changelog        | https://onoxm.github.io/vite-plugin-auto-router/en/changelog              |
+| Main package     | https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router              |
+
+## 📄 License
+
+MIT

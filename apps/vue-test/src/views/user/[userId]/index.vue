@@ -1,12 +1,12 @@
 <script setup lang="ts">
-  import { useRoute } from 'vue-router'
+  import { useParams } from '@onoxm/auto-router-preset-vue/navigation'
 
-  // 显式传入路由名：不带参数时 `params` 是全部路由的并集，无法直接取 `userId`
-  const { params } = useRoute('/user/[userId]')
+  // 泛型传路径模式：不带泛型时 `params` 是全部路由参数的并集，取具体键会报错
+  const { userId } = useParams<'/user/[userId]'>()
 </script>
 
 <template>
-  <h2>this is user {{ params.userId }} page</h2>
+  <h2>this is user {{ userId }} page</h2>
 </template>
 
 <style lang="scss" scoped></style>

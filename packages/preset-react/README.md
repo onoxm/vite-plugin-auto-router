@@ -1,22 +1,20 @@
 # @onoxm/auto-router-preset-react
 
-Typed route augmentation for [`@onoxm/vite-plugin-auto-router`](../plugin/README.md) on React.
+Typed route augmentation for [`@onoxm/vite-plugin-auto-router`](../plugin/README.md) on React: the generated route metadata is compiled into types, so paths and params of `Link`, `useNavigate` and `useParams` are checked at build time.
 
 English | [中文](./README.zh-CN.md)
 
-## ✨ Features
+📖 **Full documentation: https://onoxm.github.io/vite-plugin-auto-router/en/guide/typed-navigation**
 
-- Exports `preset`, passed directly to the plugin's `preset` option (Node-safe root entry)
-- Generates `<typesDir>/onoxm-auto-router.d.ts` (next to `vite-env.d.ts`) with a `RouteRegistry` module augmentation:
-  - `paths`: union of every navigable path; dynamic segments become template literal types (`` `/order/${string}` ``)
+## ✨ What you get
+
+- Generates `<typesDir>/onoxm-auto-router.d.ts` (next to `vite-env.d.ts` by default):
+  - `paths`: union of navigable paths, with dynamic segments as template literal types (e.g. `` `/order/${string}` ``)
   - `patterns`: path pattern → param name → param type
   - `names`: union of route names
-- Runtime entry `@onoxm/auto-router-preset-react/navigation`: typed `Link` / `Navigate` / `useNavigate`
-  - `to` accepts a plain string, `{ path, params }`, `{ name, params }`, or the native `{ pathname, search, hash }`
-  - Param keys come from the generated types; dynamic segments are resolved at runtime through the plugin's `virtual:onoxm-auto-router/meta`
-  - `Link` is built on the native `NavLink`: `end`, `caseSensitive`, `className` / `style` functions, render-prop `children`, and the `active` / `aria-current` behavior are all kept — no separate `NavLink` export
-  - `Navigate` performs declarative redirects; `replace` / `state` / `relative` are forwarded untouched
-- Runs the preset only when route metadata changes — editing page contents does not rewrite the file
+- Runtime entry `@onoxm/auto-router-preset-react/navigation`: `Link`, `Navigate`, `useNavigate`, `useParams`, `resolveTarget`
+- `Link` is built on the native `NavLink`: `end`, `caseSensitive`, `className` / `style` functions, render-prop `children`, and the `active` / `aria-current` behavior are all preserved
+- The generated file is rewritten only when route metadata changes — editing page contents does not trigger it
 
 ## 🚀 Installation
 
@@ -26,7 +24,7 @@ npm install -D @onoxm/auto-router-preset-react
 
 Requires `@onoxm/vite-plugin-auto-router@>=0.12.0`.
 
-## 🔧 Usage
+## 🔧 Register
 
 ```ts
 import { preset } from '@onoxm/auto-router-preset-react'
@@ -38,19 +36,11 @@ export default defineConfig({
 })
 ```
 
-Pass it alone (`preset: preset` is shorthand for naming the import `preset`) or combine it with other presets, e.g. the built-in log preview:
+It can sit alongside other presets, e.g. the built-in log preview: `onoAutoRouter({ preset: [preset, log.tree] })`.
 
-```ts
-import { log } from '@onoxm/vite-plugin-auto-router/log'
+> `preset` **is the function itself** — pass the reference; calling `preset()` makes the runner skip it.
 
-export default defineConfig({
-  plugins: [onoAutoRouter({ preset: [preset, log.tree] })]
-})
-```
-
-Do not call it as a function — `preset` **is** the function.
-
-### Typed navigation
+## 🧭 Usage
 
 ```tsx
 import { Link, useNavigate } from '@onoxm/auto-router-preset-react/navigation'
@@ -59,20 +49,13 @@ export const Nav = () => {
   const navigate = useNavigate()
   return (
     <>
-      {/* string form: completions + template-literal dynamic segments */}
-      <Link to="/order/detail/42" />
+      {/* String form: static paths are completed; external and runtime URLs are not checked */}
+      <Link to="/about" />
 
-      {/* path form: params keys and types are derived from the pattern */}
+      {/* Path object: param keys and types are derived from the pattern */}
       <Link to={{ path: '/order/detail/[id]', params: { id: '42' } }} />
 
-      {/* active form: identical to the native NavLink */}
-      <Link
-        to="/order/detail/42"
-        end
-        className={({ isActive }) => (isActive ? 'active' : '')}
-      />
-
-      {/* name form: survives path refactors when `name` is set in config */}
+      {/* Named form: renaming a path does not affect it once a name is configured */}
       <button
         onClick={() => navigate({ name: 'orderDetail', params: { id } })}
       />
@@ -81,28 +64,32 @@ export const Nav = () => {
 }
 ```
 
-Declarative redirects accept the same forms:
+Narrowing params:
 
 ```tsx
-import { Navigate } from '@onoxm/auto-router-preset-react/navigation'
-;<Navigate to={{ path: '/order/detail/[id]', params: { id: '42' } }} replace />
+// Without a type argument it is exactly the native useParams()
+const { id } = useParams<'/lib/[id]'>()
 ```
 
-The string form offers **completions for static paths** (derived from the generated `patterns`, e.g. `/`, `/about`, `/lib`) while still accepting any string, so external links (`https://…`) and runtime-built URLs keep working. Dynamic routes (`[id]`) are intentionally absent from the string completions — use the `{ path, params }` or `{ name, params }` form for those. The `{ path }` form only accepts **known patterns** (the same list as `paths`); for a URL you assemble at runtime use the plain string or `{ pathname, search, hash }` form.
-
-The preset must be registered for the runtime entry to work: the route metadata it relies on is the same metadata the preset receives.
+The pattern must be passed explicitly, and keys use `[id]` syntax — the same as the generated `patterns`, not `:id`.
 
 ## 📄 Generated file
 
-- Written to the directory containing `vite-env.d.ts` (usually `src/`), so `tsconfig.include` already covers it and no `/// <reference path>` is needed
-- Falls back to the project root when no env file exists
-- Content is identical to the previous run when metadata is unchanged, so TypeScript / Vite are not re-triggered on save
-- Add it to your formatter's ignore list (e.g. `.prettierignore`) — it is generated output, and formatting it would produce a diff on every build
-- Commit it, or add it to `.gitignore` if you regenerate it before every type check
+- Written next to `vite-env.d.ts` (usually `src/`), which `tsconfig.include` already covers — no `/// <reference path>` needed; falls back to the project root when no env file exists
+- Before the file exists, `RouteRegistry` degrades to a wide type, so consumers still compile, just without completion
+- Add it to your formatter's ignore list and keep it under version control
+- `injectTypes: false` only stops the `vite-env.d.ts` rewrite; the generated file is still written
 
-## 📝 Notes
+## 📚 Documentation
 
-- The root entry has no runtime dependency; `./navigation` requires `react` and `react-router` (the latter is an optional peer — install it only if your app imports it)
-- `injectTypes: false` only stops the plugin from editing `vite-env.d.ts`; the generated file is still written
-- `RouteRegistry` falls back to a wide type until the file exists, so consumers never fail to compile — they just lose completions
-- Navigation by an explicit `name` in `{ name }` form falls back to a wide `params` type: explicit names are unrelated to path patterns, so param keys cannot be derived
+| Topic            | Link                                                                      |
+| ---------------- | ------------------------------------------------------------------------- |
+| Typed navigation | https://onoxm.github.io/vite-plugin-auto-router/en/guide/typed-navigation |
+| `preset` option  | https://onoxm.github.io/vite-plugin-auto-router/en/reference/preset       |
+| Types directory  | https://onoxm.github.io/vite-plugin-auto-router/en/reference/options      |
+| Changelog        | https://onoxm.github.io/vite-plugin-auto-router/en/changelog              |
+| Main package     | https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router              |
+
+## 📄 License
+
+MIT

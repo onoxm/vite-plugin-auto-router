@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import dts from 'vite-plugin-dts'
@@ -6,15 +5,7 @@ import dts from 'vite-plugin-dts'
 const resolvePath = (filePath: string) =>
   fileURLToPath(new URL(filePath, import.meta.url))
 
-/** 写进生成件头部的版本号，用于排查「增强包与主包版本不匹配」 */
-const { version } = JSON.parse(
-  readFileSync(resolvePath('./package.json'), 'utf-8')
-) as { version: string }
-
 export default defineConfig({
-  define: {
-    __ONOXM_PRESET_VERSION__: JSON.stringify(version)
-  },
   build: {
     outDir: 'dist',
     lib: {

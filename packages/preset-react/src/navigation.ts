@@ -21,3 +21,4 @@ export type {
   RouteQuery,
   RouteTargetLike
 } from './resolve-target'
+export { useParams } from './use-params'

@@ -1,6 +1,6 @@
 {
   "name": "@onoxm/auto-router-preset-vue",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": false,
   "description": "Typed routes for Vue Router, generated from your file-based routes by @onoxm/vite-plugin-auto-router",
   "keywords": [

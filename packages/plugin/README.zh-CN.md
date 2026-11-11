@@ -1,25 +1,20 @@
 # @onoxm/vite-plugin-auto-router
 
-一个用于自动生成 React 或 Vue 路由文件的 Vite 插件。
+一个用于自动生成 React 或 Vue 路由文件的 Vite 插件。按 `src/pages` 的目录结构生成路由树，路由通过虚拟模块在内存中提供，不写入磁盘。
 
-[English](https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router) | 中文
+[English](./README.md) | 中文
+
+📖 **完整文档：https://onoxm.github.io/vite-plugin-auto-router/**
 
 ## ✨ 特性
 
-- 自动生成路由配置，无需手动维护
-- 支持 React 和 Vue 双框架
-- 约定式路由，按目录结构自动映射
-- 支持动态路由 `[id]` 语法
-- 路由分组：目录名用括号包裹即可组织页面，且不占用 URL 段
-- 目录布局：`__layout__` 文件把目录变为包裹其子树的壳组件，同时**保留 index 层**（推荐替代 `type: 'wrap'`）
-- `home` 页面路径自动转换为 `/`（可配置）
-- `__root__` 页面作为根路由容器，包裹所有其他路由（可配置）—— **已废弃**，推荐改用根目录 `__layout__`
-- 零配置热更新
-- 支持页面级配置文件
-- **仅虚拟模块**：路由代码**始终**通过 `virtual:onoxm-auto-router/{react|vue}` 在内存中提供，**不会写入磁盘**（仅 `preset` 产物会，如增强包生成的 `src/onoxm-auto-router.d.ts`）
-- 向 `vite-env.d.ts` 注入虚拟模块类型引用，TypeScript 类型安全开箱即用
-- 完整的 IDE 智能提示：所有插件选项附带英文 JSDoc 注释（含默认值），随发布的类型声明一起输出，悬停即可查看
-- TypeScript 类型安全
+- **约定式路由**：目录结构即路由树，无需手写路由表
+- **双框架**：React（react-router v7）与 Vue（vue-router 4.4+）共用一套目录约定
+- **动态路由**：`[id]` 语法，支持多段与嵌套
+- **路由分组**：`(group)` 目录只用于组织文件，不占用 URL 段
+- **目录布局**：`__layout__` 文件把目录变成包裹整棵子树的壳组件，并保留 index 层
+- **零落盘**：路由始终由 `virtual:onoxm-auto-router/{react|vue}` 提供，HMR 开箱即用
+- **类型安全**：自动向 `vite-env.d.ts` 注入类型引用；可选增强包提供类型化 `Link` / `useNavigate` / `resolveTarget`
 
 ## 🚀 安装
 
@@ -27,213 +22,15 @@
 npm install -D @onoxm/vite-plugin-auto-router
 ```
 
-## 🔄 从 v0.9.x 迁移
+## ⚡ 快速开始
 
-v0.10.0 是一次清理版本，以下选项已移除，请直接从 `vite.config.ts` 中删除：
-
-| 移除选项        | 迁移方式                                     |
-| --------------- | -------------------------------------------- |
-| `virtualModule` | 不再需要，虚拟模块现在是唯一模式             |
-| `routesFile`    | 不再需要，路由不再写入磁盘                   |
-| `hmr`           | 不再需要，HMR 默认启用                       |
-| `hmrDebounceMs` | 不再需要                                     |
-| `dryRun`        | 使用 `log: 'tree'` 或 `log: 'json'` 预览替代 |
-| `onGenerated`   | 不再需要                                     |
-
-**v0.9.x 之前：**
-
-```typescript
-autoRouter({
-  virtualModule: true,
-  hmr: true,
-  dryRun: false
-})
-```
-
-**v0.10.0 之后：**
-
-```typescript
-autoRouter() // 如果不需要其他选项
-// 或
-autoRouter({ log: 'tree' }) // 如果需要预览
-```
-
-## 📖 使用指南
-
-### 页面组件判定规则
-
-插件根据以下规则判定哪些组件是页面组件：
-
-#### React 项目
-
-- **页面组件**：在页面文件夹中使用默认导出（`export default`）的组件
-- **普通组件**：在页面文件夹中使用具名导出（`export const`）的组件
-
-#### Vue 项目
-
-- **页面组件**：
-  - 页面文件夹的直接子组件（如 `src/views/about.vue`）
-  - 嵌套文件夹中必须是 `index.vue` 才会被视为页面（如 `src/views/a/b/index.vue`）
-- **普通组件**：嵌套文件夹中非 `index.vue` 的文件（如 `src/views/a/b.vue`）
-
-### 被忽略的目录
-
-扫描 `pagesDir` 时会跳过下面这些目录名（以及所有以 `.` 开头的目录），**其中的页面不会生成路由**：
-
-| 类别            | 目录名                                                                                                          |
-| --------------- | --------------------------------------------------------------------------------------------------------------- |
-| 依赖 / 版本控制 | `node_modules`、`.git`、`.hg`、`.svn`、`.github`、`.vscode`、`.idea`                                            |
-| 构建产物 / 测试 | `dist`、`build`、`out`、`.next`、`.nuxt`、`.cache`、`.turbo`、`.vite`、`test`、`tests`、`__tests__`、`__test__` |
-
-第二类目录名与「页面」语义无关，因此**被跳过时会输出一条 warn 提示**（列出被跳过的目录，同一目录只提示一次）；`node_modules` 这类跳过是显然的，不提示。
-
-> 目录名规则不可关闭。若确实需要把页面放在名为 `test` / `build` 的目录下，请改用别的名字（如 `views/acceptance/`）。
-
-### 路由分组 `(group)`
-
-用括号包起来的目录名是一个**路由分组**。它只用于组织文件，**不占用 URL 段**，因此可以把页面归到一组而完全不改变最终路径：
-
-```
-src/pages/
-├── (marketing)/
-│   ├── pricing.tsx        → /pricing
-│   └── contact.tsx        → /contact
-└── order/
-    └── (detail)/
-        └── [id].tsx       → /order/:id
-```
-
-- `(marketing)/pricing.tsx` 与放在顶层的 `pricing.tsx` 结果**完全一致** —— 最终路径与树形位置都相同。
-- 分组可以嵌套，也可以出现在任意层级：先剥掉路径中的分组段，剩下的段才组成 URL。
-- 正因为会被剥掉，分组对「重复路径检测」是透明的：`(a)/x` 与 `(b)/x` 都会解析为 `/x`，两者会**冲突**（插件抛出重复路径错误）。
-
-> **⚠️ 分组内不能放 404 / notfound**
->
-> `(marketing)/404.tsx` 会和顶层的 `404.tsx` 一样解析到 404 路径，但把 404 页面放进分组几乎总是误写。插件会**直接报错**，而不是静默当成全局 404（或与已有的 404 撞成一条难懂的重复路径错误）。请把它移到 pages 根目录。该约束只针对分组目录 —— `pages/user/404.tsx` 这类普通子目录行为不变。
-
-> 分组归属只会体现在预览里（`log: 'tree'` 追加 `[group: marketing]`；`log: 'json'` 增加 `group` 字段）。它属于内部元数据，**不会**写进生成的 `routes` 数组。
-
-分组目录同样可以放置 `__layout__.tsx`。该布局会成为分组子树的容器，但与分组本身一样**不占用 URL 段**——React 生成**无 path 的布局路由**（路由对象中不含 `path` 键）。若要为它指定 URL 段，可在其配置里显式写入 `path`（逃生舱）。详见[目录布局 `__layout__`](#目录布局-__layout__)。
-
-> **⚠️ Vue：不支持分组布局**
->
-> vue-router 要求每条记录都有 `path`，不占段容器只能写成 `path: ''`；而**顶层**的 `''` 会被归一化成 `/` 并压过首页路由（命中壳组件、却没有默认子路由渲染）。分组本身不贡献任何真实目录段，容器必然落在顶层、没有父路由可挂 —— 因此插件**直接报错**。替代做法：把布局放到真实目录里（如 `user/__layout__.vue`），或给该分组布局配置写显式 `path`（它会因此占用一个 URL 段）。React 侧不受影响 —— pathless layout 不占用任何 URL。
-
-### 目录布局 `__layout__`
-
-在目录中放置 `__layout__.tsx`（React）或 `__layout__.vue`（Vue）文件，即可把该目录变为**布局容器**——一个包裹该目录整棵子树的壳组件。只需添加布局文件；配套的配置文件是**可选**的：
-
-| 框架  | 布局文件         | 配置文件               |
-| ----- | ---------------- | ---------------------- |
-| React | `__layout__.tsx` | `__layout__.config.ts` |
-| Vue   | `__layout__.vue` | `__layout__.meta.ts`   |
-
-配置文件由 `configPattern` 匹配——默认值为 `/**/*.config.{js,ts,jsx,tsx}`。下面的 Vue 示例将其覆盖为 `/**/*.meta.ts`。
-
-> **⚠️ 扩展名注意**
->
-> React 布局配置**必须**使用被 glob 匹配的扩展名——`.config.ts` 或 `.config.js`，**而不是** `.config.tsx`。`__layout__.config.tsx` 不会被识别。
-
-`__layout__` 文件**不会生成自己的路由**，而是把布局组件 + 布局配置挂载到目录的容器节点上。
-
-**保留 index 层（与 `type: 'wrap'` 的区别）**
-
-`__layout__` 让壳与页面成为**两个独立文件**：
-
-- 壳组件（`__layout__.tsx`）与子树级配置（`__layout__.config.ts`）落在**容器节点**上。
-- 页面自身组件（`index.tsx`）与其 `index.config.ts` 落在 **index 子路由**上。
-
-而 `type: 'wrap'` 会把页面的额外属性上提到父级、并吞掉 index 层，因此壳与页面无法拆分。
-
-**URL 段**
-
-- 普通目录**继承其 URL 段**：`user/__layout__.tsx` → 容器 `path: 'user'`。
-- **分组目录**（如 `(marketing)/__layout__.tsx`）没有从目录派生的段，因此 React 生成**无 path 的布局路由**（不含 `path` 键）。**Vue 无法表达这种容器 —— 见上方警告，插件会直接报错。**
-- **逃生舱：** 在分组目录内，于布局配置中显式写入 `path` 即可指定 URL 段——例如 `(user)/__layout__.config.ts` 写入 `path: '/user'`，行为与 `user/__layout__` 相同。这里必须写字面量：**写空串会报错**——「不占段」本就是分组目录的默认行为，配置里没有「声明不占段」这件事。
-
-嵌套分组会产生嵌套容器。`path` 字段（含 `[currentPath]` 占位符）作用于容器节点，与今天的 `wrap` 完全一致。
-
-**目录结构**
-
-```
-src/pages/
-├── __root__.tsx
-├── (marketing)/
-│   ├── __layout__.tsx
-│   ├── pricing.tsx               # → /pricing
-│   └── (legal)/
-│       ├── __layout__.tsx
-│       └── terms.tsx             # → /terms
-├── user/
-│   ├── __layout__.tsx            # → /user
-│   ├── __layout__.config.ts      # 子树级配置（loader / handle / path）
-│   ├── index.tsx                 # → /user（可选）
-│   └── settings.tsx              # → /user/settings
-└── 404.tsx
-```
-
-**生成的路由树 —— React**
-
-```tsx
-// segment directory: user/__layout__.tsx
-{ path: 'user', element: <UserLayout />, /* layout config */,
-  children: [ { index: true, element: <UserIndex />, /* page config */ }, { path: 'settings' } ] }
-// group directory: (marketing)/__layout__.tsx → pathless
-{ element: <MarketingLayout />,
-  children: [ { path: 'pricing' }, { element: <LegalLayout />, children: [{ path: 'terms' }] } ] }
-```
-
-**生成的路由树 —— Vue**
-
-```ts
-// segment directory
-{ path: 'user', component: UserLayout, children: [ { path: '', component: UserIndex }, { path: 'settings' } ] }
-```
-
-> **Vue 注意：** vue-router 没有 `index` 概念；对 `/user` 的精确匹配通过一个 `path` 为空的默认子路由来表达。
-
-**根 `__layout__`**
-
-pages 根目录下的 `__layout__` 会成为**根容器并取代 `__root__`**（顶层 `404`/`notfound` 会嵌套其中，与 `__root__` 时完全一致）。根 `__layout__` 与 `__root__` **不能共存**——插件会抛错。设置 `keepRoot: true` 后，`__root__` 会作为普通路由保留，因此不冲突。
-
-> **⚠️ 错误**
->
-> 插件会在以下情况抛错：
->
-> - 多个布局文件解析到**同一目录**。
-> - 布局配置文件中出现 **`type` 字段**——布局始终是壳组件，请移除该字段。
-> - 路由分组内的布局配置中使用了 **`[currentPath]`**——分组目录没有派生路径，请改用字面量路径。
-
-**从 `type: 'wrap'` 迁移**
-
-迁移对照表：
-
-| 维度       | `type: 'wrap'`                 | `__layout__`                                              |
-| ---------- | ------------------------------ | --------------------------------------------------------- |
-| URL 段     | 继承页面所在目录（上提）       | 继承目录；分组 → 无 path                                  |
-| 壳 vs 页面 | 一个文件——页面同时充当壳       | 两个文件——`__layout__` 壳与页面分离                       |
-| index 层   | 被吞掉（index 层被移除）       | **被保留**（index 子路由保留）                            |
-| 配置文件   | `index.config.ts` 同时承载两者 | `__layout__.config.ts`（子树）+ `index.config.ts`（页面） |
-| 状态       | 已废弃——可用，但新代码不推荐   | 推荐                                                      |
-
-迁移步骤：
-
-1. 把 `index.tsx` 中的壳标记移到 `__layout__.tsx`。
-2. 把子树级字段（`loader` / `handle` / `path` 等）从 `index.config.ts` 移到 `__layout__.config.ts`，并去掉 `type: 'wrap'`。
-3. 若想在该目录路径上保留精确页面，新增一个 `index.tsx`。
-4. 若目录只有子页面（自身没有页面），则无需新增 `index.tsx`。
-
-### React 项目
-
-#### 安装依赖
+### React
 
 ```bash
 npm install react-router
 ```
 
-#### 配置 Vite
-
-```typescript
+```ts
 // vite.config.ts
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -244,723 +41,93 @@ export default defineConfig({
 })
 ```
 
-#### 目录结构
-
-```
-src/
-├── pages/
-│   ├── index.tsx
-│   ├── __root__.tsx
-│   ├── 404.tsx
-│   └── user/
-│       ├── index.tsx
-│       ├── index.config.ts
-│       ├── [id].tsx
-│       └── [id].config.ts
-```
-
-#### 特殊页面
-
-- **`home` 页面**：路径会自动转换为 `/`，作为首页路由
-- **`__root__` 页面**：作为根路由容器，包裹所有其他路由。**已废弃**——由根目录 `__layout__` 文件（`pages/__layout__.tsx` / `pages/__layout__.vue`）取代，它会成为根容器。`__root__` 与 `keepRoot` 计划在 0.12.0 之后移除。
-- **`404` 或 `notfound` 页面**：路径会自动转换为 `/*`，作为 404 路由。
-  - 当 `__root__` 生效为根容器时（默认），404 路由会嵌套为根路由的**最后一个子路由**，404 页因此复用根布局。
-  - 其余情况（无 `__root__` 页面或 `keepRoot: true`），它独立位于路由表顶层，不嵌套于任何父路由。
-- **pages 根目录的 `__layout__.tsx`**：根目录下的 `__layout__` 作为**根容器并取代 `__root__`**；二者**不能共存**（插件会抛错）。详见[目录布局 `__layout__`](#目录布局-__layout__)
-
-#### 页面配置
-
-继承自 [React Router RouteObject](https://reactrouter.com/start/data/route-object)，并进行以下修改：
-
-- **移除**：`Component`, `element`, `children`, `index`
-- **新增**：`type?: 'single' | 'wrap'`（已废弃）、`asIndex?: boolean`
-
-> **⚠️ 重要提示**
->
-> 配置文件**不能**使用具名导出（`export const`、`export function` 等）。仅允许使用 `export default`。如果配置文件包含具名导出，插件将跳过该文件并在控制台显示警告信息。
-
-##### type: 'single'
-
-当 `type` 配置为 `single` 时，该页面组件会作为独立路由生成：
-
-```typescript
-// src/pages/user/index.config.ts
-import { defineConfig } from 'virtual:onoxm-auto-router/react'
-
-export default defineConfig({
-  type: 'single'
-})
-```
-
-生成的路由结构：
-
-```typescript
-// virtual:onoxm-auto-router/react
-import type { RouteObject } from 'react-router'
-import Pages404 from '../pages/404.tsx'
-import Pages from '../pages/index.tsx'
-import PagesRoot from '../pages/__root__.tsx'
-import PagesUser from '../pages/user/index.tsx'
-import PagesUserId from '../pages/user/[id]/index.tsx'
-
-type PageConfig = Partial<
-  Omit<
-    RouteObject,
-    'Component' | 'element' | 'children' | 'lazy' | 'index'
-  > & {
-    type?: 'single' | 'wrap'
-    asIndex?: boolean
-    name?: string
-  }
->
-
-export const defineConfig = (config: PageConfig) => config
-
-export const routes: RouteObject[] = [
-  {
-    path: '/',
-    element: <PagesRoot />,
-    children: [
-      {
-        path: '/',
-        element: <Pages />
-      },
-      {
-        path: '/user',
-        children: [
-          {
-            index: true,
-            element: <PagesUser />
-          },
-          {
-            path: ':id',
-            action: async () => {},
-            loader: async ({ params }) => await { params },
-            element: <PagesUserId />
-          }
-        ]
-      },
-      {
-        path: '/*',
-        element: <Pages404 />
-      }
-    ]
-  }
-]
-```
-
-##### type: 'wrap'
-
-> **⚠️ 新代码已不推荐。** `type: 'wrap'` 在 0.11.x–0.12.x 中行为不变（无警告、无行为变更），但新代码请优先使用[目录布局 `__layout__`](#目录布局-__layout__)——它会保留 index 层。计划在 0.12.0 之后移除。
-
-当 `type` 配置为 `wrap` 时，该页面组件会作为父路由容器包裹其下的子路由：
-
-```typescript
-// src/pages/user/index.config.ts
-import { defineConfig } from 'virtual:onoxm-auto-router/react'
-
-export default defineConfig({
-  type: 'wrap'
-})
-```
-
-生成的路由结构：
-
-```typescript
-// virtual:onoxm-auto-router/react
-import type { RouteObject } from 'react-router'
-import Pages404 from '../pages/404.tsx'
-import Pages from '../pages/index.tsx'
-import PagesRoot from '../pages/__root__.tsx'
-import PagesUser from '../pages/user/index.tsx'
-import PagesUserId from '../pages/user/[id]/index.tsx'
-
-type PageConfig = Partial<
-  Omit<
-    RouteObject,
-    'Component' | 'element' | 'children' | 'lazy' | 'index'
-  > & {
-    type?: 'single' | 'wrap'
-    asIndex?: boolean
-    name?: string
-  }
->
-
-export const defineConfig = (config: PageConfig) => config
-
-export const routes: RouteObject[] = [
-  {
-    path: '/',
-    element: <PagesRoot />,
-    children: [
-      {
-        path: '/',
-        element: <Pages />
-      },
-      {
-        path: '/user',
-        element: <PagesUser />,
-        children: [
-          {
-            path: ':id',
-            action: async () => {},
-            loader: async ({ params }) => await { params },
-            element: <PagesUserId />
-          }
-        ]
-      },
-      {
-        path: '/*',
-        element: <Pages404 />
-      }
-    ]
-  }
-]
-```
-
-##### hydrateFallbackElement / HydrateFallback（React Router lazy 模式）
-
-当页面配置中包含 `hydrateFallbackElement` 或 `HydrateFallback` 字段时，插件会自动将该页面切换为 [React Router 的 `lazy` 模式](https://reactrouter.com/start/data/lazy)：
-
-- **不再生成** `element` 字段和同步 `import` 语句
-- **改为生成** `lazy` 属性，动态导入组件模块并返回 `Component`
-- 保留原 hydrate 字段，用于 SSR hydration 阶段的占位渲染
-
-React Router v7 中这两个是**并行字段**，可任选其一或同时使用：
-
-| 字段                     | 类型                  | 接收值                 |
-| ------------------------ | --------------------- | ---------------------- |
-| `hydrateFallbackElement` | `React.ReactNode`     | JSX 元素 `<Loading />` |
-| `HydrateFallback`        | `React.ComponentType` | 组件引用 `Loading`     |
-
-**用法 1：hydrateFallbackElement（JSX 元素）**
-
-配置文件扩展名需使用 `.config.tsx` 或 `.config.jsx`：
-
 ```tsx
-// src/pages/index.config.tsx
-import Loading from '../components/Loading'
+// src/main.tsx
+import { createBrowserRouter, RouterProvider } from 'react-router'
+import { routes } from 'virtual:onoxm-auto-router/react'
 
-export default defineConfig({
-  hydrateFallbackElement: <Loading />
-})
+const router = createBrowserRouter(routes)
 ```
 
-**用法 2：HydrateFallback（组件引用）**
-
-```tsx
-// src/pages/index.config.ts（组件引用可用 .ts/.js）
-import Loading from '../components/Loading'
-
-export default defineConfig({
-  HydrateFallback: Loading
-})
-```
-
-生成的路由结构（两种用法生成结果相同，仅 hydrate 字段不同）：
-
-```typescript
-// virtual:onoxm-auto-router/react
-import type { RouteObject } from 'react-router'
-import Loading from './components/Loading.tsx'
-
-type PageConfig = Partial<
-  Omit<
-    RouteObject,
-    'Component' | 'element' | 'children' | 'lazy' | 'index'
-  > & {
-    type?: 'single' | 'wrap'
-    asIndex?: boolean
-    name?: string
-  }
->
-
-export const defineConfig = (config: PageConfig) => config
-
-export const routes: RouteObject[] = [
-  {
-    path: '/',
-    hydrateFallbackElement: <Loading />,  // 或 HydrateFallback: Loading
-    lazy: () => import('./pages/index.tsx').then(m => ({ Component: m.default }))
-  }
-]
-```
-
-**lazy 模式优先级**
-
-| 页面配置                                         | 插件 `lazy` 选项 | 该页面的生成模式                                  |
-| ------------------------------------------------ | ---------------- | ------------------------------------------------- |
-| 含 `hydrateFallbackElement` 或 `HydrateFallback` | 任意值           | React Router `lazy`（最高优先级，页面级覆盖全局） |
-| 无 hydrate 配置                                  | `true`           | `React.lazy()` + `<Suspense>`                     |
-| 无 hydrate 配置                                  | `false`          | 同步 `import` + `element`                         |
-
-**混合场景**
-
-同一项目中，配置了 hydrate 的路由走 React Router `lazy`，未配置的路由按全局 `lazy` 选项走 `React.lazy` 或同步 import。插件会智能判断是否需要引入 `import { lazy, Suspense } from 'react'`——当所有路由都走 React Router `lazy` 时不会引入。
-
-> **注意**
->
-> - 使用 `hydrateFallbackElement` + JSX 元素时，扩展名必须为 `.config.tsx` 或 `.config.jsx`；使用 `HydrateFallback` + 组件引用时，扩展名可为 `.config.ts` 或 `.config.js`
-> - fallback 组件（如 `Loading`）的 import 会自动收集并去重后注入到生成的路由代码
-> - 不要使用小写 `hydrateFallback`（React Router v7 中不存在此字段名，只识别大写 `HydrateFallback` 和 `hydrateFallbackElement`）
-
-### Vue 项目
-
-#### 安装依赖
+### Vue
 
 ```bash
 npm install vue-router
 ```
 
-#### 配置 Vite
-
-```typescript
+```ts
 // vite.config.ts
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import autoRouter from '@onoxm/vite-plugin-auto-router/vue'
 
 export default defineConfig({
-  plugins: [
-    vue(),
-    autoRouter({
-      pagesDir: './src/views',
-      configPattern: '/**/*.meta.ts'
-    })
-  ]
+  plugins: [vue(), autoRouter()]
 })
 ```
 
-#### 目录结构
-
-```
-src/
-├── views/
-│   ├── 404.vue
-│   ├── home/
-│   │   ├── index.vue
-│   │   └── index.meta.ts
-│   └── user/
-│       ├── index.vue
-│       ├── index.meta.ts
-│       ├── [id].vue
-│       └── [id].meta.ts
-```
-
-#### 特殊页面
-
-- **`home` 页面**：路径会自动转换为 `/`，作为首页路由
-- **`__root__` 页面**：作为根路由容器，包裹所有其他路由。**已废弃**——由根目录 `__layout__` 文件（`pages/__layout__.tsx` / `pages/__layout__.vue`）取代，它会成为根容器。`__root__` 与 `keepRoot` 计划在 0.12.0 之后移除。
-- **`404` 或 `notfound` 页面**：路径会自动转换为 `/:pathMatch(.*)*`，作为 404 路由。
-  - 当 `__root__` 生效为根容器时（默认），404 路由会嵌套为根路由的**最后一个子路由**，404 页因此复用根布局。
-  - 其余情况（无 `__root__` 页面或 `keepRoot: true`），它独立位于路由表顶层，不嵌套于任何父路由。
-- **views 根目录的 `__layout__.vue`**：根目录下的 `__layout__` 作为**根容器并取代 `__root__`**；二者**不能共存**（插件会抛错）。详见[目录布局 `__layout__`](#目录布局-__layout__)
-
-#### 页面配置
-
-继承自 [Vue Router RouteRecordRaw](https://router.vuejs.org/api/#routerecordraw)，并进行以下修改：
-
-- **移除**：`component`, `children`
-- **新增**：`type?: 'single' | 'wrap'`（已废弃）、`asIndex?: boolean`
-
-> **⚠️ 重要提示**
->
-> 配置文件**不能**使用具名导出（`export const`、`export function` 等）。仅允许使用 `export default`。如果配置文件包含具名导出，插件将跳过该文件并在控制台显示警告信息。
-
-##### type: 'single'
-
-当 `type` 配置为 `single` 时，该页面组件会作为独立路由生成：
-
-```typescript
-// src/views/user/index.meta.ts
-import { defineConfig } from 'virtual:onoxm-auto-router/vue'
-
-export default defineConfig({
-  type: 'single'
-})
-```
-
-生成的路由结构：
-
-```typescript
-// virtual:onoxm-auto-router/vue
-import type { RouteRecordRaw } from 'vue-router'
-import Views404 from '../views/404.vue'
-import ViewsHome from '../views/home/index.vue'
-import ViewsUser from '../views/user/index.vue'
-import ViewsUserId from '../views/user/[id]/index.vue'
-
-type PageConfig = Partial<
-  Omit<RouteRecordRaw, 'component' | 'children'> & {
-    type?: 'single' | 'wrap'
-    asIndex?: boolean
-    name?: string
-  }
->
-
-export const defineConfig = (config: PageConfig) => config
-
-export const routes: RouteRecordRaw[] = [
-  {
-    path: '/',
-    name: 'home',
-    component: ViewsHome
-  },
-  {
-    path: '/user',
-    children: [
-      {
-        path: '',
-        component: ViewsUser
-      },
-      {
-        path: ':id',
-        component: ViewsUserId
-      }
-    ]
-  },
-  {
-    path: '/:pathMatch(.*)*',
-    component: Views404
-  }
-]
-```
-
-##### type: 'wrap'
-
-> **⚠️ 新代码已不推荐。** `type: 'wrap'` 在 0.11.x–0.12.x 中行为不变（无警告、无行为变更），但新代码请优先使用[目录布局 `__layout__`](#目录布局-__layout__)——它会保留 index 层。计划在 0.12.0 之后移除。
-
-当 `type` 配置为 `wrap` 时，该页面组件会作为父路由容器包裹其下的子路由：
-
-```typescript
-// src/views/user/index.meta.ts
-import { defineConfig } from 'virtual:onoxm-auto-router/vue'
-
-export default defineConfig({
-  type: 'wrap'
-})
-```
-
-生成的路由结构：
-
-```typescript
-// virtual:onoxm-auto-router/vue
-import type { RouteRecordRaw } from 'vue-router'
-import Views404 from '../views/404.vue'
-import ViewsHome from '../views/home/index.vue'
-import ViewsUser from '../views/user/index.vue'
-import ViewsUserId from '../views/user/[id]/index.vue'
-
-type PageConfig = Partial<
-  Omit<RouteRecordRaw, 'component' | 'children'> & {
-    type?: 'single' | 'wrap'
-    asIndex?: boolean
-    name?: string
-  }
->
-
-export const defineConfig = (config: PageConfig) => config
-
-export const routes: RouteRecordRaw[] = [
-  {
-    path: '/',
-    name: 'home',
-    component: ViewsHome
-  },
-  {
-    path: '/user',
-    component: ViewsUser,
-    children: [
-      {
-        path: ':id',
-        component: ViewsUserId
-      }
-    ]
-  },
-  {
-    path: '/:pathMatch(.*)*',
-    component: Views404
-  }
-]
-```
-
-## ⚙️ 配置选项
-
-### 插件配置
-
-| 选项            | 类型                        | 默认值                         | 说明                                                                                                                                                                                                                          |
-| --------------- | --------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                                                                                                                                                              |
-| `pagesDir`      | `string`                    | `'./src/pages'`                | 页面目录                                                                                                                                                                                                                      |
-| `keepHome`      | `boolean`                   | `false`                        | 是否保留 `home` 页面                                                                                                                                                                                                          |
-| `keepRoot`      | `boolean`                   | `false`                        | 是否保留 `__root__` 页面。**已废弃**——`keepRoot` 仅用于控制已废弃的 `__root__` 行为，将随它一并移除                                                                                                                           |
-| `lazy`          | `boolean`                   | `true`                         | 是否启用懒加载                                                                                                                                                                                                                |
-| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 配置文件模式                                                                                                                                                                                                                  |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览：`'tree'` 输出可读树形结构，`'json'` 输出格式化（2 空格缩进）的 JSON。**已废弃** —— 推荐改用 `preset: log.tree` / `log.json`（仅在路由结构变化时输出）                                                     |
-| `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件                                                                                                                                        |
-| `typesDir`      | `string`                    | `undefined`（自动探测）        | 类型文件目录（相对项目根）：`vite-env.d.ts` 与 `onoxm-auto-router.d.ts` 都写在这里。**显式配置优先**；未配置时从 `pagesDir` 逐级向上查找最近的 `vite-env.d.ts`，找不到则回退 `src/`，无 `src/` 目录时落项目根。不得越出项目根 |
-| `preset`        | `Preset \| Preset[]`        | `undefined`                    | 用生成的路由元信息产出文件，见[路由元信息输出](#路由元信息输出-preset)                                                                                                                                                        |
-
-#### log 使用示例
-
-`log` 参数仅负责是否在控制台输出路由预览。支持三个值：
-
-- `false`（默认）：不输出
-- `'tree'`：输出可读的路由树形结构、组件列表、配置导入及目标文件路径
-- `'json'`：输出格式化（2 空格缩进）的 JSON（包含解析后的组件名、路由树、配置导入、框架、路由文件路径），控制台直接可读，也可被工具解析或管道传输
-
-```typescript
-autoRouter({
-  log: 'tree' // 打印可读的路由树到控制台
-})
-
-// 或
-autoRouter({
-  log: 'json' // 以 JSON 格式打印路由信息（可管道至文件或其他工具）
-})
-```
-
-> `log` 已废弃，推荐改用内置日志预设 `preset: log.tree` / `log.json`（见[内置日志预设](#内置日志预设)）。输出内容完全一致，但只在路由结构变化时打印，纯组件内容编辑不会反复刷屏。
-
-### 虚拟模块
-
-路由代码**始终**通过 Vite 虚拟模块 `virtual:onoxm-auto-router/react`（或 `/vue`）在内存中提供，**不会写入磁盘**；磁盘上只可能出现 `preset` 产出的文件（如增强包的类型生成件）。
-
-> 🚨 **首次使用必读**
->
-> 插件会在 Vite 启动后的 `configResolved` 钩子中，把 `/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />` 注入到 `vite-env.d.ts`。如果你的构建脚本先跑 `tsc` 再跑 `vite build`（如 `tsc -b && vite build`），**第一次**构建可能会因为 `tsc` 无法解析 `virtual:onoxm-auto-router/*` 而失败。
->
-> **解决方法：** 先单独运行一次 `vite dev` 或 `vite build`，插件会自动更新 `vite-env.d.ts`，之后将该文件提交到版本控制。后续所有构建都能正常通过。
-
-在应用代码中直接从虚拟模块导入：
-
-```typescript
+```ts
 // src/router/index.ts
-import { createBrowserRouter } from 'react-router'
-import { routes } from 'virtual:onoxm-auto-router/react'
+import { createRouter, createWebHistory } from 'vue-router'
+import { routes } from 'virtual:onoxm-auto-router/vue'
 
-export const router = createBrowserRouter(routes)
-```
-
-页面配置文件同样从虚拟模块导入 `defineConfig`：
-
-```typescript
-// src/pages/user/index.config.ts
-import { defineConfig } from 'virtual:onoxm-auto-router/react'
-
-export default defineConfig({
-  type: 'single'
+export const router = createRouter({
+  history: createWebHistory(),
+  routes
 })
 ```
 
-**构建与 SSR 兼容性**
+## 📁 目录约定
 
-虚拟模块同时支持 `vite dev` 和 `vite build`（含 SSR 构建）。虚拟模块在构建阶段与普通源文件一样被解析处理。生成的路由代码是纯数据（不依赖浏览器 API），因此兼容服务端渲染环境。但插件不提供 SSR 专用入口——React SSR 场景下，用户需要在 server entry 中使用 `createStaticRouter` 而非 `createBrowserRouter`。
-
-**TypeScript 类型声明自动注入**
-
-虚拟模块 `virtual:onoxm-auto-router/{react|vue}` 是内存模块，磁盘上没有实体文件，TypeScript 默认无法识别其命名导出（`routes`、`defineConfig`）。为了让 TS 类型检查通过，需要在项目里声明该模块的类型。
-
-插件包通过 `./virtual` 子路径暴露了类型声明（`@onoxm/vite-plugin-auto-router/virtual`）。当项目为 TypeScript 项目（存在 `tsconfig.json`）时，插件会在 Vite 的 `configResolved` 钩子（dev 和 build 均会触发）**静默注入**下面这一行到 `vite-env.d.ts`：
-
-```typescript
-/// <reference types="@onoxm/vite-plugin-auto-router/virtual" />
+```
+src/pages/
+├── index.tsx            → /
+├── 404.tsx              → /*（404 路由）
+├── user/
+│   ├── index.tsx        → /user
+│   ├── index.config.ts  → 该页面的路由配置
+│   └── [id].tsx         → /user/:id
+└── (marketing)/
+    └── pricing.tsx      → /pricing（分组不占 URL 段）
 ```
 
-这一行是插件的基础能力，**不依赖任何生成文件**：未配置 `preset` 的项目只会多出这一行，不会产生额外文件。
+| 约定                 | 说明                                      |
+| -------------------- | ----------------------------------------- |
+| `index`              | 目录首页                                  |
+| `[param]`            | 动态路由段                                |
+| `(group)`            | 路由分组，不占 URL 段；分组内不能放 404   |
+| `__layout__`         | 目录布局容器，保留 index 层               |
+| `404` / `notfound`   | 404 路由，位于 pages 根目录               |
+| `*.config.{js,ts,…}` | 页面 / 布局配置，用 `export default` 导出 |
 
-如果配置了增强包（`@onoxm/auto-router-preset-react` / `-vue`），它们会把类型增强写到**类型目录**下的 `onoxm-auto-router.d.ts`（Vite 模板下即 `src/onoxm-auto-router.d.ts`）。该目录本来就在 `tsconfig.include` 范围内，因此**不需要**再追加 `/// <reference path>`，引用关系只有一层。文件名带 `onoxm-` 前缀，避免覆盖你自己写的同名文件。
+默认扫描 `./src/pages`，可用 `pagesDir` 修改（Vue 项目常用 `./src/views`，配合 `configPattern: '/**/*.meta.ts'`）。
 
-类型目录的解析规则（`vite-env.d.ts` 注入与 `onoxm-auto-router.d.ts` 生成共用同一份结果）：
+## 📚 文档
 
-1. **显式 `typesDir` 优先**：配置了就只用这个目录，不再探测。越出项目根会直接报错。
-2. 未配置时从 `pagesDir` 逐级向上查找最近的 `vite-env.d.ts`（例如 `src/renderer/pages` 会先命中 `src/renderer/vite-env.d.ts`）。
-3. 向上找不到再回退 `src/vite-env.d.ts`、根目录 `vite-env.d.ts`。
-4. 都不存在时：有 `src/` 目录则创建 `src/vite-env.d.ts`，否则创建根目录 `vite-env.d.ts`（扁平项目不必凭空多出 `src/`）。
+| 内容                | 链接                                                                      |
+| ------------------- | ------------------------------------------------------------------------- |
+| 快速开始            | https://onoxm.github.io/vite-plugin-auto-router/guide/getting-started     |
+| 页面与目录          | https://onoxm.github.io/vite-plugin-auto-router/guide/pages               |
+| 路由分组            | https://onoxm.github.io/vite-plugin-auto-router/guide/route-groups        |
+| 目录布局            | https://onoxm.github.io/vite-plugin-auto-router/guide/layouts             |
+| React 项目          | https://onoxm.github.io/vite-plugin-auto-router/guide/react               |
+| Vue 项目            | https://onoxm.github.io/vite-plugin-auto-router/guide/vue                 |
+| 类型安全导航        | https://onoxm.github.io/vite-plugin-auto-router/guide/typed-navigation    |
+| 插件选项            | https://onoxm.github.io/vite-plugin-auto-router/reference/options         |
+| 虚拟模块与类型注入  | https://onoxm.github.io/vite-plugin-auto-router/reference/virtual-modules |
+| 页面配置            | https://onoxm.github.io/vite-plugin-auto-router/reference/page-config     |
+| `preset` 元信息输出 | https://onoxm.github.io/vite-plugin-auto-router/reference/preset          |
+| 版本迁移            | https://onoxm.github.io/vite-plugin-auto-router/migration/                |
+| 更新日志            | https://onoxm.github.io/vite-plugin-auto-router/changelog                 |
 
-注入规则：
+## 📦 相关包
 
-| 场景                                      | 行为                                          |
-| ----------------------------------------- | --------------------------------------------- |
-| 配置了 `typesDir`                         | 使用 `<typesDir>/vite-env.d.ts`，不存在则创建 |
-| `pagesDir` 向上找到 `vite-env.d.ts`       | 追加到最近的那一份                            |
-| `src/vite-env.d.ts` 已含 types 引用       | 跳过，内容不变（幂等）                        |
-| `src/vite-env.d.ts` 存在但缺 types 引用   | 末尾空一行后追加                              |
-| 根目录 `vite-env.d.ts` 存在但 `src/` 下无 | 追加到根目录文件                              |
-| 都不存在、有 `src/` 目录                  | 创建 `src/vite-env.d.ts` 并写入               |
-| 都不存在、无 `src/` 目录                  | 创建根目录 `vite-env.d.ts` 并写入             |
-| 任何注入异常                              | 仅 warn，不抛错，不阻塞 Vite 启动             |
+类型增强是可选能力，主包不依赖它们：
 
-> 注入会改写你受版本控制的文件。若不想让插件动你的源码树，设置 `injectTypes: false`（此时需要自行声明虚拟模块类型）。
-
-### 路由元信息输出（`preset`）
-
-`preset` 把生成的路由元信息变成你自己拥有的文件——路由清单、导航数据、类型声明等。路由代码本身仍由虚拟模块提供，只有 `preset` 返回的内容会写入磁盘。
-
-> JS 项目（无 `tsconfig.json`）无法消费类型声明，因此 preset 产出的 `.d.ts` / `.d.mts` / `.d.cts` 会被跳过，`references` 也不会注入；JSON、TS 源码等普通产物照常生成。
-
-```ts
-import type { PresetContext } from '@onoxm/vite-plugin-auto-router/preset'
-import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
-import { defineConfig } from 'vite'
-
-const routeManifest = ({ routes }: PresetContext) => ({
-  files: [
-    {
-      path: 'src/config/routes.json',
-      content: JSON.stringify(routes, null, 2)
-    }
-  ]
-})
-
-export default defineConfig({
-  plugins: [onoAutoRouter({ preset: routeManifest })]
-})
-```
-
-`PresetContext` 字段：
-
-| 字段          | 类型               | 说明                                                                                                                                                              |
-| ------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `framework`   | `'react' \| 'vue'` | 当前框架                                                                                                                                                          |
-| `projectRoot` | `string`           | Vite 根目录（绝对路径）                                                                                                                                           |
-| `pagesDir`    | `string`           | 页面目录（相对 `projectRoot`）                                                                                                                                    |
-| `typesDir`    | `string`           | 类型文件目录（相对项目根）：取插件选项 `typesDir`（显式配置优先），未配置时为自动探测到的 `vite-env.d.ts` 所在目录，项目根为空串。写在这里的 `.d.ts` 无需额外引用 |
-| `routesFile`  | `string`           | 虚拟模块 id（`virtual:onoxm-auto-router/{react\|vue}`）                                                                                                           |
-| `routes`      | `RouteRecord[]`    | 按路由树前序遍历的扁平列表                                                                                                                                        |
-| `meta`        | `RouteMeta`        | 由 `routes` 派生的 `paths` / `patterns` / `names`                                                                                                                 |
-
-每个 `RouteRecord` 描述一条路由：`path`（动态段为 `[id]` 形式）、`name`（默认等于 `path`）、`params`，以及可选的 `index` / `layout` / `notFound`、`componentPath`、`groups`、`layouts`、`parentPath`，还有剔除插件保留字段后的页面 `config`。
-
-回调返回值：
-
-| 字段         | 说明                                                                                                                                                  |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `files`      | `{ path, content }[]`，路径相对 `projectRoot`                                                                                                         |
-| `references` | 追加到 `vite-env.d.ts` 的 `/// <reference path="..." />` 路径；`injectTypes: false` 时不注入。写进 `typesDir`（`vite-env.d.ts` 同目录）的文件不需要它 |
-
-行为约定：
-
-- **仅在路由元信息变化时执行**：修改页面组件内容不会触发；新增/删除页面、改目录、改分组、改布局、改 `path` / `name` / 页面配置会触发。
-- **写盘幂等**：内容一致时不重写文件，避免每次保存都触发 TypeScript / Vite 重新处理。
-- **路径必须在 `projectRoot` 内**：多个 preset 输出同一路径时直接报错，不静默覆盖。
-- **传数组时按顺序执行**，可组合多个产物生成器；**空数组等价于不传**，不产生任何开销。
-- **错误语义**：dev 下记录日志并继续提供服务；`vite build` 下让构建失败。失败的一轮不会记为已处理，下一轮会自动重试。
-- 若源码需要 import 生成的文件，请将生成文件纳入版本控制。
-
-#### 内置日志预设
-
-内置的 `log.tree` / `log.json` 是 `preset` 的特殊条目，等价于旧 `log` 选项的预览输出，但只在路由结构变化时打印：
-
-```ts
-import { log } from '@onoxm/vite-plugin-auto-router/log'
-import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
-import { defineConfig } from 'vite'
-
-export default defineConfig({
-  plugins: [onoAutoRouter({ preset: log.tree })] // 或 preset: log.json
-})
-```
-
-- 输出内容与 `log: 'tree'` / `log: 'json'` 完全一致（tree 带插件名前缀；json 仍为纯 JSON）。
-- 与普通 preset 共享同一道元信息指纹闸门：**只有路由结构变化时才打印**，纯组件内容编辑、重复启动都不会重复输出。
-- 不能与另一个日志标记或 `log` 选项同时配置，冲突时直接报错。
-- 只配置日志标记时，不会写出任何文件。
-
-#### 类型安全导航（增强包）
-
-类型化路由通过两个独立的增强包按需启用。每个包都导出一个 `preset` 传给插件，并提供运行时导航入口：
-
-| 包                                | 类型增强                                                      | 运行时入口     |
-| --------------------------------- | ------------------------------------------------------------- | -------------- |
-| `@onoxm/auto-router-preset-react` | 供 `Link` / `Navigate` / `useNavigate` 使用的 `RouteRegistry` | `./navigation` |
-| `@onoxm/auto-router-preset-vue`   | `vue-router` 的 `TypesConfig.RouteNamedMap` + `RouteRegistry` | `./navigation` |
-
-```ts
-// vite.config.ts
-import { preset } from '@onoxm/auto-router-preset-react'
-import onoAutoRouter from '@onoxm/vite-plugin-auto-router/react'
-
-export default defineConfig({
-  plugins: [onoAutoRouter({ preset })]
-})
-```
-
-```tsx
-// 应用代码
-import {
-  Link,
-  Navigate,
-  useNavigate
-} from '@onoxm/auto-router-preset-react/navigation'
-```
-
-- 包根入口 Node 安全（只导出 `preset`），因此 `vite.config.ts` 不会加载 React / react-router，也不会加载 `virtual:onoxm-auto-router/meta`。
-- `to` 支持路径字符串、`{ path, params }`、`{ name, params }` 与 react-router 原生的 `{ pathname, search, hash }`；路径模式使用插件自己的 `[id]` 语法。
-- `Link` 基于 `NavLink`，`end`、`caseSensitive`、`className` / `style` 函数、渲染函数 `children`、`active` 与 `aria-current` 都与原生一致。
-- Vue 的 `RouterLink` 本身就有 active 能力，装上 Vue 增强包即可获得路径与参数补全；只有需要 `[id]` + `params` 形态时才用 `/navigation` 的 `Link`。
-- 如果 `package.json` 里有增强包但没传 `preset`，插件会打印一行提示：运行时入口仍可用，只是类型退回宽类型。
-
-### 页面配置
-
-| 选项      | 类型                 | 默认值      | 说明                                                                          |
-| --------- | -------------------- | ----------- | ----------------------------------------------------------------------------- |
-| `type`    | `'single' \| 'wrap'` | `'single'`  | 路由类型（已废弃 —— 请使用 `__layout__`）                                     |
-| `path`    | `string`             | `undefined` | 路由路径，支持使用 `[currentPath]` 占位符引用当前路径；**不能为空串**（见下） |
-| `asIndex` | `boolean`            | `undefined` | 把该叶子页面下推为其自身 path 下的 index 子路由（见下）                       |
-| `name`    | `string`             | `undefined` | 唯一路由名；默认等于解析后的路径，须为非空字符串且全局唯一                    |
-| `*`       | `any`                | `any`       | 继承自路由配置                                                                |
-
-#### path 使用示例
-
-使用 `[currentPath]` 占位符可以在替换路径时引用当前路径：
-
-```typescript
-// src/pages/user/index.config.ts
-import { defineConfig } from 'virtual:onoxm-auto-router/react'
-
-export default defineConfig({
-  // 将 /user 替换为 /users/v2
-  path: '/users/v2'
-})
-
-// 或者使用占位符，在当前路径后添加后缀
-export default defineConfig({
-  // 将 /user 替换为 /user/v2
-  path: '[currentPath]/v2'
-})
-```
-
-> **⚠️ 空串 `path` 直接报错。** 空串不表达任何意图——路由 path 恒由目录派生（分组目录则压根没有段），配置里的空串只会被下游的真值判断丢掉，所以插件改为**报错并点名文件**（页面配置与 `__layout__.config.*` 一视同仁）。想表达「不占 URL 段」请用分组目录，想让页面精确匹配自身 path 请用 `asIndex: true`，想停用这份配置直接删掉配置文件（配置文件本身是可选的）。
-
-#### asIndex 使用示例
-
-默认情况下，**叶子**页面直接产出 `{ path, element }`，不会多套一层 index 子路由。若想让某个页面「占住自己的 path、内容落在 index 层」，在它的配置里写 `asIndex: true`：
-
-```typescript
-// src/pages/about.config.ts
-import { defineConfig } from 'virtual:onoxm-auto-router/react'
-
-export default defineConfig({
-  asIndex: true
-})
-```
-
-生成的产物按各框架 router 的原生规则表达 index 子路由：
-
-```typescript
-// React
-{ path: '/about', children: [{ index: true, element: About }] }
-
-// Vue
-{ path: '/about', children: [{ path: '', component: About }] }
-```
-
-几点说明：
-
-- **只对叶子页面有意义**：页面**确有子路由**时本就会拆，此时 `asIndex` 不改变结果；写 `false` 等同于未设置。
-- **写错位置会直接报错**：写在 `__layout__.config.*` 布局配置里，或与 `type: 'wrap'` 同时出现，都会抛错 —— 布局与 wrap 页面本身就是外壳，不存在「把自己下推成 index 子路由」这件事。
-- React 的页面配置里**不能**直接写 `index`（`index` 是 react-router 的产物字段，不是配置入口，已从 `PageConfig` 可写字段中排除），表达同一意图请用 `asIndex`。
+| 包                                | 说明                                                                 |
+| --------------------------------- | -------------------------------------------------------------------- |
+| `@onoxm/auto-router-preset-react` | React 侧类型化 `Link` / `Navigate` / `useNavigate` / `resolveTarget` |
+| `@onoxm/auto-router-preset-vue`   | Vue 侧同名 API，完整透传 `RouterLink` 的属性与插槽                   |
 
 ## 📄 License
 
