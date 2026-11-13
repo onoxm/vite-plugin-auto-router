@@ -13,8 +13,17 @@
     "vue",
     "vue-router"
   ],
+  "homepage": "https://onoxm.github.io/vite-plugin-auto-router/guide/typed-navigation",
+  "bugs": {
+    "url": "https://github.com/onoxm/vite-plugin-auto-router/issues"
+  },
   "license": "MIT",
   "author": "onoxm",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/onoxm/vite-plugin-auto-router.git",
+    "directory": "packages/preset-vue"
+  },
   "files": [
     "dist",
     "README.md",

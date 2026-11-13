@@ -75,6 +75,18 @@ export const router = createBrowserRouter(routes)
 
 ## Set up a Vue project
 
+::: code-group
+
+```bash [npm]
+npm install vue-router
+```
+
+```bash [pnpm]
+pnpm add vue-router
+```
+
+:::
+
 ```ts
 // vite.config.ts
 import { defineConfig } from 'vite'

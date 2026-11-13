@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vitepress dev --port 5174",
+    "dev": "vitepress dev",
     "build": "vitepress build",
-    "preview": "vitepress preview --port 5174"
+    "preview": "vitepress preview"
   },
   "devDependencies": {
     "vitepress": "^1.6.4"
