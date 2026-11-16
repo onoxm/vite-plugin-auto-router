@@ -1,6 +1,8 @@
 import {
+  isWhitespaceChar,
+  skipBlockComment,
+  skipLineComment,
   skipRegexLiteral,
-  skipToEndOfLineOrSemicolon,
   skipToEndOfStatement
 } from '../utils/string-scanner'
 import {
@@ -15,6 +17,12 @@ export interface ImportInfo {
   source: string
   kind: 'default' | 'named' | 'namespace'
   exported?: string
+  /**
+   * `import type ...` 与 `import { type X }` 的值空间不存在
+   * @description 内联配置搬运时不能把它当运行时 import 复制进生成文件（虚拟模块会被
+   *              重写成相对路径），因此单独标记。
+   */
+  typeOnly?: boolean
 }
 
 export interface TopLevelDef {
@@ -28,6 +36,13 @@ export interface TopLevelScan {
   imports: Map<string, ImportInfo>
   hasNamedExport: boolean
   topLevelDefs: TopLevelDef[]
+  /**
+   * 本文件显式导出过的名字（`export const/function/class x` 与 `export { x }`）
+   * @description 内联配置只认「同文件的真导出」：`const routeConfig = ...` 不导出时
+   *              视为普通同名变量，不当配置。`export { x } from './y'` 也会记进这里，
+   *              但内联提取只查本地声明表，因此不会误跟随 re-export。
+   */
+  exportedNames: Set<string>
 }
 
 // ============================================================================
@@ -72,18 +87,22 @@ function readFromSource(
 function parseNamedImports(
   inside: string,
   fromStr: string | null
-): Array<{ name: string; exported?: string }> {
-  const result: Array<{ name: string; exported?: string }> = []
+): Array<{ name: string; exported?: string; typeOnly?: boolean }> {
+  const result: Array<{ name: string; exported?: string; typeOnly?: boolean }> =
+    []
   if (!inside) return result
 
   inside.split(',').forEach(spec => {
     const trimmed = spec.trim()
     if (!trimmed) return
-    const asIdx = trimmed.indexOf(' as ')
-    const name = asIdx >= 0 ? trimmed.slice(0, asIdx).trim() : trimmed
-    const alias = asIdx >= 0 ? trimmed.slice(asIdx + 3).trim() : name
+    // `import { type Foo }` / `import { type Foo as Bar }`：类型专用，无运行时绑定
+    const typeOnly = /^type\s+/.test(trimmed)
+    const body = typeOnly ? trimmed.replace(/^type\s+/, '') : trimmed
+    const asIdx = body.indexOf(' as ')
+    const name = asIdx >= 0 ? body.slice(0, asIdx).trim() : body
+    const alias = asIdx >= 0 ? body.slice(asIdx + 3).trim() : name
     if (alias && fromStr) {
-      result.push({ name: alias, exported: name })
+      result.push({ name: alias, exported: name, typeOnly })
     }
   })
 
@@ -103,7 +122,8 @@ function recordDefaultImport(
   src: string,
   afterImport: number,
   result: TopLevelScan,
-  cache: Map<number, string | null>
+  cache: Map<number, string | null>,
+  typeOnly = false
 ): void {
   const ident = readIdentifier(src, afterImport)
   if (!ident || ident.name === 'type') return
@@ -111,7 +131,12 @@ function recordDefaultImport(
 
   const source = readFromSource(src, ident.end, cache)
   if (source) {
-    result.imports.set(ident.name, { source, kind: 'default' })
+    result.imports.set(ident.name, {
+      source,
+      kind: 'default',
+      // 只在为真时写入：`ImportInfo` 的既有断言按两字段比较，false 会造成多余差异
+      ...(typeOnly ? { typeOnly: true } : {})
+    })
   }
 }
 
@@ -122,7 +147,20 @@ function handleImportStatement(
   cache: Map<number, string | null>
 ): number {
   const ident = readIdentifier(src, pos)!
-  const afterImport = skipSpaces(src, ident.end)
+  let afterImport = skipSpaces(src, ident.end)
+
+  // `import type ...`：整条语句只在类型空间生效，运行时会被擦除
+  let typeOnly = false
+  const typeKw = readIdentifier(src, afterImport)
+  if (typeKw && typeKw.name === 'type') {
+    const nextPos = skipSpaces(src, typeKw.end)
+    const nextIdent = readIdentifier(src, nextPos)
+    // `import type from './x'` 的默认导入名恰好叫 type，仍按普通导入处理
+    if (!(nextIdent && nextIdent.name === 'from')) {
+      typeOnly = true
+      afterImport = nextPos
+    }
+  }
 
   if (src[afterImport] === '"' || src[afterImport] === "'") {
     const s = readStringLiteral(src, afterImport)
@@ -135,7 +173,7 @@ function handleImportStatement(
   let specifiersEnd = afterImport
 
   // default 名必须先取：下面的分支只解析花括号 / 星号内部
-  recordDefaultImport(src, afterImport, result, cache)
+  recordDefaultImport(src, afterImport, result, cache, typeOnly)
 
   if (braceIdx >= 0 && (fromIdx < 0 || braceIdx < fromIdx)) {
     const braceEnd = findMatchingBracket(src, braceIdx, '{', '}')
@@ -149,7 +187,8 @@ function handleImportStatement(
         result.imports.set(imp.name, {
           source: readFromSource(src, braceEnd, cache)!,
           kind: 'named',
-          exported: imp.exported
+          exported: imp.exported,
+          ...(typeOnly || imp.typeOnly ? { typeOnly: true } : {})
         })
       }
       specifiersEnd = braceEnd + 1
@@ -164,7 +203,8 @@ function handleImportStatement(
         if (fromStr) {
           result.imports.set(nsIdent.name, {
             source: fromStr,
-            kind: 'namespace'
+            kind: 'namespace',
+            ...(typeOnly ? { typeOnly: true } : {})
           })
         }
         specifiersEnd = nsIdent.end
@@ -177,7 +217,8 @@ function handleImportStatement(
       if (fromStr) {
         result.imports.set(defIdent.name, {
           source: fromStr,
-          kind: 'default'
+          kind: 'default',
+          ...(typeOnly ? { typeOnly: true } : {})
         })
       }
       specifiersEnd = defIdent.end
@@ -256,6 +297,13 @@ function handleExportNamedBlock(
       return !clean.includes('default')
     })
 
+    for (const part of parts) {
+      const m = part.match(/^(\w+)(?:\s+as\s+(\w+))?$/)
+      if (!m) continue
+      const exported = m[2] ?? m[1]
+      if (exported !== 'default') result.exportedNames.add(exported)
+    }
+
     if (hasNonDefaultExport) {
       result.hasNamedExport = true
     }
@@ -267,7 +315,8 @@ function handleExportNamedBlock(
 function handleExportStatement(
   src: string,
   pos: number,
-  result: TopLevelScan
+  result: TopLevelScan,
+  lastDefStart: number
 ): number {
   const after = skipSpaces(src, pos + 6)
   const word2 = readIdentifier(src, after)
@@ -278,6 +327,13 @@ function handleExportStatement(
 
   if (src[after] === '{') {
     return handleExportNamedBlock(src, pos, result)
+  }
+
+  // `export type` / `export interface`：类型仅在类型侧存在，
+  // 不参与 `hasNamedExport` 判定（否则会改变 `*.config.*` 的现有接受条件）
+  if (word2 && (word2.name === 'type' || word2.name === 'interface')) {
+    const handled = handleTypeDeclaration(src, after, result, lastDefStart)
+    return handled ? handled.pos : skipToEndOfStatement(src, after)
   }
 
   if (
@@ -292,19 +348,22 @@ function handleExportStatement(
 
     if (word2.name === 'function' || word2.name === 'class') {
       const fnName = readIdentifier(src, skipSpaces(src, word2.end))
-      let fnPos = fnName ? fnName.end : word2.end
-      fnPos = skipSpaces(src, fnPos)
-      if (src[fnPos] === '(') {
-        const braceStart = src.indexOf('{', fnPos)
-        if (braceStart >= 0) {
-          const braceEnd = findMatchingBracket(src, braceStart, '{', '}')
-          return braceEnd >= 0 ? braceEnd + 1 : fnPos
-        }
-      }
-      return fnPos
-    } else {
-      return skipToEndOfStatement(src, pos)
+      if (fnName) result.exportedNames.add(fnName.name)
+      // `after` 是 `function` 关键字本身：定义源码不带 `export` 前缀，
+      // 搬进生成文件时是普通声明（内联配置闭包会用到）
+      const decl = handleFunctionOrClassDeclaration(src, after, result, after)
+      return decl.pos
     }
+
+    const varName = readIdentifier(src, skipSpaces(src, word2.end))
+    if (varName) {
+      result.exportedNames.add(varName.name)
+      // 与 function/class 同理：记录定义供内联配置求闭包
+      const decl = handleVariableDeclaration(src, after, result, after)
+      return decl.pos
+    }
+
+    return skipToEndOfStatement(src, pos)
   }
 
   return pos + 6
@@ -346,6 +405,243 @@ function skipGenericParameters(src: string, pos: number): number {
   return pos
 }
 
+/** 换行处允许续行的「前置记号」：出现在行尾说明语句尚未写完 */
+const CONTINUATION_BEFORE = new Set([
+  '=',
+  '|',
+  '&',
+  ':',
+  ',',
+  '<',
+  '(',
+  '[',
+  '{',
+  '.',
+  '?'
+])
+
+/** 换行处允许续行的「后置记号」：下一行以这些记号开头说明是上一条语句的延续 */
+const CONTINUATION_AFTER = new Set(['|', '&', '.', '?', '='])
+
+/**
+ * 判断位置 `newlinePos` 处的换行是否属于续行
+ * @description 只用于「整条语句有多长」的判断（变量初始化、类型别名），
+ *              多行对象字面量 / 联合类型不能在第一个换行处被截断。
+ *              取保守判据：上一有效记号是明显未完成的记号，或下一行以运算符开头。
+ */
+function isContinuationLine(
+  src: string,
+  newlinePos: number,
+  lastSignificant: string
+): boolean {
+  const nextPos = skipSpaces(src, newlinePos + 1)
+  if (nextPos >= src.length) return false
+  if (CONTINUATION_AFTER.has(src[nextPos])) return true
+
+  if (lastSignificant === '>') {
+    // 行尾是 `=>`：箭头函数的表达式体可以换行
+    let i = newlinePos - 1
+    while (i >= 0 && (src[i] === ' ' || src[i] === '\t' || src[i] === '\r')) i--
+    if (src[i] === '>' && src[i - 1] === '=') return true
+  }
+
+  return CONTINUATION_BEFORE.has(lastSignificant)
+}
+
+/**
+ * 从 `pos` 起扫描到该条语句的结束位置（消费顶层 `;`，或在顶层换行处停下）
+ * @description 变量初始化器的边界不再用「箭头函数特判」，而是整体扫描：
+ *              括号 / 方括号 / 花括号内的换行不算结束，`satisfies` / `as` 等
+ *              后缀因此自然包含在内。字符串、模板、注释与正则按字面量整体跳过。
+ * @returns 语句结束后的位置；括号一直未闭合（扫到文件末尾）时返回 -1
+ */
+function skipStatementEnd(src: string, pos: number): number {
+  let depth = 0
+  let lastSignificant = ''
+  let i = pos
+
+  while (i < src.length) {
+    const ch = src[i]
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = skipString(src, i)
+      lastSignificant = 'v'
+      continue
+    }
+    if (ch === '/' && src[i + 1] === '/') {
+      i = skipLineComment(src, i)
+      continue
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      i = skipBlockComment(src, i)
+      continue
+    }
+    if (ch === '/') {
+      // 上面已排除 `//` `/*`，这里的 `/` 只可能是正则或除号
+      const afterRegex = skipRegexLiteral(src, i)
+      if (afterRegex > i) {
+        i = afterRegex
+        lastSignificant = 'v'
+        continue
+      }
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++
+      lastSignificant = ch
+      i++
+      continue
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      if (depth === 0) return i
+      depth--
+      lastSignificant = ch
+      i++
+      continue
+    }
+    if (depth === 0 && ch === ';') return i + 1
+    if (depth === 0 && ch === '\n') {
+      if (!isContinuationLine(src, i, lastSignificant)) return i
+    }
+    if (!isWhitespaceChar(ch)) lastSignificant = ch
+    i++
+  }
+
+  return depth === 0 ? i : -1
+}
+
+/**
+ * 在 `const x` 之后定位初始化器的起点：跳过类型标注，返回顶层 `=` 之后的位置
+ * @description 支持 `const x: T = ...`、泛型（`Foo<T>`、`<T = string>`）、
+ *              函数类型（`(a: string) => void`，其中的 `=>` 不是赋值）。
+ *              找不到初始化器时返回 -1，调用方据此跳过整条语句且不污染下一条声明起点。
+ */
+function findInitializerStart(src: string, pos: number): number {
+  let depth = 0
+  let angleDepth = 0
+  let lastSignificant = ''
+  let i = pos
+
+  while (i < src.length) {
+    const ch = src[i]
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = skipString(src, i)
+      lastSignificant = 'v'
+      continue
+    }
+    if (ch === '/' && src[i + 1] === '/') {
+      i = skipLineComment(src, i)
+      continue
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      i = skipBlockComment(src, i)
+      continue
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++
+      lastSignificant = ch
+      i++
+      continue
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      if (depth === 0) return -1
+      depth--
+      lastSignificant = ch
+      i++
+      continue
+    }
+    if (ch === '<') {
+      angleDepth++
+      lastSignificant = ch
+      i++
+      continue
+    }
+    if (ch === '>' && angleDepth > 0) {
+      angleDepth--
+      lastSignificant = ch
+      i++
+      continue
+    }
+    if (ch === '=') {
+      if (src[i + 1] === '>' || src[i + 1] === '=') {
+        i += 2
+        lastSignificant = 'v'
+        continue
+      }
+      if (depth === 0 && angleDepth === 0) return skipSpaces(src, i + 1)
+    }
+    if (depth === 0 && angleDepth === 0 && ch === ';') return -1
+    if (depth === 0 && angleDepth === 0 && ch === '\n') {
+      if (!isContinuationLine(src, i, lastSignificant)) return -1
+    }
+    if (!isWhitespaceChar(ch)) lastSignificant = ch
+    i++
+  }
+
+  return -1
+}
+
+/**
+ * 从 `pos` 起找到声明体（函数体 / 类体）配对的 `}`，返回其后的位置
+ * @description 参数、返回类型里的 `()`、`[]`、`{}`、泛型 `<>` 都整体跳过。
+ *              返回类型是对象字面量类型（`function f(): { a: string } {}`）时，
+ *              花括号后面还会再跟函数体花括号，按「下一个记号仍是 `{`」识别。
+ *              配对失败返回 -1 —— 调用方据此把该定义标记为无效，绝不截断后当成定义搬走。
+ */
+function findDeclarationBodyEnd(src: string, pos: number): number {
+  let angleDepth = 0
+  let i = pos
+
+  while (i < src.length) {
+    const ch = src[i]
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = skipString(src, i)
+      continue
+    }
+    if (ch === '/' && src[i + 1] === '/') {
+      i = skipLineComment(src, i)
+      continue
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      i = skipBlockComment(src, i)
+      continue
+    }
+    if (ch === '=' && src[i + 1] === '>') {
+      i += 2
+      continue
+    }
+    if (ch === '<') {
+      angleDepth++
+      i++
+      continue
+    }
+    if (ch === '>' && angleDepth > 0) {
+      angleDepth--
+      i++
+      continue
+    }
+    if (ch === '(' || ch === '[') {
+      const end = findMatchingBracket(src, i, ch, ch === '(' ? ')' : ']')
+      if (end < 0) return -1
+      i = end + 1
+      continue
+    }
+    if (ch === '{') {
+      const end = findMatchingBracket(src, i, '{', '}')
+      if (end < 0) return -1
+      i = end + 1
+      if (angleDepth > 0) continue // 泛型实参里的对象类型
+      if (src[skipSpaces(src, i)] === '{') continue // 返回类型是对象字面量类型
+      return i
+    }
+    if (ch === ';' || ch === '\n') return -1
+    i++
+  }
+
+  return -1
+}
+
 function handleVariableDeclaration(
   src: string,
   pos: number,
@@ -359,57 +655,70 @@ function handleVariableDeclaration(
 
   const varName = readIdentifier(src, pos)
   if (!varName) {
-    return { pos: pos + keywordLen, lastDefStart: -1 }
+    // 解构等形态不支持提取，但必须整条跳过，否则残片会被并进下一条声明
+    const end = skipStatementEnd(src, pos)
+    return { pos: end < 0 ? src.length : end, lastDefStart: -1 }
   }
 
-  pos = skipSpaces(src, varName.end)
-  if (src[pos] !== '=') {
-    return { pos: varName.end, lastDefStart: -1 }
+  const initStart = findInitializerStart(src, varName.end)
+  if (initStart < 0) {
+    const end = skipStatementEnd(src, skipSpaces(src, varName.end))
+    return { pos: end < 0 ? src.length : end, lastDefStart: -1 }
   }
 
-  pos = skipSpaces(src, pos + 1)
-  result.topLevelVars.set(varName.name, pos)
+  result.topLevelVars.set(varName.name, initStart)
 
-  let tempPos = skipGenericParameters(src, pos)
-
-  if (src[tempPos] === '(') {
-    const parenEnd = findMatchingBracket(src, tempPos, '(', ')')
-    if (parenEnd >= 0) {
-      tempPos = skipSpaces(src, parenEnd + 1)
-    }
-  }
-
-  if (src[tempPos] === '=' && src[tempPos + 1] === '>') {
-    tempPos = skipSpaces(src, tempPos + 2)
-
-    if (src[tempPos] === '{') {
-      const braceEnd = findMatchingBracket(src, tempPos, '{', '}')
-      if (braceEnd >= 0) {
-        pos = braceEnd + 1
-      }
-    } else if (src[tempPos] === '(') {
-      const parenEnd = findMatchingBracket(src, tempPos, '(', ')')
-      if (parenEnd >= 0) {
-        pos = parenEnd + 1
-      }
-    } else {
-      pos = skipToEndOfLineOrSemicolon(src, pos)
-    }
-  } else {
-    pos = skipToEndOfLineOrSemicolon(src, pos)
+  const end = skipStatementEnd(src, initStart)
+  if (end < 0) {
+    // 初始化器无法闭合：不记录定义，避免把半个文件当成一个定义搬走
+    return { pos: src.length, lastDefStart: -1 }
   }
 
   if (lastDefStart >= 0) {
-    const defEnd = src[pos] === ';' ? pos + 1 : pos
     result.topLevelDefs.push({
       name: varName.name,
-      source: src.slice(lastDefStart, defEnd).trim()
+      source: src.slice(lastDefStart, end).trim()
     })
   }
 
-  if (src[pos] === ';') pos++
+  return { pos: end, lastDefStart: -1 }
+}
 
-  return { pos, lastDefStart: -1 }
+/**
+ * 顶层 `type` / `interface` 声明
+ * @description 类型侧是内联配置闭包唯一的硬缺口：搬函数时签名引用的类型必须跟着搬。
+ *              名字后面不是期望形状时返回 null，由调用方按普通标识符处理。
+ */
+function handleTypeDeclaration(
+  src: string,
+  pos: number,
+  result: TopLevelScan,
+  lastDefStart: number
+): { pos: number; lastDefStart: number } | null {
+  const isInterface = src.startsWith('interface', pos)
+  const keywordLen = isInterface ? 9 : 4
+  const nameIdent = readIdentifier(src, skipSpaces(src, pos + keywordLen))
+  if (!nameIdent) return null
+
+  const p = skipGenericParameters(src, skipSpaces(src, nameIdent.end))
+  if (isInterface) {
+    const word = readIdentifier(src, p)
+    if (src[p] !== '{' && !(word && word.name === 'extends')) return null
+  } else if (src[p] !== '=') {
+    return null
+  }
+
+  const end = skipStatementEnd(src, p)
+  if (end < 0) return { pos: src.length, lastDefStart: -1 }
+
+  if (lastDefStart >= 0) {
+    result.topLevelDefs.push({
+      name: nameIdent.name,
+      source: src.slice(lastDefStart, end).trim()
+    })
+  }
+
+  return { pos: end, lastDefStart: -1 }
 }
 
 function handleFunctionOrClassDeclaration(
@@ -419,30 +728,33 @@ function handleFunctionOrClassDeclaration(
   lastDefStart: number
 ): { pos: number; lastDefStart: number } {
   const keywordLen = src.startsWith('function', pos) ? 8 : 5
-  const fnName = readIdentifier(src, skipSpaces(src, pos + keywordLen))
-  let fnPos = fnName ? fnName.end : pos + keywordLen
-  fnPos = skipSpaces(src, fnPos)
+  let p = skipSpaces(src, pos + keywordLen)
+  if (src[p] === '*') p = skipSpaces(src, p + 1) // 生成器函数
 
-  if (src[fnPos] === '(' || src[fnPos] === '{') {
-    const braceStart = src[fnPos] === '(' ? src.indexOf('{', fnPos) : fnPos
-    if (braceStart >= 0) {
-      const braceEnd = findMatchingBracket(src, braceStart, '{', '}')
-      pos = braceEnd >= 0 ? braceEnd + 1 : fnPos
-    } else {
-      pos = fnPos
-    }
-  } else {
-    pos = fnPos
+  const fnName = readIdentifier(src, p)
+  if (!fnName) {
+    const end = skipStatementEnd(src, p)
+    return { pos: end < 0 ? src.length : end, lastDefStart: -1 }
+  }
+
+  const bodyEnd = findDeclarationBodyEnd(
+    src,
+    skipGenericParameters(src, skipSpaces(src, fnName.end))
+  )
+  if (bodyEnd < 0) {
+    // 声明体花括号不配对：标记无效，绝不截断后当成定义搬走
+    const end = skipStatementEnd(src, skipSpaces(src, fnName.end))
+    return { pos: end < 0 ? src.length : end, lastDefStart: -1 }
   }
 
   if (lastDefStart >= 0) {
     result.topLevelDefs.push({
-      name: fnName?.name || '',
-      source: src.slice(lastDefStart, pos).trim()
+      name: fnName.name,
+      source: src.slice(lastDefStart, bodyEnd).trim()
     })
   }
 
-  return { pos, lastDefStart: -1 }
+  return { pos: bodyEnd, lastDefStart: -1 }
 }
 
 // ============================================================================
@@ -461,7 +773,8 @@ export const createEmptyTopLevelScan = (): TopLevelScan => ({
   topLevelVars: new Map(),
   imports: new Map(),
   hasNamedExport: false,
-  topLevelDefs: []
+  topLevelDefs: [],
+  exportedNames: new Set()
 })
 
 /**
@@ -518,8 +831,19 @@ export function scanTopLevel(src: string): TopLevelScan {
     }
 
     if (ident.name === 'export') {
-      pos = handleExportStatement(src, pos, result)
+      pos = handleExportStatement(src, pos, result, lastDefStart)
       lastDefStart = -1
+      continue
+    }
+
+    if (ident.name === 'type' || ident.name === 'interface') {
+      const handled = handleTypeDeclaration(src, pos, result, lastDefStart)
+      if (handled) {
+        pos = handled.pos
+        lastDefStart = handled.lastDefStart
+      } else {
+        pos = ident.end
+      }
       continue
     }
 

@@ -38,6 +38,8 @@ describe('renderVirtualDts', () => {
     )
     expect(rendered).toContain("declare module 'virtual:onoxm-auto-router/vue'")
     expect(rendered).toContain('export type PageConfig')
+    // 面向用户的公开别名：页面里写 `: RouteConfig` 时不引入运行时 import
+    expect(rendered).toContain('export type RouteConfig')
     expect(rendered).toBe(shipped(mirror))
   })
 })

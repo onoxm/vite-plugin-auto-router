@@ -14,6 +14,7 @@ import {
   type GenerateRoutesCommonParams,
   type GenerateRoutesOutput
 } from './generator'
+import { resolveRouteConfigExportName } from './inline-config'
 
 export interface GenerateRoutesTemplateParams extends GenerateRoutesCommonParams {
   framework: 'react' | 'vue'
@@ -23,6 +24,14 @@ export interface GenerateRoutesTemplateParams extends GenerateRoutesCommonParams
   keepRoot?: boolean
   lazy?: boolean
   configPattern?: string
+  /**
+   * 页面内联配置开关
+   * @description `undefined` / `false` 关闭；`true` 用默认导出名 `routeConfig`；
+   *              字符串开启并用该名（页面与 `__layout__` 共用同一个名字）。
+   *              非法名直接抛错，不做兜底。
+   * @default false
+   */
+  routeConfig?: boolean | string
 }
 
 export const generateRoutesTemplate = async ({
@@ -33,11 +42,13 @@ export const generateRoutesTemplate = async ({
   keepRoot = DEFAULT_KEEP_ROOT,
   lazy = DEFAULT_LAZY,
   configPattern = DEFAULT_CONFIG_PATTERN,
+  routeConfig,
   incremental = false,
   changedFiles = [],
   log = false,
   onCodeGenerated
 }: GenerateRoutesTemplateParams): Promise<GenerateRoutesOutput> => {
+  const routeConfigName = resolveRouteConfigExportName(routeConfig)
   const resolvedPagesDir = path.resolve(projectRoot, pagesDir)
 
   try {
@@ -64,6 +75,7 @@ export const generateRoutesTemplate = async ({
     keepRoot,
     config: frameworkAdapters[framework],
     configPattern,
+    routeConfigName,
     resolvedPagesDir,
     projectRoot,
     incremental,

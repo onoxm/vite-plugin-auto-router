@@ -19,6 +19,7 @@ import {
   type GenerateRoutesTemplateParams
 } from '../core/generate-routes-file'
 import type { RouteMeta } from '../core/route-manifest'
+import { resolveRouteConfigExportName } from '../core/inline-config'
 import type { BuiltinLogPreset } from '../log'
 import {
   DEFAULT_CONFIG_PATTERN,
@@ -197,11 +198,16 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       keepRoot = DEFAULT_KEEP_ROOT,
       lazy = DEFAULT_LAZY,
       configPattern = DEFAULT_CONFIG_PATTERN,
+      routeConfig,
       log: logHmr = false,
       injectTypes = DEFAULT_INJECT_TYPES,
       typesDir,
       preset
     } = options || {}
+
+    // 在创建插件时就校验：非法导出名不该等到第一次生成才暴露。
+    // 关闭时（undefined / false）返回 null，后续所有分支都不读页面内容。
+    resolveRouteConfigExportName(routeConfig)
 
     // 内置日志标记交给执行器做「结构变化」闸门；空数组等价于不传，不创建执行器
     const {
@@ -314,6 +320,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           keepRoot,
           lazy,
           configPattern,
+          routeConfig,
           // 只有旧 `log` 选项驱动生成器内置打印；内置 log.tree / log.json
           // 由 preset runner 在指纹变化时渲染，避免页面内容编辑也刷屏
           log: logHmr,

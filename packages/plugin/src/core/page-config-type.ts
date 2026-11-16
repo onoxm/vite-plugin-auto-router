@@ -74,5 +74,14 @@ export const VUE_PAGE_CONFIG_TYPE = `type PageConfig = Partial<
   }
 >`
 
+/**
+ * 面向用户的公开类型别名
+ * @description `PageConfig` 是生成文件内部使用的名字；用户在页面里写
+ *              `export const routeConfig: RouteConfig = {...}` 时需要一个语义与插件选项
+ *              `routeConfig` 对齐的类型名。两者同形，别名不引入第二份定义，
+ *              改字段只改上面的 `PageConfig`。
+ */
+export const ROUTE_CONFIG_ALIAS = `type RouteConfig = PageConfig`
+
 /** 生成文件里注入的 \`defineConfig\` 桩；React / Vue 共用（原先两份逐字相同） */
 export const DEFINE_CONFIG = `export const defineConfig = (config: PageConfig) => config`

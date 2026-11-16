@@ -44,6 +44,8 @@ declare module 'virtual:onoxm-auto-router/react' {
     }
   >
 
+  export type RouteConfig = PageConfig
+
   export const defineConfig: (config: PageConfig) => PageConfig
   export const routes: RouteObject[]
 }
@@ -76,6 +78,8 @@ declare module 'virtual:onoxm-auto-router/vue' {
       name?: string
     }
   >
+
+  export type RouteConfig = PageConfig
 
   export const defineConfig: (config: PageConfig) => PageConfig
   export const routes: RouteRecordRaw[]

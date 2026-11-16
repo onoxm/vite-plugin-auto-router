@@ -78,6 +78,152 @@ describe('parser/top-level-scanner - 顶层声明关键字识别', () => {
   })
 
   /**
+   * 页面文件（不再只是配置文件）会带类型标注、多行初始化器与 `satisfies`。
+   * 这些形态原先一律在 `:` 处早退，并把残片并进下一条声明。
+   */
+  describe('变量声明：类型标注与多行初始化器', () => {
+    it('带类型标注的 const 仍记录变量与完整源码', () => {
+      const result = scanTopLevel(
+        "const pageMeta: PageMeta = { title: '关于' }"
+      )
+      expect(result.topLevelVars.has('pageMeta')).toBe(true)
+      expect(result.topLevelDefs[0].source).toBe(
+        "const pageMeta: PageMeta = { title: '关于' }"
+      )
+    })
+
+    it('泛型类型标注里的 = 不会被当成初始化器', () => {
+      const result = scanTopLevel(
+        'const factory: Handler<T = string> = () => 1'
+      )
+      expect(result.topLevelVars.has('factory')).toBe(true)
+      expect(result.topLevelDefs[0].source).toBe(
+        'const factory: Handler<T = string> = () => 1'
+      )
+    })
+
+    it('函数类型标注里的 => 不会被当成赋值', () => {
+      const result = scanTopLevel('const cb: (a: string) => void = (a) => a')
+      expect(result.topLevelVars.has('cb')).toBe(true)
+      expect(result.topLevelDefs[0].source).toBe(
+        'const cb: (a: string) => void = (a) => a'
+      )
+    })
+
+    it('带类型标注的箭头函数（参数解构 + 函数体）完整保留', () => {
+      const src = [
+        'const loader: Loader = async ({ params }: Args) => {',
+        '  return params',
+        '}',
+        'const after = 1'
+      ].join('\n')
+      const result = scanTopLevel(src)
+      expect(result.topLevelDefs[0].source).toBe(
+        [
+          'const loader: Loader = async ({ params }: Args) => {',
+          '  return params',
+          '}'
+        ].join('\n')
+      )
+      expect(result.topLevelVars.has('after')).toBe(true)
+    })
+
+    it('多行对象初始化器不会被第一个换行截断', () => {
+      const src = [
+        'const cfg = {',
+        "  title: 'x'",
+        '}',
+        'const after = 1'
+      ].join('\n')
+      const result = scanTopLevel(src)
+      expect(result.topLevelDefs[0].source).toBe(
+        ['const cfg = {', "  title: 'x'", '}'].join('\n')
+      )
+      expect(result.topLevelDefs[1].source).toBe('const after = 1')
+    })
+
+    it('satisfies 后缀属于同一条声明', () => {
+      const result = scanTopLevel(
+        "const cfg = { title: 'x' } satisfies PageConfig\nconst after = 1"
+      )
+      expect(result.topLevelDefs[0].source).toBe(
+        "const cfg = { title: 'x' } satisfies PageConfig"
+      )
+    })
+
+    it('不支持的形态（解构）整条跳过，残片不并进下一条声明', () => {
+      const src = ['const { a } = obj', 'const after = 1'].join('\n')
+      const result = scanTopLevel(src)
+      expect(result.topLevelDefs.map(d => d.name)).toEqual(['after'])
+      expect(result.topLevelDefs[0].source).toBe('const after = 1')
+    })
+  })
+
+  describe('顶层 type / interface', () => {
+    it('interface 进入 topLevelDefs，且不并进下一条 const', () => {
+      const src = [
+        'interface PageMeta {',
+        '  a: string',
+        '}',
+        'const b = 2'
+      ].join('\n')
+      const result = scanTopLevel(src)
+      expect(result.topLevelDefs.map(d => d.name)).toEqual(['PageMeta', 'b'])
+      expect(result.topLevelDefs[1].source).toBe('const b = 2')
+    })
+
+    it('多行 type 别名完整保留', () => {
+      const src = ['type Kind =', "  | 'a'", "  | 'b'", 'const b = 1'].join(
+        '\n'
+      )
+      const result = scanTopLevel(src)
+      expect(result.topLevelDefs.map(d => d.name)).toEqual(['Kind', 'b'])
+      expect(result.topLevelDefs[0].source).toBe(
+        ['type Kind =', "  | 'a'", "  | 'b'"].join('\n')
+      )
+    })
+
+    it('export type / export interface 也进入 topLevelDefs（含 export 前缀）', () => {
+      const src = [
+        'export type Id = string',
+        'export interface Props {',
+        '  id: Id',
+        '}',
+        'const b = 1'
+      ].join('\n')
+      const result = scanTopLevel(src)
+      expect(result.topLevelDefs.map(d => d.name)).toEqual(['Id', 'Props', 'b'])
+      expect(result.topLevelDefs[0].source).toBe('export type Id = string')
+      expect(result.topLevelDefs[1].source).toBe(
+        ['export interface Props {', '  id: Id', '}'].join('\n')
+      )
+    })
+  })
+
+  describe('函数声明边界', () => {
+    it('返回类型是对象字面量类型时，源码止于函数体而非返回类型', () => {
+      const src = [
+        'function make(): { a: string } {',
+        "  return { a: '' }",
+        '}',
+        'const after = 1'
+      ].join('\n')
+      const result = scanTopLevel(src)
+      expect(result.topLevelDefs[0].source).toBe(
+        ['function make(): { a: string } {', "  return { a: '' }", '}'].join(
+          '\n'
+        )
+      )
+      expect(result.topLevelDefs[1].name).toBe('after')
+    })
+
+    it('函数体花括号不配对时该定义无效（不截断搬走）', () => {
+      const result = scanTopLevel('function broken() {\n  const a = 1')
+      expect(result.topLevelDefs).toHaveLength(0)
+    })
+  })
+
+  /**
    * `import Default, { named } from 'x'` 里 `{` 早于 `from`，命名分支会接管整条
    * 语句且只解析花括号内部 —— default 名必须在分支判断前单独取出，否则整段丢失。
    */
@@ -136,7 +282,20 @@ describe('parser/top-level-scanner - 顶层声明关键字识别', () => {
     it('type-only 导入不产生名为 type 的 default 条目', () => {
       const result = scanTopLevel("import type { ReactNode } from 'react'")
       expect(result.imports.has('type')).toBe(false)
-      expect(result.imports.get('ReactNode')?.kind).toBe('named')
+      expect(result.imports.get('ReactNode')).toEqual({
+        source: 'react',
+        kind: 'named',
+        exported: 'ReactNode',
+        typeOnly: true
+      })
+    })
+
+    it('行内 `type` 修饰符标记为 type-only（同一条语句里的值导入不受影响）', () => {
+      const result = scanTopLevel(
+        "import { type ReactNode, useState } from 'react'"
+      )
+      expect(result.imports.get('ReactNode')?.typeOnly).toBe(true)
+      expect(result.imports.get('useState')?.typeOnly).toBeUndefined()
     })
 
     it('纯命名导入不产生多余条目', () => {

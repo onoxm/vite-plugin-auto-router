@@ -17,7 +17,7 @@ import {
   readTemplateLiteral,
   skipSpaces
 } from './tokenizer'
-import type { TopLevelDef } from './top-level-scanner'
+import type { TopLevelDef, TopLevelScan } from './top-level-scanner'
 import { createEmptyTopLevelScan, scanTopLevel } from './top-level-scanner'
 
 /**
@@ -40,22 +40,25 @@ const parseCallObjectArgument = (
   return obj ? obj.value : null
 }
 
-function parseConfigContentInternal(src: string): {
-  value: Record<string, unknown> | null
-  scan: ReturnType<typeof scanTopLevel>
-} {
-  if (!src || !src.trim()) {
-    return { value: null, scan: createEmptyTopLevelScan() }
-  }
-  const scan = scanTopLevel(src)
-  if (scan.exportDefaultPos < 0) return { value: null, scan }
-  let pos = scan.exportDefaultPos
+/**
+ * 从 `startPos` 起把一段「配置对象」的方言解析为对象
+ * @description `*.config.*` 的 `export default` 与页面内联 `routeConfig` 共用同一套
+ *              有效性规则（对象字面量 / `defineConfig({...})` / 箭头或函数返回对象），
+ *              差异只在「起点从哪来」：前者是 `scan.exportDefaultPos`，后者是命名声明的
+ *              初始化器位置。解析失败返回 null，由调用方决定静默跳过还是报错。
+ */
+export function parseConfigValueAt(
+  src: string,
+  startPos: number,
+  scan: TopLevelScan
+): Record<string, unknown> | null {
+  let pos = skipSpaces(src, startPos)
 
   // Pattern 1: export default { ... }
   pos = skipSpaces(src, pos)
   if (src[pos] === '{') {
     const obj = parseObjectLiteral(src, pos)
-    if (obj) return { value: obj.value, scan }
+    if (obj) return obj.value
   }
 
   // Pattern 2: export default <identifier>
@@ -63,7 +66,7 @@ function parseConfigContentInternal(src: string): {
   //   - ident(...) means defineConfig-like call
   const resolveValueFromVarPos = (
     varPos: number
-  ): { value: Record<string, unknown>; scan: typeof scan } | null => {
+  ): Record<string, unknown> | null => {
     const obj = parseAnyValue(src, varPos)
     if (
       obj &&
@@ -72,7 +75,7 @@ function parseConfigContentInternal(src: string): {
       !Array.isArray(obj.value) &&
       !isCodeFragment(obj.value)
     ) {
-      return { value: obj.value as Record<string, unknown>, scan }
+      return obj.value as Record<string, unknown>
     }
     // 如果变量 init 是 defineConfig({...}) 调用，手动解析
     const initIdent = readIdentifier(src, varPos)
@@ -81,19 +84,21 @@ function parseConfigContentInternal(src: string): {
         src,
         skipSpaces(src, initIdent.end)
       )
-      if (fromCall) return { value: fromCall, scan }
+      if (fromCall) return fromCall
     }
     return null
   }
 
+  // Pattern 2: <identifier>（变量引用或 defineConfig 调用）
   pos = skipSpaces(src, pos)
   const ident = readIdentifier(src, pos)
-  if (ident) {
+  // `function` / `async` 是 Pattern 3 的函数起点，不能被当成标识符引用
+  if (ident && ident.name !== 'function' && ident.name !== 'async') {
     const afterIdent = skipSpaces(src, ident.end)
     if (src[afterIdent] === '(') {
-      // Case A: export default defineConfig({ ... }) 或 defineConfig(ident)
+      // Case A: defineConfig({ ... }) 或 defineConfig(ident)
       const fromCall = parseCallObjectArgument(src, afterIdent)
-      if (fromCall) return { value: fromCall, scan }
+      if (fromCall) return fromCall
       const argStart = skipSpaces(src, afterIdent + 1)
       const argIdent = readIdentifier(src, argStart)
       if (argIdent) {
@@ -103,15 +108,16 @@ function parseConfigContentInternal(src: string): {
           if (resolved) return resolved
         }
       }
-      return { value: null, scan }
+    } else {
+      // Case B: 纯标识符，查顶层变量
+      const varPos = scan.topLevelVars.get(ident.name)
+      if (varPos !== undefined) {
+        const resolved = resolveValueFromVarPos(varPos)
+        if (resolved) return resolved
+      }
     }
-    // Case B: export default <varName> - 纯标识符，查顶层变量
-    const varPos = scan.topLevelVars.get(ident.name)
-    if (varPos !== undefined) {
-      const resolved = resolveValueFromVarPos(varPos)
-      if (resolved) return resolved
-    }
-    return { value: null, scan }
+    // 解析失败不在这里返回 null：`x => ({...})` 之类的单参箭头函数
+    // 也会先被读成标识符，需要继续交给 Pattern 3 处理
   }
 
   // Pattern 3: export default () => ({ ... }) 或箭头函数块体 return { ... }
@@ -134,7 +140,7 @@ function parseConfigContentInternal(src: string): {
     return null
   }
 
-  pos = skipSpaces(src, scan.exportDefaultPos)
+  pos = skipSpaces(src, startPos)
   const fnCap = captureFunctionSource(src, pos)
   if (fnCap) {
     const fnSrc = fnCap.source
@@ -142,18 +148,34 @@ function parseConfigContentInternal(src: string): {
     if (retIdx >= 0) {
       const afterReturn = skipSpaces(fnSrc, retIdx + 6)
       const obj = tryParseObjectAfter(fnSrc, afterReturn)
-      if (obj) return { value: obj, scan }
+      if (obj) return obj
     }
     // () => ({...}) 或 () => {...} 形式
     const arrowIdx = fnSrc.indexOf('=>')
     if (arrowIdx >= 0) {
       const afterArrow = skipSpaces(fnSrc, arrowIdx + 2)
       const obj = tryParseObjectAfter(fnSrc, afterArrow)
-      if (obj) return { value: obj, scan }
+      if (obj) return obj
     }
   }
 
-  return { value: null, scan }
+  return null
+}
+
+function parseConfigContentInternal(src: string): {
+  value: Record<string, unknown> | null
+  scan: TopLevelScan
+} {
+  if (!src || !src.trim()) {
+    return { value: null, scan: createEmptyTopLevelScan() }
+  }
+  const scan = scanTopLevel(src)
+  if (scan.exportDefaultPos < 0) return { value: null, scan }
+
+  return {
+    value: parseConfigValueAt(src, scan.exportDefaultPos, scan),
+    scan
+  }
 }
 
 /**

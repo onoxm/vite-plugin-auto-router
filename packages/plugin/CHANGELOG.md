@@ -1,5 +1,13 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.12.1
+
+### Patch Changes
+
+- 支持在页面文件内直接导出 `routeConfig`。
+  - 新增 `routeConfig` 选项（默认关闭）：从 `.tsx` / `.vue` 页面提取内联路由配置，支持 `__layout__` 与 `asIndex`
+  - 虚拟模块新增 `RouteConfig` 类型导出，配合 `import type` 使用可零运行时引入
+
 ## 0.12.0
 
 ### Minor Changes

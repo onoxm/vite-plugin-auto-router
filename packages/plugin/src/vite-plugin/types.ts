@@ -47,6 +47,21 @@ export interface OnoVitePluginOptionsBase {
    */
   configPattern?: string
   /**
+   * Read route config from an inline export inside the page component file
+   * instead of (or in addition to) a separate `*.config.*` file.
+   *
+   * - `false` / `undefined`: disabled — page files are never parsed for config
+   * - `true`: enabled, using the default export name `routeConfig`
+   * - `string`: enabled, using that export name (pages and `__layout__` share it)
+   *
+   * The export shape must match a `*.config.*` default export: an object literal,
+   * `defineConfig({...})`, or an arrow/function returning an object. If a page
+   * has both an inline config and a `*.config.*` file, generation throws.
+   *
+   * @default false
+   */
+  routeConfig?: boolean | string
+  /**
    * Print a preview of the generated routes to the console.
    * - `false`: no output
    * - `'tree'`: readable route tree, component list, config imports and target file path

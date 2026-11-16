@@ -16,6 +16,7 @@ export default defineConfig({
       pagesDir: './src/views',
       lazy: false,
       configPattern: '**/*.meta.ts',
+      routeConfig: 'routeConfig',
       preset
     })
   ],

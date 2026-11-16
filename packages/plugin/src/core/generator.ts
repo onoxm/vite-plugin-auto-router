@@ -67,6 +67,11 @@ export interface GenerateRoutesParams extends GenerateRoutesCommonParams {
   keepRoot: boolean
   config: GeneratorConfig
   configPattern: string
+  /**
+   * 页面内联配置的导出名（已解析）；`null` / 省略表示关闭
+   * @description 由入口的 `routeConfig` 选项经 `resolveRouteConfigExportName` 解析后传入
+   */
+  routeConfigName?: string | null
 }
 
 /**
@@ -112,6 +117,7 @@ export async function generateRoutes({
   keepRoot,
   config,
   configPattern,
+  routeConfigName = null,
   incremental = false,
   changedFiles = [],
   log = false,
@@ -156,6 +162,7 @@ export async function generateRoutes({
     targetPath: routesPath,
     isTs,
     configPattern,
+    routeConfigName,
     identifier,
     componentKeyPrefix: config.componentKey,
     normalizeIndexPath: config.normalizeIndexPath,

@@ -318,12 +318,32 @@ export const formatPageModule = (
     : [`${identifier}jsx`, `${identifier}js`]
 
   return Object.keys(pagesString).map(page => {
+    // 页面内联配置挂在页面自身 key 上（scanner 用 index 归一路径写入）
+    const inlineConfig = pagesModule[page]
+    let externalKey: string | null = null
     for (const ext of configExts) {
       const configKey = buildConfigFileName(page, ext, config, isTs)
       if (pagesModule[configKey]) {
-        return [configKey, pagesModule[configKey]]
+        externalKey = configKey
+        break
       }
     }
+
+    // 并存不做优先级覆盖：两种写法同时出现说明用户不知道哪个生效，直接报错
+    if (inlineConfig && externalKey) {
+      throw new Error(
+        `${page}: both an inline route config export and a separate config file (${externalKey}) were found.\n` +
+          `  Remove one of them so the route configuration has a single source of truth.`
+      )
+    }
+
+    // 内联配置没有真实配置文件，但下游（compPath / rawPath 派生）都以「规范配置路径」
+    // 为基准，因此仍返回规范 key，只把配置内容换成页面内联的那份
+    if (inlineConfig) {
+      return [getConfigFileName(page, isTs, config, identifier), inlineConfig]
+    }
+    if (externalKey) return [externalKey, pagesModule[externalKey]]
+
     // 未找到配置文件，返回规范 key 与空配置
     const configKey = getConfigFileName(page, isTs, config, identifier)
     return [configKey, pagesModule[configKey] || {}]

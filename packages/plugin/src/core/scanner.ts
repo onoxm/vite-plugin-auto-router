@@ -17,12 +17,18 @@ import {
   warn
 } from '../utils'
 import { isCodeFragment } from '../utils/code-fragment'
+import { readFileWithCache } from '../utils/files'
 import {
   convertFunctionToArrow,
   minifyFunctionSource
 } from '../utils/minify-function'
 // 单用一个子模块时直引（barrel 会放大依赖图，见 P3-1 / 结论 #15）
 import { isWhitespaceChar } from '../utils/string-scanner'
+import {
+  DEFAULT_ROUTE_CONFIG_NAME,
+  extractInlineRouteConfig,
+  ROUTE_CONFIG_SHAPE_HINT
+} from './inline-config'
 
 export interface PageConfigBase {
   type?: 'single' | 'wrap'
@@ -68,6 +74,12 @@ export interface SharedScanContext {
   targetPath: string
   isTs: boolean
   configPattern: string
+  /**
+   * 页面内联配置的导出名（已解析）
+   * @description `null` / `undefined` 表示开关关闭：页面文件不参与配置提取，
+   *              生成结果与没有该功能时逐字节一致
+   */
+  routeConfigName?: string | null
   /** 预计算的 identifier，避免重复调用 extractIdentifier */
   identifier?: string
   componentKeyPrefix: string
@@ -252,6 +264,24 @@ export function restoreConfigFromCache(
   const cachedConfig = ctx.cachedConfigs.get(relativeProjectPath)
   if (cachedConfig) {
     pagesConfig[configKey] = cachedConfig
+  }
+}
+
+/**
+ * 从缓存恢复页面内联配置
+ * @description key 必须与 `applyInlineConfig` 写入时一致（index 归一路径），
+ *              否则增量重建会丢掉未变更页面的配置
+ */
+export function restoreInlineConfigFromCache(
+  ctx: SharedScanContext,
+  filePath: string,
+  pagesConfig: Record<string, PageConfigBase>
+): void {
+  const relativeProjectPath = getRelativeProjectPath(filePath, ctx.projectRoot)
+  const cachedConfig = ctx.cachedConfigs.get(relativeProjectPath)
+  if (cachedConfig) {
+    pagesConfig[`/${ctx.normalizeIndexPath(relativeProjectPath, ctx.isTs)}`] =
+      cachedConfig
   }
 }
 
@@ -484,6 +514,114 @@ async function forEachFileIncremental<T>(
   }
 }
 
+/** 已解析出的配置内容：值 + 需要搬运的 import 与顶层定义 */
+interface ResolvedConfigPayload {
+  value: Record<string, unknown>
+  imports: ConfigImport[]
+  topLevelDefs: Array<{ name: string; source: string }>
+}
+
+/**
+ * 把一份配置登记进生成上下文（独立 `*.config.*` 与页面内联配置共用）
+ * @description 顶层定义重命名、import 归属、函数压缩三层处理必须保持一致，
+ *              否则两种配置来源会产出不同的生成代码
+ */
+function registerConfigContent(
+  ctx: SharedScanContext,
+  filePath: string,
+  relativeProjectPath: string,
+  configKey: string,
+  payload: ResolvedConfigPayload,
+  pagesConfig: Record<string, PageConfigBase>
+): void {
+  const { value: content, imports, topLevelDefs } = payload
+
+  const nameMap = new Map<string, string>()
+  if (topLevelDefs.length > 0) {
+    for (let i = 0; i < topLevelDefs.length; i++) {
+      const def = topLevelDefs[i]
+      const newName = generateTopLevelDefName(relativeProjectPath, def.name)
+      nameMap.set(def.name, newName)
+
+      // 与引用改写共用字符串感知的替换逻辑：正则替换会把定义自身字符串
+      // 字面量里的同名内容一并改掉（`const a = '/a/b'` → `'/admina/b'`）
+      const renamedSource = def.name
+        ? replaceIdentifierOutsideStrings(def.source, def.name, newName)
+        : def.source
+
+      const defKey = `${relativeProjectPath}-topLevel-${i}`
+      ctx.cachedTopLevelDefs.add(defKey)
+      ctx.cachedFunctions.set(
+        defKey,
+        ensureTrailingCommaInSingleGeneric(renamedSource)
+      )
+    }
+  }
+
+  if (imports.length > 0) {
+    const configDir = path.dirname(filePath)
+    for (const imp of imports) {
+      addConfigImport(ctx, imp, configDir, relativeProjectPath)
+    }
+  }
+
+  const configData = formatFunction(
+    relativeProjectPath,
+    content,
+    ctx.cachedFunctions,
+    nameMap
+  )
+
+  pagesConfig[configKey] = configData
+  ctx.cachedConfigs.set(relativeProjectPath, configData)
+}
+
+/**
+ * 从页面文件提取内联配置并登记
+ * @description 形参不符时的处理按「导出名是否用户显式指定」分界：默认名 `routeConfig`
+ *              过于常见，静默跳过；自定义名已无歧义，写错就直接报错并给出文件路径。
+ *              闭包算法（档 1）的边界见 `core/inline-config.ts` 文件头。
+ */
+function applyInlineConfig(
+  ctx: SharedScanContext,
+  filePath: string,
+  relativeProjectPath: string,
+  source: string,
+  pagesConfig: Record<string, PageConfigBase>
+): void {
+  const exportName = ctx.routeConfigName!
+  // 文件内容可能已改（routeConfig 被删掉）：先清掉该文件上一轮的配置残留
+  clearConfigFileCache(ctx, relativeProjectPath)
+
+  const result = extractInlineRouteConfig(
+    source,
+    exportName,
+    filePath.endsWith('.vue')
+  )
+  if (result.status === 'absent') return
+
+  if (result.status === 'invalid') {
+    if (exportName !== DEFAULT_ROUTE_CONFIG_NAME) {
+      throw new Error(
+        `${filePath}: "${exportName}" is exported but is not a valid route configuration.\n  ${ROUTE_CONFIG_SHAPE_HINT}`
+      )
+    }
+    return
+  }
+
+  // 内联配置挂在页面组件自身的 key 上（与 pagesComponent 同一套 index 归一规则），
+  // 路由组装时先查这个 key，再回落到独立 `*.config.*`
+  const inlineKey = `/${ctx.normalizeIndexPath(relativeProjectPath, ctx.isTs)}`
+  registerConfigContent(
+    ctx,
+    filePath,
+    relativeProjectPath,
+    inlineKey,
+    result,
+    pagesConfig
+  )
+}
+
 /**
  * 单次目录遍历，同时收集组件和配置文件。
  */
@@ -522,44 +660,72 @@ export async function scanAllFiles(
 
   // 处理组件文件
   const pagesComponent: Record<string, string> = {}
+  // 内联配置与独立配置文件写入同一张表：内联用页面文件自身路径作 key，
+  // 纯 `*.config.*` 模式下这张表不会出现页面路径，行为与之前一致
+  const pagesConfig: Record<string, PageConfigBase> = {}
   const identifier = ctx.identifier ?? extractIdentifier(configPattern)
 
-  await forEachFileIncremental<undefined>(ctx, filteredComponentFiles, {
-    // 配置文件不参与组件收集（.config.tsx 与组件扩展名重叠，交给 configFiles 组）
-    skip: filePath => filePath.includes(identifier),
-    restoreFromCache: filePath =>
-      restoreComponentFromCache(ctx, filePath, pagesComponent),
-    load: async filePath => ({
-      mtime: (await fs.promises.stat(filePath)).mtime.getTime(),
-      payload: undefined
-    }),
-    apply: filePath => {
-      const relativeProjectPath = getRelativeProjectPath(
-        filePath,
-        ctx.projectRoot
-      )
-      const normalizedPath = ctx.normalizeIndexPath(
-        relativeProjectPath,
-        ctx.isTs
-      )
-      const relativeTargetPath = normalizePathWithWindows(
-        getRelativePath(ctx.targetPath, filePath)
-      )
+  await forEachFileIncremental<string | undefined>(
+    ctx,
+    filteredComponentFiles,
+    {
+      // 配置文件不参与组件收集（.config.tsx 与组件扩展名重叠，交给 configFiles 组）
+      skip: filePath => filePath.includes(identifier),
+      restoreFromCache: filePath => {
+        restoreComponentFromCache(ctx, filePath, pagesComponent)
+        // 未变更的页面上一次已提取过内联配置：直接复用，避免多读一次文件
+        if (ctx.routeConfigName) {
+          restoreInlineConfigFromCache(ctx, filePath, pagesConfig)
+        }
+      },
+      load: async filePath => {
+        const mtime = (await fs.promises.stat(filePath)).mtime.getTime()
+        return {
+          mtime,
+          // 开关关闭时不读内容：与没有内联配置功能时保持一致的 I/O 行为
+          payload: ctx.routeConfigName
+            ? await readFileWithCache(filePath)
+            : undefined
+        }
+      },
+      apply: (filePath, source) => {
+        const relativeProjectPath = getRelativeProjectPath(
+          filePath,
+          ctx.projectRoot
+        )
+        const normalizedPath = ctx.normalizeIndexPath(
+          relativeProjectPath,
+          ctx.isTs
+        )
+        const relativeTargetPath = normalizePathWithWindows(
+          getRelativePath(ctx.targetPath, filePath)
+        )
 
-      const baseComponentName = generateComponentName(relativeTargetPath)
-      const componentName = generateUniqueComponentName(
-        baseComponentName,
-        ctx.componentNames
-      )
-      const key = makeComponentKey(ctx.componentKeyPrefix, relativeTargetPath)
+        const baseComponentName = generateComponentName(relativeTargetPath)
+        const componentName = generateUniqueComponentName(
+          baseComponentName,
+          ctx.componentNames
+        )
+        const key = makeComponentKey(ctx.componentKeyPrefix, relativeTargetPath)
 
-      pagesComponent[`/${normalizedPath}`] = key
-      ctx.cachedRoutes.set(key, {
-        path: relativeTargetPath,
-        componentName
-      })
+        pagesComponent[`/${normalizedPath}`] = key
+        ctx.cachedRoutes.set(key, {
+          path: relativeTargetPath,
+          componentName
+        })
+
+        if (ctx.routeConfigName && source) {
+          applyInlineConfig(
+            ctx,
+            filePath,
+            relativeProjectPath,
+            source,
+            pagesConfig
+          )
+        }
+      }
     }
-  })
+  )
 
   if (ctx.incremental && ctx.changedFiles) {
     const componentFileSet = new Set(filteredComponentFiles)
@@ -580,8 +746,6 @@ export async function scanAllFiles(
   }
 
   // 处理配置文件
-  const pagesConfig: Record<string, PageConfigBase> = {}
-
   await forEachFileIncremental<
     Awaited<ReturnType<typeof getDefaultExportContent>>
   >(ctx, configFiles, {
@@ -597,71 +761,38 @@ export async function scanAllFiles(
         ctx.projectRoot
       )
       clearConfigFileCache(ctx, relativeProjectPath)
-      if (parsed) {
-        const { value: content, imports, topLevelDefs, hasNamedExport } = parsed
-
-        if (hasNamedExport) {
-          warn(
-            `${filePath} contains named exports, which is not allowed in config files. Skipping this config file.`
-          )
-          return
-        }
-
-        if (!content) {
-          warn(
-            `${filePath}: default export is not a valid configuration object, skipping.\n` +
-              `  Expected an object literal, defineConfig({...}), or an arrow/function returning an object.`
-          )
-          return
-        }
-
-        const nameMap = new Map<string, string>()
-        if (topLevelDefs.length > 0) {
-          for (let i = 0; i < topLevelDefs.length; i++) {
-            const def = topLevelDefs[i]
-            const newName = generateTopLevelDefName(
-              relativeProjectPath,
-              def.name
-            )
-            nameMap.set(def.name, newName)
-
-            // 与引用改写共用字符串感知的替换逻辑：正则替换会把定义自身字符串
-            // 字面量里的同名内容一并改掉（`const a = '/a/b'` → `'/admina/b'`）
-            const renamedSource = def.name
-              ? replaceIdentifierOutsideStrings(def.source, def.name, newName)
-              : def.source
-
-            const defKey = `${relativeProjectPath}-topLevel-${i}`
-            ctx.cachedTopLevelDefs.add(defKey)
-            ctx.cachedFunctions.set(
-              defKey,
-              ensureTrailingCommaInSingleGeneric(renamedSource)
-            )
-          }
-        }
-
-        if (imports.length > 0) {
-          const configDir = path.dirname(filePath)
-          for (const imp of imports) {
-            addConfigImport(ctx, imp, configDir, relativeProjectPath)
-          }
-        }
-
-        const configKey = `/${relativeProjectPath}`
-        const configData = formatFunction(
-          relativeProjectPath,
-          content,
-          ctx.cachedFunctions,
-          nameMap
-        )
-
-        pagesConfig[configKey] = configData
-        ctx.cachedConfigs.set(relativeProjectPath, configData)
-      } else {
+      if (!parsed) {
         warn(
           `${filePath} does not conform to configuration file requirements, skipping.`
         )
+        return
       }
+
+      const { value: content, imports, topLevelDefs, hasNamedExport } = parsed
+
+      if (hasNamedExport) {
+        warn(
+          `${filePath} contains named exports, which is not allowed in config files. Skipping this config file.`
+        )
+        return
+      }
+
+      if (!content) {
+        warn(
+          `${filePath}: default export is not a valid configuration object, skipping.\n` +
+            `  ${ROUTE_CONFIG_SHAPE_HINT}`
+        )
+        return
+      }
+
+      registerConfigContent(
+        ctx,
+        filePath,
+        relativeProjectPath,
+        `/${relativeProjectPath}`,
+        { value: content, imports, topLevelDefs },
+        pagesConfig
+      )
     }
   })
 

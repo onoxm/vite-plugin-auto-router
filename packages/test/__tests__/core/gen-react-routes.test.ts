@@ -24,6 +24,7 @@ it('实际生成 react-test 的路由代码验证', async () => {
       configPattern: '**/*config.{ts,js}',
       resolvedPagesDir,
       projectRoot,
+      routeConfigName: 'routeConfig',
       onCodeGenerated: code => {
         content = code
       }
@@ -47,9 +48,8 @@ it('实际生成 react-test 的路由代码验证', async () => {
     expect(content).toContain('element: <AppsReactTestPagesALayout />')
     expect(content).toMatch(/index: true,\s*element: <AppsReactTestPagesA \/>/)
 
-    // about 目录实迁：原 `type: 'wrap'` 页面拆成容器壳（__layout__）+ index 页面，
-    // 子树级字段（path 改名、hydration 兜底）落在容器上，content 子路由降为相对段；
-    // 含兜底的容器按既有规则转成 router lazy —— 布局组件因此不走顶层静态 import
+    // about 目录：子树级字段（path 改名、hydration 兜底）写在 `__layout__.tsx` 的内联
+    // `routeConfig` 里；含兜底的容器按既有规则转成 router lazy —— 布局组件因此不走顶层静态 import
     expect(content).toContain('path: "/about1"')
     expect(content).toContain(
       'hydrateFallbackElement: "about fallback fallback"'
@@ -64,6 +64,10 @@ it('实际生成 react-test 的路由代码验证', async () => {
       /index: true,\s*element: <AppsReactTestPagesAbout \/>/
     )
     expect(content).toContain('path: "content"')
+    // content.tsx 的内联 `asIndex: true`：产出 `{ path: 'content', children: [{ index: true, element }] }`
+    expect(content).toMatch(
+      /path: "content",\s*children: \[\s*\{\s*index: true,\s*element: <AppsReactTestPagesAboutContent \/>/
+    )
     expect(content).not.toContain('AppsReactTestPagesAboutLayout')
 
     // 分组目录 `(marketing)` 不占 URL 段：布局容器即 React Router 的 pathless

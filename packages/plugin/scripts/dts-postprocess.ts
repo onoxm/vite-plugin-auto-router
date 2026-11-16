@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   REACT_PAGE_CONFIG_TYPE,
+  ROUTE_CONFIG_ALIAS,
   VUE_PAGE_CONFIG_TYPE
 } from '../src/core/page-config-type'
 // 空白判定与源码侧共用同一实现（此前这里内联了一份 `/\s/`）
@@ -41,6 +42,8 @@ export function renderVirtualDts(): string {
 
   export ${indentBlock(REACT_PAGE_CONFIG_TYPE, '  ')}
 
+  export ${indentBlock(ROUTE_CONFIG_ALIAS, '  ')}
+
   export const defineConfig: (config: PageConfig) => PageConfig
   export const routes: RouteObject[]
 }
@@ -49,6 +52,8 @@ declare module 'virtual:onoxm-auto-router/vue' {
   import type { RouteRecordRaw } from 'vue-router'
 
   export ${indentBlock(VUE_PAGE_CONFIG_TYPE, '  ')}
+
+  export ${indentBlock(ROUTE_CONFIG_ALIAS, '  ')}
 
   export const defineConfig: (config: PageConfig) => PageConfig
   export const routes: RouteRecordRaw[]

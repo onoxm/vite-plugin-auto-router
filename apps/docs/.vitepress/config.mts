@@ -165,7 +165,10 @@ export default defineConfig({
   },
   themeConfig: {
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/onoxm/vite-plugin-auto-router' }
+      {
+        icon: 'github',
+        link: 'https://github.com/onoxm/vite-plugin-auto-router'
+      }
     ],
     footer: {
       message: 'Released under the MIT License.',
