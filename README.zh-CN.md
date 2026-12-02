@@ -8,11 +8,11 @@
 
 ## 包
 
-| 包                                                                         | 说明                                                                       |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [`@onoxm/vite-plugin-auto-router`](packages/plugin/README.zh-CN.md)        | 插件本体：按 `src/pages` 构建路由树，以 `virtual:onoxm-auto-router/*` 提供 |
-| [`@onoxm/auto-router-preset-react`](packages/preset-react/README.zh-CN.md) | 可选：React 侧类型化 `Link` / `Navigate` / `useNavigate` / `useParams`     |
-| [`@onoxm/auto-router-preset-vue`](packages/preset-vue/README.zh-CN.md)     | 可选：Vue 侧同名 API，完整透传 `RouterLink` 的属性与插槽                   |
+| 包                                                                   | 说明                                                                       |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [`@onoxm/vite-plugin-auto-router`](packages/plugin/README.md)        | 插件本体：按 `src/pages` 构建路由树，以 `virtual:onoxm-auto-router/*` 提供 |
+| [`@onoxm/auto-router-preset-react`](packages/preset-react/README.md) | 可选：React 侧类型化 `Link` / `Navigate` / `useNavigate` / `useParams`     |
+| [`@onoxm/auto-router-preset-vue`](packages/preset-vue/README.md)     | 可选：Vue 侧同名 API，完整透传 `RouterLink` 的属性与插槽                   |
 
 ## 快速开始
 

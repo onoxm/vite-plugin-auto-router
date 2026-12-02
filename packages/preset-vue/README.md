@@ -1,8 +1,8 @@
 # @onoxm/auto-router-preset-vue
 
-Typed route augmentation for [`@onoxm/vite-plugin-auto-router`](../plugin/README.md) on Vue: it generates the typed route table for `vue-router`, so `RouterLink`, `useRoute` and the package's own `Link`, `useNavigate`, `useParams` get path and param completion in both templates and scripts.
+Typed route augmentation for [`@onoxm/vite-plugin-auto-router`](https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router) on Vue: it generates the typed route table for `vue-router`, so `RouterLink`, `useRoute` and the package's own `Link`, `useNavigate`, `useParams` get path and param completion in both templates and scripts.
 
-English | [中文](./README.zh-CN.md)
+English | [中文](https://onoxm.github.io/vite-plugin-auto-router/guide/typed-navigation)
 
 📖 **Full documentation: https://onoxm.github.io/vite-plugin-auto-router/en/guide/typed-navigation**
 
@@ -78,16 +78,6 @@ const { userId } = useParams<'/user/[userId]'>()
 - Before the file exists, `RouteRegistry` degrades to a wide type, so consumers still compile, just without completion
 - Add it to your formatter's ignore list and keep it under version control
 - `injectTypes: false` only stops the `vite-env.d.ts` rewrite; the generated file is still written
-
-## 📚 Documentation
-
-| Topic            | Link                                                                      |
-| ---------------- | ------------------------------------------------------------------------- |
-| Typed navigation | https://onoxm.github.io/vite-plugin-auto-router/en/guide/typed-navigation |
-| `preset` option  | https://onoxm.github.io/vite-plugin-auto-router/en/reference/preset       |
-| Types directory  | https://onoxm.github.io/vite-plugin-auto-router/en/reference/options      |
-| Changelog        | https://onoxm.github.io/vite-plugin-auto-router/en/changelog              |
-| Main package     | https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router              |
 
 ## 📄 License
 

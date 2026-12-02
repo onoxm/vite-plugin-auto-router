@@ -6,7 +6,7 @@
 
 ## 版本基线
 
-- **0.11.0（`__layout__` + `(group)` + `asIndex`）已定稿**：能力与现状见 `docs/project-summary.md`；对外用法与 `wrap` → `__layout__` 的迁移对照见 `packages/plugin/README.md` / `README.zh-CN.md`；对外行为变化见 `packages/plugin/CHANGELOG.md` 的 0.11.0 段；内部改动与验证见 `docs/plugin-optimization.md` 的 **P9**（路由树序列化归一 + 数据出口改造）、**P10**（叶子页面不再多套 index 子路由外壳）与 **P11**（页面配置项 `asIndex`）
+- **0.11.0（`__layout__` + `(group)` + `asIndex`）已定稿**：能力与现状见 `docs/project-summary.md`；对外用法与 `wrap` → `__layout__` 的迁移对照见 `packages/plugin/README.md`；对外行为变化见 `packages/plugin/CHANGELOG.md` 的 0.11.0 段；内部改动与验证见 `docs/plugin-optimization.md` 的 **P9**（路由树序列化归一 + 数据出口改造）、**P10**（叶子页面不再多套 index 子路由外壳）与 **P11**（页面配置项 `asIndex`）
 - `__root__` / `keepRoot` / `type: 'wrap'` 已弃用，行为在 0.11.x–0.12.x 保持不变；`wrap` 的移除排在 0.12.0 之后按使用情况评估
 
 ---

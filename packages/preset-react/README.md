@@ -1,8 +1,8 @@
 # @onoxm/auto-router-preset-react
 
-Typed route augmentation for [`@onoxm/vite-plugin-auto-router`](../plugin/README.md) on React: the generated route metadata is compiled into types, so paths and params of `Link`, `useNavigate` and `useParams` are checked at build time.
+Typed route augmentation for [`@onoxm/vite-plugin-auto-router`](https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router) on React: the generated route metadata is compiled into types, so paths and params of `Link`, `useNavigate` and `useParams` are checked at build time.
 
-English | [中文](./README.zh-CN.md)
+English | [中文](https://onoxm.github.io/vite-plugin-auto-router/guide/typed-navigation)
 
 📖 **Full documentation: https://onoxm.github.io/vite-plugin-auto-router/en/guide/typed-navigation**
 
@@ -22,7 +22,7 @@ English | [中文](./README.zh-CN.md)
 npm install -D @onoxm/auto-router-preset-react
 ```
 
-Requires `@onoxm/vite-plugin-auto-router@>=0.12.0`.
+Requires `@onoxm/vite-plugin-auto-router@>=0.12.0` and React Router v7.
 
 ## 🔧 Register
 
@@ -79,16 +79,6 @@ The pattern must be passed explicitly, and keys use `[id]` syntax — the same a
 - Before the file exists, `RouteRegistry` degrades to a wide type, so consumers still compile, just without completion
 - Add it to your formatter's ignore list and keep it under version control
 - `injectTypes: false` only stops the `vite-env.d.ts` rewrite; the generated file is still written
-
-## 📚 Documentation
-
-| Topic            | Link                                                                      |
-| ---------------- | ------------------------------------------------------------------------- |
-| Typed navigation | https://onoxm.github.io/vite-plugin-auto-router/en/guide/typed-navigation |
-| `preset` option  | https://onoxm.github.io/vite-plugin-auto-router/en/reference/preset       |
-| Types directory  | https://onoxm.github.io/vite-plugin-auto-router/en/reference/options      |
-| Changelog        | https://onoxm.github.io/vite-plugin-auto-router/en/changelog              |
-| Main package     | https://www.npmjs.com/package/@onoxm/vite-plugin-auto-router              |
 
 ## 📄 License
 
