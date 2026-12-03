@@ -46,6 +46,77 @@
 - 其余情况（无 `__root__` 页面或 `keepRoot: true`），它独立位于路由表顶层，不嵌套于任何父路由。
 - 路由分组目录内**不允许**放 404 / notfound，见[路由分组](/guide/route-groups)。
 
+## 内联页面配置（`routeConfig`）
+
+无需额外的 `*.config.*` 文件，直接在页面组件里导出一个 `routeConfig` 对象即可。该功能**默认关闭**，在插件选项里开启：
+
+```ts
+// vite.config.ts
+autoRouter({ routeConfig: true }) // 使用默认导出名 routeConfig
+autoRouter({ routeConfig: 'pageConfig' }) // 或改用自定义导出名
+```
+
+```tsx
+// src/pages/about.tsx
+import type { RouteConfig } from 'virtual:onoxm-auto-router/react'
+
+export const routeConfig: RouteConfig = {
+  path: '/about-us',
+  asIndex: true
+}
+
+export default function About() {
+  return <div>About</div>
+}
+```
+
+Vue 写在**普通 `<script lang="ts">` 块**里（可与 `<script setup>` 共存）：
+
+```vue
+<script lang="ts">
+  import type { RouteConfig } from 'virtual:onoxm-auto-router/vue'
+
+  export const routeConfig: RouteConfig = {
+    path: '/vue-about'
+  }
+</script>
+
+<script setup lang="ts">
+  const title = 'Vue About'
+</script>
+
+<template>
+  <h1>{{ title }}</h1>
+</template>
+```
+
+类型通过 `import type` 引入，编译后会被擦除，不会多出一条运行时 import。普通 `<script>` **必须带 `lang="ts"`**，否则 Vue 会按 JS 解析，`import type` / 类型标注直接报语法错误；同时使用 `<script setup>` 时，setup 块需要有实际内容，否则页面可能缺少默认导出。
+
+### 规则
+
+- **形状与 `*.config.*` 的默认导出一致**：对象字面量、`defineConfig({...})`，或返回对象的箭头 / 函数。
+- **只允许静态结构**：字面量、import 进来的绑定、全局变量。函数值（如 `loader`）会原样搬到生成的路由文件。
+- **禁止引用本文件顶层定义**：`const base = {...}; export const routeConfig = base` 这类写法会报错。需要复用的值请直接写进配置；复杂配置请改用 `*.config.*`（它按整文件搬运，仍支持引用同文件定义）。
+- 对象键、函数参数 / 局部变量、类型位置与顶层定义同名时不算引用，不会误报。
+- **与同目录 `*.config.*` 互斥**：两者同时存在会报错。
+- 只识别页面文件里的 `export const routeConfig = ...`（或 `const routeConfig = ...` + `export { routeConfig }`）。纯 re-export（`export { routeConfig } from './x'`）视为没有内联配置。
+- **Vue 的 `<script setup>` 里不能写 `export`**：请使用普通 `<script>` 块，否则 Vue 编译器 / Volar 会直接报错。
+- React 页面同时导出 `routeConfig` 与组件，会让 react-refresh 退化为整页刷新（当前版本尚未从产物中剥离该导出）。
+
+### 字段校验
+
+插件自己消费的字段会做取值校验：
+
+| 字段                            | 期望                 |
+| ------------------------------- | -------------------- |
+| `path` / `name` / `replacePath` | `string`             |
+| `type`                          | `'single' \| 'wrap'` |
+| `asIndex`                       | `boolean`            |
+
+- 内联配置里的非法取值直接报错；`*.config.*` 中的非法取值先告警，不打断存量项目的构建。
+- 构建期无法静态判定的值（例如 import 进来的常量）跳过校验。
+- 形状不符时：默认名 `routeConfig` 告警（按文件去重）；自定义名直接报错。
+
 ## 目录结构示例
 
 ::: code-group

@@ -1,24 +1,30 @@
 /**
  * 页面内联路由配置（`export const routeConfig = {...}`）的提取器
- * @description 决策与边界见 `docs/roadmap.md`「0.12.x 之后 — 配置内联」：
+ * @description 决策与边界见 `docs/roadmap.md`「配置内联」：
  *              - 只读页面文件自身，不跟随 re-export / 先 import 再 export
  *              - 形状规则与 `*.config.*` 默认导出完全一致（复用 `parseConfigValueAt`）
- *              - 搬运口径是**最小闭包**：只搬 `routeConfig`（传递）引用到的本文件顶层
- *                定义与 import，组件自身的定义与 import 原样留在原地
- *              - 闭包按「名字是否出现在源码词法文本里」求传递闭包，不做作用域分析
- *                （档 1）；同名的局部变量可能多搬，通常无害
+ *              - 搬运口径是**严格 L2**：只允许字面量、import 绑定（含 spread）与全局自由
+ *                标识符；禁止引用本文件顶层 const/let/var/function/class。生成文件只复制
+ *                被引用到的 import，不复制任何同文件定义（产物与手写配置表等价）
+ *              - 引用检查带绑定识别：对象键、参数 / 局部声明、类型位置都不算引用，
+ *                避免这些位置与顶层定义同名时误报
  */
-import { readIdentifier } from '../parser/tokenizer'
-import type { ImportInfo, TopLevelDef } from '../parser/top-level-scanner'
-import { scanTopLevel } from '../parser/top-level-scanner'
+import {
+  findMatchingBracket,
+  readIdentifier,
+  readJsxElement,
+  skipSpaces,
+  skipStringLiteral
+} from '../parser/tokenizer'
+import type { TopLevelScan } from '../parser/top-level-scanner'
+import { scanTopLevel, skipStatementEnd } from '../parser/top-level-scanner'
 import { parseConfigValueAt } from '../parser/config-parser'
 import { findVueScriptBlocks } from '../parser/vue-sfc'
-import { isValidIdentifier } from '../utils/identifier-char'
+import { isIdentifierChar, isValidIdentifier } from '../utils/identifier-char'
 import {
   skipBlockComment,
   skipLineComment,
-  skipRegexLiteral,
-  skipStringLiteral
+  skipRegexLiteral
 } from '../utils/string-scanner'
 
 /** 默认导出名：插件选项传 `true` 时使用 */
@@ -114,64 +120,226 @@ export function resolveRouteConfigExportName(
   return name
 }
 
+export interface InlineConfigImport {
+  name: string
+  source: string
+  kind: 'default' | 'named' | 'namespace'
+  exported?: string
+}
+
 export interface InlineConfigExtraction {
   value: Record<string, unknown>
-  imports: Array<{
-    name: string
-    source: string
-    kind: 'default' | 'named' | 'namespace'
-    exported?: string
-  }>
-  topLevelDefs: TopLevelDef[]
+  /** 配置值引用到的 import（已经过作用域分析，只含取值位置真正用到的绑定） */
+  imports: InlineConfigImport[]
 }
 
 export type InlineConfigResult =
   | { status: 'absent' }
   | { status: 'invalid' }
+  /** 引用了本文件顶层定义：严格 L2 下不允许，由调用方报错 */
+  | { status: 'topLevelRef'; names: string[] }
   | ({ status: 'ok' } & InlineConfigExtraction)
 
-/**
- * 收集源码词法文本里出现的标识符（字符串 / 注释 / 正则整体跳过；模板插值按代码处理）
- * @description 不做作用域分析：对象键、参数名也会被收集，这是档 1 的已知多搬来源。
- */
-export function collectIdentifierRefs(src: string): Set<string> {
-  const refs = new Set<string>()
-  // 模式栈：code / template，用于让模板字面量 `${...}` 里的表达式按代码扫描
-  const modes: Array<'code' | 'template'> = ['code']
-  // 每个 `code` 层的花括号深度（仅插值层需要，0 表示当前 `}` 会结束插值）
-  const braceDepths: number[] = []
-  let i = 0
+// ============================================================================
+// 绑定感知的引用分析（严格 L2）
+// ============================================================================
 
+interface RefScope {
+  parent: RefScope | null
+  vars: Set<string>
+}
+
+interface RefState {
+  src: string
+  i: number
+  /** 本文件顶层「值」定义名（不含 type / interface、不含 routeConfig 自身） */
+  topLevelNames: Set<string>
+  /** 本文件 import 绑定名 */
+  importNames: Set<string>
+  forbidden: string[]
+  forbiddenSet: Set<string>
+  usedImports: string[]
+  usedImportSet: Set<string>
+}
+
+/** 关键字 / 保留字：出现在取值位置也不是「引用」 */
+const NON_REF_KEYWORDS = new Set([
+  'function',
+  'class',
+  'const',
+  'let',
+  'var',
+  'return',
+  'throw',
+  'new',
+  'typeof',
+  'void',
+  'delete',
+  'await',
+  'yield',
+  'async',
+  'in',
+  'of',
+  'instanceof',
+  'extends',
+  'implements',
+  'import',
+  'export',
+  'if',
+  'else',
+  'for',
+  'while',
+  'do',
+  'switch',
+  'case',
+  'default',
+  'break',
+  'continue',
+  'try',
+  'catch',
+  'finally',
+  'debugger',
+  'with',
+  'true',
+  'false',
+  'null',
+  'undefined',
+  'this',
+  'super',
+  'as',
+  'satisfies',
+  'keyof',
+  'infer',
+  'readonly',
+  'declare',
+  'abstract',
+  'public',
+  'private',
+  'protected',
+  'static',
+  'get',
+  'set',
+  'enum',
+  'namespace',
+  'module',
+  'using'
+])
+
+/** 参数前的修饰符（构造函数参数属性等） */
+const PARAM_MODIFIERS = new Set([
+  'public',
+  'private',
+  'protected',
+  'readonly',
+  'override'
+])
+
+/** 类成员前的修饰符 */
+const CLASS_MODIFIERS = new Set([
+  'static',
+  'public',
+  'private',
+  'protected',
+  'readonly',
+  'abstract',
+  'override',
+  'declare',
+  'accessor',
+  'async',
+  'get',
+  'set'
+])
+
+/** `{` / 数组元素位置：这些前导记号后的 `{` 是对象字面量而不是语句块 */
+const OBJECT_POSITION_PREVIOUS = new Set([
+  '',
+  '(',
+  ',',
+  ':',
+  '=',
+  '[',
+  'return',
+  'throw',
+  'case',
+  '?',
+  '&',
+  '|',
+  '!',
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  '...',
+  'new'
+])
+
+function createScope(parent: RefScope | null): RefScope {
+  return { parent, vars: new Set() }
+}
+
+function bindName(scope: RefScope, name: string): void {
+  scope.vars.add(name)
+}
+
+function isBound(scope: RefScope | null, name: string): boolean {
+  for (let s = scope; s; s = s.parent) {
+    if (s.vars.has(name)) return true
+  }
+  return false
+}
+
+function recordRef(st: RefState, name: string): void {
+  if (st.topLevelNames.has(name)) {
+    if (!st.forbiddenSet.has(name)) {
+      st.forbiddenSet.add(name)
+      st.forbidden.push(name)
+    }
+    return
+  }
+  if (st.importNames.has(name) && !st.usedImportSet.has(name)) {
+    st.usedImportSet.add(name)
+    st.usedImports.push(name)
+  }
+}
+
+/** 跳过 `<...>` 泛型参数 / 泛型实参 */
+function skipAngleGroup(src: string, pos: number): number {
+  let depth = 0
+  let i = pos
   while (i < src.length) {
     const ch = src[i]
-
-    if (modes[modes.length - 1] === 'template') {
-      if (ch === '\\') {
-        i += 2
-        continue
-      }
-      if (ch === '`') {
-        modes.pop()
-        i++
-        continue
-      }
-      if (ch === '$' && src[i + 1] === '{') {
-        modes.push('code')
-        braceDepths.push(0)
-        i += 2
-        continue
-      }
-      i++
-      continue
-    }
-
-    if (ch === '"' || ch === "'") {
+    if (ch === '"' || ch === "'" || ch === '`') {
       i = skipStringLiteral(src, i)
       continue
     }
-    if (ch === '`') {
-      modes.push('template')
+    if (ch === '<') {
+      depth++
       i++
+      continue
+    }
+    if (ch === '>') {
+      depth--
+      i++
+      if (depth === 0) return i
+      continue
+    }
+    i++
+  }
+  return pos
+}
+
+/**
+ * 跳过一段类型文本
+ * @param stops 深度为 0 时视为类型结束的字符；`=>` 不会被当成赋值号
+ */
+function skipTypeRegion(src: string, pos: number, stops: string): number {
+  let depth = 0
+  let i = pos
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = skipStringLiteral(src, i)
       continue
     }
     if (ch === '/' && src[i + 1] === '/') {
@@ -182,110 +350,888 @@ export function collectIdentifierRefs(src: string): Set<string> {
       i = skipBlockComment(src, i)
       continue
     }
-    if (ch === '/') {
-      const afterRegex = skipRegexLiteral(src, i)
-      if (afterRegex > i) {
-        i = afterRegex
-        continue
-      }
-    }
-
-    if (braceDepths.length > 0) {
-      if (ch === '{') {
-        braceDepths[braceDepths.length - 1]++
-        i++
-        continue
-      }
-      if (ch === '}') {
-        const depth = braceDepths[braceDepths.length - 1]
-        if (depth === 0) {
-          braceDepths.pop()
-          modes.pop()
-        } else {
-          braceDepths[braceDepths.length - 1] = depth - 1
-        }
-        i++
-        continue
-      }
-    }
-
-    const ident = readIdentifier(src, i)
-    if (ident) {
-      refs.add(ident.name)
-      i = ident.end
+    if (ch === '(' || ch === '[' || ch === '{' || ch === '<') {
+      depth++
+      i++
       continue
     }
-
+    if (ch === ')' || ch === ']' || ch === '}') {
+      if (depth === 0) return i
+      depth--
+      i++
+      continue
+    }
+    if (ch === '>' && depth > 0) {
+      depth--
+      i++
+      continue
+    }
+    if (depth === 0) {
+      if (ch === '=' && src[i + 1] === '>') {
+        i += 2
+        continue
+      }
+      if (stops.includes(ch)) return i
+    }
     i++
   }
-
-  return refs
-}
-
-interface ClosureResult {
-  topLevelDefs: TopLevelDef[]
-  imports: Array<{
-    name: string
-    source: string
-    kind: ImportInfo['kind']
-    exported?: string
-  }>
+  return i
 }
 
 /**
- * 从 `rootName` 的声明出发求最小闭包
- * @description 只搬「本文件顶层定义」与「这些定义引用到的 import」。自由标识符
- *              （对象键、参数名、全局变量）找不到定义时直接忽略 —— 不变式已收窄为
- *              「routeConfig 直接引用的名字必须有定义或 import」，不检查任意自由名。
+ * 跳过函数返回类型，停在箭头 `=>` 或函数体 `{` 之前
+ * @description 对象字面量返回类型（`(): { a: string } { ... }`）后面还会跟函数体花括号，
+ *              按「配对花括号后仍是 `{` / `=>`」识别，避免把它当成函数体提前结束
  */
-function computeClosure(
-  scan: ReturnType<typeof scanTopLevel>,
-  rootName: string
-): ClosureResult {
-  const defsByName = new Map<string, TopLevelDef>()
-  for (const def of scan.topLevelDefs) {
-    if (!defsByName.has(def.name)) defsByName.set(def.name, def)
+function skipReturnType(src: string, pos: number): number {
+  let depth = 0
+  let i = pos
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === '"' || ch === "'" || ch === '`') {
+      i = skipStringLiteral(src, i)
+      continue
+    }
+    if (ch === '/' && src[i + 1] === '/') {
+      i = skipLineComment(src, i)
+      continue
+    }
+    if (ch === '/' && src[i + 1] === '*') {
+      i = skipBlockComment(src, i)
+      continue
+    }
+    if (ch === '(' || ch === '[' || ch === '<') {
+      depth++
+      i++
+      continue
+    }
+    if (ch === ')' || ch === ']') {
+      if (depth === 0) return i
+      depth--
+      i++
+      continue
+    }
+    if (ch === '>' && depth > 0) {
+      depth--
+      i++
+      continue
+    }
+    if (depth === 0 && ch === '{') {
+      const close = findMatchingBracket(src, i, '{', '}')
+      if (close < 0) return i
+      const after = skipSpaces(src, close + 1)
+      if (
+        src[after] === '{' ||
+        (src[after] === '=' && src[after + 1] === '>')
+      ) {
+        i = close + 1
+        continue
+      }
+      return i
+    }
+    if (depth === 0 && ch === '=' && src[i + 1] === '>') return i
+    if (depth === 0 && ch === ';') return i
+    i++
+  }
+  return i
+}
+
+/** 参数列表 `)` 之后是否紧跟箭头函数的 `=>`；是则返回箭头体起点 */
+function findArrowBodyStart(src: string, pos: number): number {
+  let i = skipSpaces(src, pos)
+  if (src[i] === '=' && src[i + 1] === '>') return i + 2
+  if (src[i] === ':') {
+    const typeEnd = skipReturnType(src, i + 1)
+    i = skipSpaces(src, typeEnd)
+    if (src[i] === '=' && src[i + 1] === '>') return i + 2
+  }
+  return -1
+}
+
+/**
+ * 解析一个绑定模式（参数 / 解构 / 局部声明）
+ * @description 只登记绑定名；默认值里的表达式仍按取值位置扫描（可能引用 import / 顶层定义）
+ */
+function parsePattern(st: RefState, scope: RefScope): void {
+  const src = st.src
+  st.i = skipSpaces(src, st.i)
+  if (src.startsWith('...', st.i)) {
+    st.i += 3
+    parsePattern(st, scope)
+    return
   }
 
-  const rootDef = defsByName.get(rootName)
-  const pending: string[] = rootDef
-    ? Array.from(collectIdentifierRefs(rootDef.source))
-    : []
+  const ch = src[st.i]
+  if (ch === '{') {
+    parseObjectPattern(st, scope)
+    return
+  }
+  if (ch === '[') {
+    parseArrayPattern(st, scope)
+    return
+  }
 
-  const visited = new Set<string>([rootName])
-  const needed = new Set<string>()
-  const neededImports = new Set<string>()
+  const id = readIdentifier(src, st.i)
+  if (!id) {
+    st.i++
+    return
+  }
+  if (!NON_REF_KEYWORDS.has(id.name)) bindName(scope, id.name)
+  st.i = id.end
+}
 
-  while (pending.length > 0) {
-    const name = pending.pop()!
-    if (visited.has(name)) continue
-    visited.add(name)
-
-    if (scan.imports.has(name)) {
-      // 类型专用导入在值空间不存在：搬进生成文件既不合法（虚拟模块会被重写成
-      // 相对路径），也没有运行时意义
-      if (!scan.imports.get(name)!.typeOnly) neededImports.add(name)
+function parseObjectPattern(st: RefState, scope: RefScope): void {
+  const src = st.src
+  st.i++ // '{'
+  while (st.i < src.length) {
+    st.i = skipSpaces(src, st.i)
+    if (st.i >= src.length) return
+    if (src[st.i] === '}') {
+      st.i++
+      return
+    }
+    if (src[st.i] === ',') {
+      st.i++
+      continue
+    }
+    if (src.startsWith('...', st.i)) {
+      st.i += 3
+      parsePattern(st, scope)
+      continue
+    }
+    // 计算键：`{ [expr]: target }`，键表达式是取值位置
+    if (src[st.i] === '[') {
+      st.i++
+      scanSeq(st, scope, ']')
+      if (src[st.i] === ']') st.i++
+      st.i = skipSpaces(src, st.i)
+      if (src[st.i] === ':') {
+        st.i++
+        parsePattern(st, scope)
+      }
       continue
     }
 
-    const def = defsByName.get(name)
-    if (!def) continue
-    needed.add(name)
-    for (const ref of collectIdentifierRefs(def.source)) pending.push(ref)
+    let keyName: string | null = null
+    if (src[st.i] === '"' || src[st.i] === "'") {
+      st.i = skipStringLiteral(src, st.i)
+    } else {
+      const id = readIdentifier(src, st.i)
+      if (id) {
+        keyName = id.name
+        st.i = id.end
+      } else {
+        st.i++
+        continue
+      }
+    }
+    st.i = skipSpaces(src, st.i)
+
+    if (src[st.i] === ':') {
+      // `{ key: target }`：key 不是绑定
+      st.i++
+      parsePattern(st, scope)
+    } else if (keyName && !NON_REF_KEYWORDS.has(keyName)) {
+      // 简写：key 就是绑定名
+      bindName(scope, keyName)
+    }
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === '=') {
+      st.i++
+      scanSeq(st, scope, ',}')
+    }
+  }
+}
+
+function parseArrayPattern(st: RefState, scope: RefScope): void {
+  const src = st.src
+  st.i++ // '['
+  while (st.i < src.length) {
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === ']') {
+      st.i++
+      return
+    }
+    if (src[st.i] === ',') {
+      st.i++
+      continue
+    }
+    const before = st.i
+    parsePattern(st, scope)
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === '=') {
+      st.i++
+      scanSeq(st, scope, ',]')
+    }
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === ',') st.i++
+    else if (src[st.i] === ']') {
+      st.i++
+      return
+    } else if (st.i === before) st.i++
+  }
+}
+
+/** 解析参数列表（`st.i` 在 `(` 之后，`close` 为配对的 `)`） */
+function parseParams(st: RefState, scope: RefScope, close: number): void {
+  const src = st.src
+  while (st.i < close) {
+    st.i = skipSpaces(src, st.i)
+    if (st.i >= close) break
+    if (src[st.i] === ',') {
+      st.i++
+      continue
+    }
+    const before = st.i
+    let mod = readIdentifier(src, st.i)
+    while (mod && PARAM_MODIFIERS.has(mod.name)) {
+      st.i = skipSpaces(src, mod.end)
+      mod = readIdentifier(src, st.i)
+    }
+
+    parsePattern(st, scope)
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === '?') st.i++
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === ':') {
+      st.i = skipTypeRegion(src, st.i + 1, ',)=')
+    }
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === '=') {
+      st.i++
+      scanSeq(st, scope, ',)')
+    }
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === ',') st.i++
+    else if (st.i >= close) break
+    else if (st.i === before) st.i++
+  }
+  st.i = close
+}
+
+/** `{ ... }` 语句块；块内 `const` / `function` 声明进块级作用域 */
+function scanBlock(st: RefState, parent: RefScope): void {
+  const src = st.src
+  if (src[st.i] !== '{') return
+  st.i++
+  const scope = createScope(parent)
+  while (st.i < src.length) {
+    st.i = skipSpaces(src, st.i)
+    if (st.i >= src.length) return
+    if (src[st.i] === '}') {
+      st.i++
+      return
+    }
+    scanSeq(st, scope, '}')
+  }
+}
+
+/** 模板字面量：文本跳过，`${...}` 插值按代码扫描 */
+function scanTemplate(st: RefState, scope: RefScope): void {
+  const src = st.src
+  st.i++ // '`'
+  while (st.i < src.length) {
+    const ch = src[st.i]
+    if (ch === '\\') {
+      st.i += 2
+      continue
+    }
+    if (ch === '`') {
+      st.i++
+      return
+    }
+    if (ch === '$' && src[st.i + 1] === '{') {
+      st.i += 2
+      scanSeq(st, scope, '}')
+      if (src[st.i] === '}') st.i++
+      continue
+    }
+    st.i++
+  }
+}
+
+function scanArray(st: RefState, scope: RefScope): void {
+  const src = st.src
+  st.i++ // '['
+  scanSeq(st, scope, ']')
+  if (src[st.i] === ']') st.i++
+}
+
+function scanArrowBody(st: RefState, scope: RefScope, stopChars: string): void {
+  st.i = skipSpaces(st.src, st.i)
+  if (st.src[st.i] === '{') {
+    scanBlock(st, scope)
+    return
+  }
+  scanSeq(st, scope, stopChars)
+}
+
+/** 箭头 / 方法参数列表：`st.i` 在 `(` */
+function scanParamsAndBody(
+  st: RefState,
+  scope: RefScope,
+  afterParams: number,
+  stopChars: string
+): void {
+  const src = st.src
+  const open = st.i
+  const close = findMatchingBracket(src, open, '(', ')')
+  if (close < 0) {
+    st.i = src.length
+    return
+  }
+  const fnScope = createScope(scope)
+  st.i = open + 1
+  parseParams(st, fnScope, close)
+  st.i = afterParams
+  scanArrowBody(st, fnScope, stopChars)
+}
+
+/** 对象方法简写 / 类方法：`st.i` 在 `(` */
+function scanMethod(st: RefState, scope: RefScope): void {
+  const src = st.src
+  const open = st.i
+  const close = findMatchingBracket(src, open, '(', ')')
+  if (close < 0) {
+    st.i = src.length
+    return
+  }
+  const fnScope = createScope(scope)
+  st.i = open + 1
+  parseParams(st, fnScope, close)
+  st.i = skipSpaces(src, close + 1)
+  if (src[st.i] === ':') {
+    st.i = skipReturnType(src, st.i + 1)
+  }
+  st.i = skipSpaces(src, st.i)
+  if (src[st.i] === '{') scanBlock(st, fnScope)
+}
+
+/** 对象字面量：键 / 方法名不是引用；值、计算键、展开、简写属性按引用处理 */
+function scanObject(st: RefState, scope: RefScope): void {
+  const src = st.src
+  st.i++ // '{'
+  while (st.i < src.length) {
+    st.i = skipSpaces(src, st.i)
+    if (st.i >= src.length) return
+    const ch = src[st.i]
+
+    if (ch === '}') {
+      st.i++
+      return
+    }
+    if (ch === ',') {
+      st.i++
+      continue
+    }
+    // 展开：`{ ...base }`，base 是取值引用
+    if (src.startsWith('...', st.i)) {
+      st.i += 3
+      scanSeq(st, scope, ',}')
+      continue
+    }
+    // 生成器方法 `*foo() {}`
+    if (ch === '*') {
+      st.i++
+      continue
+    }
+
+    let keyName: string | null = null
+    // 计算键：`{ [expr]: value }`
+    if (ch === '[') {
+      st.i++
+      scanSeq(st, scope, ']')
+      if (src[st.i] === ']') st.i++
+      st.i = skipSpaces(src, st.i)
+    } else if (ch === '"' || ch === "'") {
+      st.i = skipStringLiteral(src, st.i)
+      st.i = skipSpaces(src, st.i)
+    } else if (ch >= '0' && ch <= '9') {
+      while (st.i < src.length && isIdentifierChar(src[st.i])) st.i++
+      st.i = skipSpaces(src, st.i)
+    } else {
+      const id = readIdentifier(src, st.i)
+      if (!id) {
+        st.i++
+        continue
+      }
+      keyName = id.name
+      st.i = skipSpaces(src, id.end)
+      // 访问器 / 异步方法修饰符：`{ async load() {} }` / `{ get x() {} }`
+      if (keyName === 'async' || keyName === 'get' || keyName === 'set') {
+        const next = readIdentifier(src, st.i)
+        if (next) {
+          keyName = next.name
+          st.i = skipSpaces(src, next.end)
+        }
+      }
+    }
+
+    if (src[st.i] === ':') {
+      st.i++
+      scanSeq(st, scope, ',}')
+      continue
+    }
+    if (src[st.i] === '(') {
+      scanMethod(st, scope)
+      continue
+    }
+    if (src[st.i] === '=') {
+      // 对象字面量里的 `=` 不合法，按表达式继续扫描
+      st.i++
+      scanSeq(st, scope, ',}')
+      continue
+    }
+    // 简写属性：`{ helper }` —— 值是同名绑定
+    if (keyName && !NON_REF_KEYWORDS.has(keyName) && !isBound(scope, keyName)) {
+      recordRef(st, keyName)
+    }
+  }
+}
+
+function scanVariableDeclaration(st: RefState, scope: RefScope): void {
+  const src = st.src
+  while (true) {
+    st.i = skipSpaces(src, st.i)
+    parsePattern(st, scope)
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === ':') {
+      st.i = skipTypeRegion(src, st.i + 1, '=,;')
+    }
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === '=') {
+      st.i++
+      scanSeq(st, scope, ',;)]}')
+    }
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === ',') {
+      st.i++
+      continue
+    }
+    return
+  }
+}
+
+function scanFunction(st: RefState, scope: RefScope): void {
+  const src = st.src
+  st.i += 'function'.length
+  st.i = skipSpaces(src, st.i)
+  if (src[st.i] === '*') {
+    st.i++
+    st.i = skipSpaces(src, st.i)
   }
 
-  return {
-    // 按原始声明顺序输出，保证生成结果稳定（不随遍历顺序抖动）
-    topLevelDefs: scan.topLevelDefs.filter(def => needed.has(def.name)),
-    imports: Array.from(scan.imports.entries())
-      .filter(([name, info]) => neededImports.has(name) && !info.typeOnly)
-      .map(([name, info]) => ({
-        name,
-        source: info.source,
-        kind: info.kind,
-        exported: info.exported
-      }))
+  const name = readIdentifier(src, st.i)
+  if (name) {
+    if (!NON_REF_KEYWORDS.has(name.name)) bindName(scope, name.name)
+    st.i = name.end
   }
+  st.i = skipSpaces(src, st.i)
+  if (src[st.i] === '<') st.i = skipAngleGroup(src, st.i)
+  st.i = skipSpaces(src, st.i)
+  if (src[st.i] !== '(') return
+
+  const close = findMatchingBracket(src, st.i, '(', ')')
+  if (close < 0) {
+    st.i = src.length
+    return
+  }
+  const fnScope = createScope(scope)
+  const open = st.i
+  st.i = open + 1
+  parseParams(st, fnScope, close)
+  st.i = skipSpaces(src, close + 1)
+  if (src[st.i] === ':') st.i = skipReturnType(src, st.i + 1)
+  st.i = skipSpaces(src, st.i)
+  if (src[st.i] === '{') scanBlock(st, fnScope)
+}
+
+function scanClassBody(st: RefState, parent: RefScope): void {
+  const src = st.src
+  st.i++ // '{'
+  const scope = createScope(parent)
+  while (st.i < src.length) {
+    st.i = skipSpaces(src, st.i)
+    if (st.i >= src.length) return
+    if (src[st.i] === '}') {
+      st.i++
+      return
+    }
+    if (src[st.i] === ';') {
+      st.i++
+      continue
+    }
+    // 成员修饰符
+    const mod = readIdentifier(src, st.i)
+    if (mod && CLASS_MODIFIERS.has(mod.name)) {
+      st.i = skipSpaces(src, mod.end)
+      if (src[st.i] === '(') {
+        // `get()` / `set()` 之类同名方法：按方法处理
+        scanMethod(st, scope)
+      }
+      continue
+    }
+    if (src[st.i] === '#' || src[st.i] === '*') {
+      st.i++
+      continue
+    }
+    // 计算成员名
+    if (src[st.i] === '[') {
+      const close = findMatchingBracket(src, st.i, '[', ']')
+      st.i = close < 0 ? src.length : close + 1
+      continue
+    }
+    // 成员名
+    if (src[st.i] === '"' || src[st.i] === "'") {
+      st.i = skipStringLiteral(src, st.i)
+    } else {
+      const id = readIdentifier(src, st.i)
+      if (!id) {
+        st.i++
+        continue
+      }
+      st.i = id.end
+    }
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === '<') {
+      st.i = skipAngleGroup(src, st.i)
+      st.i = skipSpaces(src, st.i)
+    }
+    if (src[st.i] === '(') {
+      scanMethod(st, scope)
+      continue
+    }
+    if (src[st.i] === ':') {
+      st.i = skipTypeRegion(src, st.i + 1, '=;')
+    }
+    st.i = skipSpaces(src, st.i)
+    if (src[st.i] === '=') {
+      st.i++
+      scanSeq(st, scope, ';}')
+    } else if (src[st.i] === '}') {
+      st.i++
+      return
+    }
+  }
+}
+
+function scanClass(st: RefState, scope: RefScope): void {
+  const src = st.src
+  st.i += 'class'.length
+  st.i = skipSpaces(src, st.i)
+  const name = readIdentifier(src, st.i)
+  if (name) {
+    if (!NON_REF_KEYWORDS.has(name.name)) bindName(scope, name.name)
+    st.i = name.end
+  }
+  st.i = skipSpaces(src, st.i)
+  if (src[st.i] === '<') st.i = skipAngleGroup(src, st.i)
+  st.i = skipSpaces(src, st.i)
+
+  const ext = readIdentifier(src, st.i)
+  if (ext && ext.name === 'extends') {
+    st.i = skipSpaces(src, ext.end)
+    scanSeq(st, scope, '{')
+  }
+  st.i = skipSpaces(src, st.i)
+  if (src[st.i] === '{') scanClassBody(st, scope)
+}
+
+/** JSX：组件标签名（大写 / 成员）与 `{...}` 容器里的表达式算引用 */
+function scanJsx(
+  st: RefState,
+  scope: RefScope,
+  start: number,
+  end: number
+): void {
+  const src = st.src
+  let i = start
+  while (i < end) {
+    const ch = src[i]
+    if (ch === '"' || ch === "'") {
+      i = skipStringLiteral(src, i)
+      continue
+    }
+    if (ch === '{') {
+      const close = findMatchingBracket(src, i, '{', '}')
+      if (close < 0 || close > end) return
+      const sub: RefState = { ...st, i: i + 1 }
+      scanSeq(sub, scope, '}')
+      i = close + 1
+      continue
+    }
+    if (ch === '<') {
+      let j = skipSpaces(src, i + 1)
+      // 闭合标签
+      if (src[j] === '/') {
+        const gt = src.indexOf('>', j)
+        i = gt < 0 ? end : gt + 1
+        continue
+      }
+      const id = readIdentifier(src, j)
+      if (id) {
+        if (
+          (/^[A-Z]/.test(id.name) || src[id.end] === '.') &&
+          !isBound(scope, id.name)
+        ) {
+          recordRef(st, id.name)
+        }
+        i = id.end
+        continue
+      }
+    }
+    i++
+  }
+}
+
+/**
+ * 扫描一段表达式源码，登记取值位置的引用
+ * @param stopChars 深度为 0 时结束扫描的字符（由调用方的括号层级决定）
+ */
+function scanSeq(st: RefState, scope: RefScope, stopChars: string): void {
+  const src = st.src
+  let prev = ''
+
+  while (st.i < src.length) {
+    st.i = skipSpaces(src, st.i)
+    if (st.i >= src.length) return
+    const ch = src[st.i]
+    if (stopChars.includes(ch)) return
+
+    if (ch === '"' || ch === "'") {
+      st.i = skipStringLiteral(src, st.i)
+      prev = 'v'
+      continue
+    }
+    if (ch === '`') {
+      scanTemplate(st, scope)
+      prev = 'v'
+      continue
+    }
+    if (ch === '/') {
+      const afterRegex = skipRegexLiteral(src, st.i)
+      if (afterRegex > st.i) {
+        st.i = afterRegex
+        prev = 'v'
+        continue
+      }
+      st.i++
+      prev = '/'
+      continue
+    }
+    if (ch === '(') {
+      const close = findMatchingBracket(src, st.i, '(', ')')
+      const arrowAt = close < 0 ? -1 : findArrowBodyStart(src, close + 1)
+      if (arrowAt >= 0) {
+        scanParamsAndBody(st, scope, arrowAt, stopChars)
+      } else {
+        st.i++
+        scanSeq(st, scope, ')')
+        if (src[st.i] === ')') st.i++
+      }
+      prev = 'v'
+      continue
+    }
+    if (ch === '[') {
+      scanArray(st, scope)
+      prev = 'v'
+      continue
+    }
+    if (ch === '{') {
+      if (OBJECT_POSITION_PREVIOUS.has(prev)) scanObject(st, scope)
+      else scanBlock(st, scope)
+      prev = 'v'
+      continue
+    }
+    if (ch === '<') {
+      const jsxStart = st.i
+      const jsx = readJsxElement(src, jsxStart)
+      if (jsx) {
+        scanJsx(st, scope, jsxStart, jsx.end)
+        st.i = jsx.end
+        prev = 'v'
+        continue
+      }
+      st.i++
+      prev = '<'
+      continue
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      st.i++
+      prev = ch
+      continue
+    }
+    if (src.startsWith('...', st.i)) {
+      st.i += 3
+      prev = '...'
+      continue
+    }
+    if (ch === '?' && src[st.i + 1] === '.') {
+      st.i += 2
+      prev = '.'
+      continue
+    }
+
+    const ident = readIdentifier(src, st.i)
+    if (ident) {
+      const name = ident.name
+      st.i = ident.end
+      const after = skipSpaces(src, st.i)
+
+      // 成员访问的属性名不是引用
+      if (prev === '.' || prev === '?.') {
+        prev = 'v'
+        continue
+      }
+
+      switch (name) {
+        case 'function':
+          scanFunction(st, scope)
+          prev = 'v'
+          continue
+        case 'class':
+          scanClass(st, scope)
+          prev = 'v'
+          continue
+        case 'const':
+        case 'let':
+        case 'var':
+          scanVariableDeclaration(st, scope)
+          prev = 'v'
+          continue
+        case 'as':
+        case 'satisfies':
+          st.i = skipTypeRegion(src, after, ',;)]}')
+          prev = 'v'
+          continue
+        case 'catch': {
+          let p = skipSpaces(src, after)
+          if (src[p] === '(') {
+            const close = findMatchingBracket(src, p, '(', ')')
+            if (close >= 0) {
+              const catchScope = createScope(scope)
+              st.i = p + 1
+              parsePattern(st, catchScope)
+              st.i = skipSpaces(src, close + 1)
+              if (src[st.i] === '{') scanBlock(st, catchScope)
+              prev = 'v'
+              continue
+            }
+          }
+          prev = 'kw'
+          continue
+        }
+        case 'return':
+        case 'throw':
+        case 'case':
+          prev = 'return'
+          continue
+        case 'try':
+        case 'finally':
+        case 'else':
+        case 'do':
+          prev = 'block'
+          continue
+        default:
+          break
+      }
+
+      if (NON_REF_KEYWORDS.has(name)) {
+        prev = 'kw'
+        continue
+      }
+
+      // 泛型调用 `foo<T>(...)`：类型实参不是值引用
+      if (src[after] === '<') {
+        const angleEnd = skipAngleGroup(src, after)
+        if (angleEnd > after) {
+          const next = skipSpaces(src, angleEnd)
+          if (src[next] === '(') {
+            if (!isBound(scope, name)) recordRef(st, name)
+            st.i = angleEnd
+            prev = 'v'
+            continue
+          }
+        }
+      }
+
+      // 单参箭头：`x => ...` / `async x => ...`
+      if (src[after] === '=' && src[after + 1] === '>') {
+        const fnScope = createScope(scope)
+        bindName(fnScope, name)
+        st.i = after + 2
+        scanArrowBody(st, fnScope, stopChars)
+        prev = 'v'
+        continue
+      }
+
+      if (!isBound(scope, name)) recordRef(st, name)
+      prev = 'v'
+      continue
+    }
+
+    if (ch >= '0' && ch <= '9') {
+      while (st.i < src.length && isIdentifierChar(src[st.i])) st.i++
+      prev = 'v'
+      continue
+    }
+
+    st.i++
+    prev = ch
+  }
+}
+
+interface RefAnalysisResult {
+  forbidden: string[]
+  imports: InlineConfigImport[]
+}
+
+/**
+ * 分析 `routeConfig` 初始化器的引用
+ * @param src 初始化器源码（从 `=` 之后到语句结束）
+ * @param scan 本文件顶层扫描结果
+ * @param exportName 配置导出名（自身不算「被引用的顶层定义」）
+ */
+function analyzeInlineConfigRefs(
+  src: string,
+  scan: TopLevelScan,
+  exportName: string
+): RefAnalysisResult {
+  const topLevelNames = new Set<string>()
+  for (const def of scan.topLevelDefs) {
+    // 类型声明只存在于类型空间，不参与值引用判定
+    // （`export type X` 的 def.source 以 `export` 开头，两种前缀都要认）
+    if (/^(?:export\s+)?(?:type|interface)\s/.test(def.source)) continue
+    topLevelNames.add(def.name)
+  }
+  topLevelNames.delete(exportName)
+
+  const state: RefState = {
+    src,
+    i: 0,
+    topLevelNames,
+    importNames: new Set(scan.imports.keys()),
+    forbidden: [],
+    forbiddenSet: new Set(),
+    usedImports: [],
+    usedImportSet: new Set()
+  }
+
+  scanSeq(state, createScope(null), '')
+
+  const imports: InlineConfigImport[] = []
+  for (const name of state.usedImports) {
+    const info = scan.imports.get(name)
+    if (!info || info.typeOnly) continue
+    imports.push({
+      name,
+      source: info.source,
+      kind: info.kind,
+      exported: info.exported
+    })
+  }
+
+  return { forbidden: state.forbidden, imports }
 }
 
 /** 在单段脚本源码里提取；返回 absent 表示本段没有该导出 */
@@ -311,15 +1257,22 @@ function extractFromScript(
   const value = parseConfigValueAt(source, initPos, scan)
   if (!value) return { status: 'invalid' }
 
-  const closure = computeClosure(scan, exportName)
-  return { status: 'ok', value, ...closure }
+  const end = skipStatementEnd(source, initPos)
+  const initializer = source.slice(initPos, end < 0 ? source.length : end)
+  const analysis = analyzeInlineConfigRefs(initializer, scan, exportName)
+  if (analysis.forbidden.length > 0) {
+    return { status: 'topLevelRef', names: analysis.forbidden }
+  }
+
+  return { status: 'ok', value, imports: analysis.imports }
 }
 
 /**
  * 从页面文件源码提取内联配置
  * @param isVue Vue SFC 只在 `<script>` 块内扫描；`<template>` / `<style>` 中的同名文本
  *              不参与词法分析
- * @returns `absent`（没有配置）/ `invalid`（有导出但形状不符）/ `ok`（含最小闭包）
+ * @returns `absent`（没有配置）/ `invalid`（有导出但形状不符）/
+ *          `topLevelRef`（引用了本文件顶层定义）/ `ok`
  */
 export function extractInlineRouteConfig(
   source: string,
@@ -331,11 +1284,18 @@ export function extractInlineRouteConfig(
   if (!isVue) return extractFromScript(source, exportName)
 
   let sawInvalid = false
+  let sawTopLevelRef: { names: string[] } | null = null
   for (const block of findVueScriptBlocks(source)) {
     const result = extractFromScript(block.content, exportName)
     if (result.status === 'ok') return result
     if (result.status === 'invalid') sawInvalid = true
+    if (result.status === 'topLevelRef') {
+      sawTopLevelRef = { names: result.names }
+    }
   }
 
+  if (sawTopLevelRef) {
+    return { status: 'topLevelRef', names: sawTopLevelRef.names }
+  }
   return sawInvalid ? { status: 'invalid' } : { status: 'absent' }
 }

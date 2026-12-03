@@ -102,6 +102,8 @@ export interface SharedScanContext {
   incremental?: boolean
   // 变更文件列表：增量模式下需要处理的文件
   changedFiles?: Set<string>
+  // 已经告警过的内联配置形状问题（按文件去重，避免 watch / HMR 刷屏）
+  warnedRouteConfigFiles?: Set<string>
 }
 
 /**
@@ -577,10 +579,93 @@ function registerConfigContent(
 }
 
 /**
+ * 插件自己消费的字段：取值非法会让配置「看起来生效、实际没发生」（`asIndex: 'false'`
+ * 被当成真值、`type: 'warp'` 静默降级为 `single`），因此必须在生成期拦下。
+ * 透传给路由库的字段（`meta` / `loader` / `props` 等）不做校验。
+ */
+const CONFIG_FIELD_RULES: ReadonlyArray<{
+  field: string
+  expected: string
+  isValid: (value: unknown) => boolean
+}> = [
+  {
+    field: 'path',
+    expected: 'a string',
+    isValid: value => typeof value === 'string'
+  },
+  {
+    field: 'name',
+    expected: 'a string',
+    isValid: value => typeof value === 'string'
+  },
+  {
+    field: 'replacePath',
+    expected: 'a string',
+    isValid: value => typeof value === 'string'
+  },
+  {
+    field: 'type',
+    expected: `'single' or 'wrap'`,
+    isValid: value => value === 'single' || value === 'wrap'
+  },
+  {
+    field: 'asIndex',
+    expected: 'a boolean',
+    isValid: value => typeof value === 'boolean'
+  }
+]
+
+function describeFieldValue(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(value)
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value)
+  }
+  if (value === null) return 'null'
+  if (value === undefined) return 'undefined'
+  if (Array.isArray(value)) return 'an array'
+  return 'an object'
+}
+
+/**
+ * 校验插件消费字段的取值
+ * @description 只校验**构建期可静态确定**的值：import 常量 / 函数等以 CodeFragment
+ *              形式保存，跳过不报，避免误伤。
+ * @returns 每条都是完整错误信息（含文件路径、字段名、实际值与期望值）
+ */
+function validateConfigFields(
+  config: Record<string, unknown>,
+  filePath: string
+): string[] {
+  const problems: string[] = []
+  for (const rule of CONFIG_FIELD_RULES) {
+    if (!Object.prototype.hasOwnProperty.call(config, rule.field)) continue
+    const value = config[rule.field]
+    if (isCodeFragment(value)) continue
+    if (rule.isValid(value)) continue
+    problems.push(
+      `"${rule.field}" must be ${rule.expected}: "${filePath}" sets ${rule.field}: ${describeFieldValue(value)}.`
+    )
+  }
+  return problems
+}
+
+/** 同一文件只告警一次（watch / HMR 反复扫描时不刷屏） */
+function warnOnce(
+  ctx: SharedScanContext,
+  filePath: string,
+  message: string
+): void {
+  if (!ctx.warnedRouteConfigFiles) ctx.warnedRouteConfigFiles = new Set()
+  if (ctx.warnedRouteConfigFiles.has(filePath)) return
+  ctx.warnedRouteConfigFiles.add(filePath)
+  warn(message)
+}
+
+/**
  * 从页面文件提取内联配置并登记
- * @description 形参不符时的处理按「导出名是否用户显式指定」分界：默认名 `routeConfig`
- *              过于常见，静默跳过；自定义名已无歧义，写错就直接报错并给出文件路径。
- *              闭包算法（档 1）的边界见 `core/inline-config.ts` 文件头。
+ * @description 形状不符时的处理按「导出名是否用户显式指定」分界：默认名 `routeConfig`
+ *              过于常见，按文件告警但不打断构建；自定义名已无歧义，写错就直接报错。
+ *              引用本文件顶层定义属于严格 L2 明确禁止的写法，始终报错并给出改法。
  */
 function applyInlineConfig(
   ctx: SharedScanContext,
@@ -606,8 +691,27 @@ function applyInlineConfig(
         `${filePath}: "${exportName}" is exported but is not a valid route configuration.\n  ${ROUTE_CONFIG_SHAPE_HINT}`
       )
     }
+    warnOnce(
+      ctx,
+      filePath,
+      `${filePath}: "${exportName}" is exported but is not a valid route configuration, skipping.\n  ${ROUTE_CONFIG_SHAPE_HINT}`
+    )
     return
   }
+
+  if (result.status === 'topLevelRef') {
+    const names = result.names.map(name => `"${name}"`).join(', ')
+    throw new Error(
+      `${filePath}: "${exportName}" references top-level definition(s) ${names}. ` +
+        `An inline route config may only use literals, imported bindings, and globals; ` +
+        `it cannot reference definitions declared in the same file. Inline the value(s), ` +
+        `or move the whole configuration to a "*.config.*" file (which supports local definitions).`
+    )
+  }
+
+  // 字段取值非法会让插件静默走错分支，内联配置直接报错
+  const problems = validateConfigFields(result.value, filePath)
+  if (problems.length > 0) throw new Error(problems.join('\n'))
 
   // 内联配置挂在页面组件自身的 key 上（与 pagesComponent 同一套 index 归一规则），
   // 路由组装时先查这个 key，再回落到独立 `*.config.*`
@@ -617,7 +721,7 @@ function applyInlineConfig(
     filePath,
     relativeProjectPath,
     inlineKey,
-    result,
+    { value: result.value, imports: result.imports, topLevelDefs: [] },
     pagesConfig
   )
 }
@@ -783,6 +887,11 @@ export async function scanAllFiles(
             `  ${ROUTE_CONFIG_SHAPE_HINT}`
         )
         return
+      }
+
+      // `*.config.*` 现无字段校验；直接 error 会让存量项目构建失败，故先 warn
+      for (const problem of validateConfigFields(content, filePath)) {
+        warn(problem)
       }
 
       registerConfigContent(

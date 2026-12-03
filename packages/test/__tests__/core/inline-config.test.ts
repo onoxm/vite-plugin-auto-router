@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  collectIdentifierRefs,
   extractInlineRouteConfig,
   resolveRouteConfigExportName
 } from '../../../plugin/src/core/inline-config'
@@ -35,24 +34,6 @@ describe('resolveRouteConfigExportName', () => {
         /Invalid "routeConfig" option/
       )
     }
-  })
-})
-
-describe('collectIdentifierRefs', () => {
-  it('跳过字符串 / 注释 / 正则，保留模板插值里的标识符', () => {
-    const src = `
-      const a = 'notA'
-      // notComment
-      /* notBlock */
-      const re = /notRegex"/g
-      const b = \`\${value} text\`
-    `
-    const refs = collectIdentifierRefs(src)
-    expect(refs.has('a')).toBe(true)
-    expect(refs.has('value')).toBe(true)
-    expect(refs.has('notA')).toBe(false)
-    expect(refs.has('notComment')).toBe(false)
-    expect(refs.has('notBlock')).toBe(false)
   })
 })
 
@@ -128,10 +109,6 @@ describe('extractInlineRouteConfig — 形状', () => {
     [
       '泛型类型标注',
       `type C<T> = { path: T }\nexport const routeConfig: C<string> = { path: '/a' }`
-    ],
-    [
-      '局部常量转存',
-      `const meta = { path: '/a' }\nexport const routeConfig = meta`
     ]
   ]
 
@@ -174,17 +151,14 @@ describe('extractInlineRouteConfig — 形状', () => {
   })
 })
 
-describe('extractInlineRouteConfig — 最小闭包', () => {
-  it('只搬 routeConfig 引用到的定义与 import', () => {
+describe('extractInlineRouteConfig — 严格 L2 引用', () => {
+  it('只搬运配置值真正引用到的 import', () => {
     const src = `
 import { helper } from './helper'
 import { unused } from './unused'
 
-const pageTitle = { text: 'About' }
-const unusedLocal = 1
-
 export const routeConfig = {
-  title: pageTitle.text,
+  path: '/a',
   loader: () => helper()
 }
 
@@ -196,62 +170,121 @@ export default function Page() {
     expect(result.status).toBe('ok')
     if (result.status !== 'ok') return
 
-    expect(result.topLevelDefs.map(d => d.name)).toEqual(['pageTitle'])
     expect(result.imports.map(i => i.name)).toEqual(['helper'])
   })
 
-  it('传递引用会继续展开（含本文件类型定义）', () => {
+  it('引用本文件顶层 const → topLevelRef', () => {
     const src = `
-type PageMeta = { title: string }
-const raw = { title: 'X' }
-const meta: PageMeta = { title: raw.title }
+const base = { path: '/base' }
+export const routeConfig = base
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result).toEqual({ status: 'topLevelRef', names: ['base'] })
+  })
 
-export const routeConfig = { title: meta.title }
+  it('函数体内引用本文件顶层函数 → topLevelRef', () => {
+    const src = `
+const helper = () => 'x'
+export const routeConfig = { loader: () => helper() }
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result).toEqual({ status: 'topLevelRef', names: ['helper'] })
+  })
+
+  it('多个顶层定义按出现顺序去重', () => {
+    const src = `
+const a = 1
+const b = 2
+export const routeConfig = { loader: () => a + b + a }
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result).toEqual({ status: 'topLevelRef', names: ['a', 'b'] })
+  })
+
+  it('对象键与顶层定义同名不算引用', () => {
+    const src = `
+const meta = { any: true }
+export const routeConfig = { meta: 'static-title' }
 `
     const result = extractInlineRouteConfig(src, 'routeConfig', false)
     expect(result.status).toBe('ok')
-    if (result.status !== 'ok') return
-
-    expect(result.topLevelDefs.map(d => d.name)).toEqual([
-      'PageMeta',
-      'raw',
-      'meta'
-    ])
-    expect(result.imports).toEqual([])
   })
 
-  it('类型专用 import 不搬进生成文件（值空间不存在）', () => {
+  it('参数 / 解构遮蔽不算引用', () => {
+    const src = `
+const params = 1
+export const routeConfig = {
+  loader: ({ params }: { params: { id: string } }) => params.id
+}
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('ok')
+  })
+
+  it('函数体内局部声明遮蔽不算引用', () => {
+    const src = `
+const meta = 'top'
+export const routeConfig = {
+  loader: () => {
+    const meta = 'local'
+    return meta
+  }
+}
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('ok')
+  })
+
+  it('类型位置（as / satisfies / 参数类型 / 泛型实参）不算引用', () => {
     const src = `
 import type { RouteConfig } from 'virtual:onoxm-auto-router/react'
+import { Extra } from './types'
+import { loadData } from './api'
 
-export const routeConfig: RouteConfig = { asIndex: true }
+type Result = { ok: boolean }
+
+export const routeConfig: RouteConfig = {
+  loader: (id: string) => loadData<Result>(id)
+} satisfies Extra
 `
     const result = extractInlineRouteConfig(src, 'routeConfig', false)
     expect(result.status).toBe('ok')
     if (result.status !== 'ok') return
+    // 类型专用 import 不搬；`Extra` 只在 satisfies 位置出现，也不搬
+    expect(result.imports.map(i => i.name)).toEqual(['loadData'])
+  })
 
-    // `import type` 只是类型标注，不能被当成运行时 import 复制（虚拟模块路径还会被重写）
-    expect(result.topLevelDefs).toEqual([])
+  it('函数体内 import spread 会被搬运', () => {
+    const src = `
+import { base } from './detail.route'
+
+export const routeConfig = {
+  loader: () => {
+    const merged = { ...base }
+    return merged
+  }
+}
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('ok')
+    if (result.status !== 'ok') return
+    expect(result.imports.map(i => i.name)).toEqual(['base'])
+  })
+
+  it('全局自由标识符不报错，也不搬运', () => {
+    const src = `export const routeConfig = { loader: () => window.location.href }`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('ok')
+    if (result.status !== 'ok') return
     expect(result.imports).toEqual([])
   })
 
-  it('routeConfig 自身不作为顶层定义搬运', () => {
+  it('routeConfig 自身不作为顶层定义', () => {
     const src = `export const routeConfig = { path: '/a' }`
     const result = extractInlineRouteConfig(src, 'routeConfig', false)
     expect(result.status).toBe('ok')
     if (result.status !== 'ok') return
-    expect(result.topLevelDefs).toEqual([])
-  })
-
-  it('引用组件自身的自由标识符不会报错，也不会搬运', () => {
-    const src = `
-const componentOnly = 1
-export const routeConfig = { path: '/a', loader: () => window.location.href }
-`
-    const result = extractInlineRouteConfig(src, 'routeConfig', false)
-    expect(result.status).toBe('ok')
-    if (result.status !== 'ok') return
-    expect(result.topLevelDefs).toEqual([])
+    expect(result.imports).toEqual([])
   })
 })
 
@@ -262,8 +295,7 @@ describe('extractInlineRouteConfig — Vue SFC', () => {
 </template>
 
 <script setup lang="ts">
-const title = 'Vue Page'
-export const routeConfig = { path: '/vue-page', title: title }
+export const routeConfig = { path: '/vue-page', title: 'Vue Page' }
 </script>
 
 <style>
@@ -274,7 +306,6 @@ export const routeConfig = { path: '/vue-page', title: title }
     expect(result.status).toBe('ok')
     if (result.status !== 'ok') return
     expect(result.value).toMatchObject({ path: '/vue-page' })
-    expect(result.topLevelDefs.map(d => d.name)).toEqual(['title'])
   })
 
   it('<template> 内的伪 <script> 文本不会被当成代码块', () => {
@@ -310,5 +341,17 @@ export const routeConfig = { path: '/right' }
         true
       )
     ).toEqual({ status: 'invalid' })
+  })
+
+  it('script 里引用本文件顶层定义 → topLevelRef', () => {
+    const src = `<script>
+const title = 'Vue Page'
+export const routeConfig = { path: '/x', title: title }
+</script>
+`
+    expect(extractInlineRouteConfig(src, 'routeConfig', true)).toEqual({
+      status: 'topLevelRef',
+      names: ['title']
+    })
   })
 })

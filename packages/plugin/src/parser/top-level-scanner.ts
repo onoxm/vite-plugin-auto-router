@@ -455,7 +455,7 @@ function isContinuationLine(
  *              后缀因此自然包含在内。字符串、模板、注释与正则按字面量整体跳过。
  * @returns 语句结束后的位置；括号一直未闭合（扫到文件末尾）时返回 -1
  */
-function skipStatementEnd(src: string, pos: number): number {
+export function skipStatementEnd(src: string, pos: number): number {
   let depth = 0
   let lastSignificant = ''
   let i = pos

@@ -17,6 +17,8 @@ interface RoutesCache {
   cachedTopLevelDefs: Set<string>
   fileModTimes: Map<string, number>
   cachedConfigs: Map<string, PageConfigBase>
+  /** 已告警过的内联配置文件（跨增量构建去重，避免 watch / HMR 刷屏） */
+  warnedRouteConfigFiles: Set<string>
 }
 
 const MAX_CACHE_ENTRIES = 10
@@ -33,7 +35,8 @@ export function getRoutesCache(projectRoot: string): RoutesCache {
       configImportOwners: new Map(),
       cachedTopLevelDefs: new Set(),
       fileModTimes: new Map(),
-      cachedConfigs: new Map()
+      cachedConfigs: new Map(),
+      warnedRouteConfigFiles: new Set()
     }
     routesCacheStore.set(projectRoot, cache)
   }

@@ -1,5 +1,15 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.12.2
+
+### Patch Changes
+
+- 内联 `routeConfig` 行为硬化：
+  - 采用**严格 L2**：只允许字面量、import 绑定与全局自由标识符；引用本文件顶层 `const` / `let` / `var` / `function` / `class` 会在生成期报错（含文件路径与定义名），避免搬运快照带来的初始化副作用。对象键、参数 / 局部声明、类型位置同名不会误报
+  - 插件消费字段（`path` / `name` / `replacePath` / `type` / `asIndex`）新增取值校验：内联配置非法直接报错，`*.config.*` 先告警以平滑迁移；静态不可判定的值跳过校验
+  - 默认名 `routeConfig` 形状不符时由静默跳过改为告警（跨增量构建按文件去重）；自定义名仍直接报错
+- 文档新增内联配置章节（用法、引用规则、Vue `<script>` 限制、字段校验）；修正 Vue 示例：普通 `<script>` 需带 `lang="ts"`，且与 `<script setup>` 共存时 setup 块需要有实际内容。
+
 ## 0.12.1
 
 ### Patch Changes

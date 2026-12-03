@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { generateRoutes } from '../../../plugin/src/core/generator'
 import {
   reactAdapter,
@@ -19,16 +19,14 @@ function makeProject(files: Record<string, string>): string {
 
 const ABOUT_PAGE = `import { pageTitle } from './meta'
 
-const heading = pageTitle
-
 export const routeConfig = {
   path: '/about-us',
   name: 'about',
-  loader: () => heading
+  loader: () => pageTitle
 }
 
 export default function About() {
-  return <div>{heading}</div>
+  return <div>{pageTitle}</div>
 }
 `
 
@@ -62,7 +60,7 @@ async function generate(
 }
 
 describe('页面内联配置 — 生成链路', () => {
-  it('开启时读取内联配置，并只搬运闭包内的定义与 import', async () => {
+  it('开启时读取内联配置，并只搬运配置值引用到的 import', async () => {
     const root = makeProject({
       'src/pages/about.tsx': ABOUT_PAGE,
       'src/pages/meta.ts': `export const pageTitle = 'About'\n`,
@@ -73,11 +71,10 @@ describe('页面内联配置 — 生成链路', () => {
       const code = await generate(root, 'routeConfig')
 
       expect(code).toContain('path: "/about-us"')
-      // 闭包内的同文件定义被搬运（重命名后）
-      expect(code).toMatch(/const aboutheading = pageTitle/)
-      // 闭包内的 import 被搬运到生成文件
+      // 严格 L2：只复制 import，不复制同文件定义
       expect(code).toMatch(/from '[^']*meta'/)
-      expect(code).toContain('loader: () => aboutheading')
+      expect(code).toContain('loader: () => pageTitle')
+      expect(code).not.toContain('heading')
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
@@ -116,13 +113,13 @@ describe('页面内联配置 — 生成链路', () => {
     }
   })
 
-  it('Vue SFC：配置写在 <script> 块里时生效', async () => {
+  it('Vue SFC：配置写在普通 <script> 块里时生效', async () => {
     const root = makeProject({
       'src/pages/about.vue': `<template>
   <div class="routeConfig">about</div>
 </template>
 
-<script setup lang="ts">
+<script lang="ts">
 export const routeConfig = { path: '/vue-about' }
 </script>
 `,
@@ -169,7 +166,8 @@ export const routeConfig = { path: '/vue-about' }
     }
   })
 
-  it('默认名形状不符时静默跳过', async () => {
+  it('默认名形状不符时告警并跳过', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const root = makeProject({
       'src/pages/about.tsx': `export const routeConfig = 'nope'\nexport default function About() { return null }\n`,
       'src/router/autoRouter.tsx': ''
@@ -178,7 +176,65 @@ export const routeConfig = { path: '/vue-about' }
     try {
       const code = await generate(root, 'routeConfig')
       expect(code).toContain('path: "/about"')
+      expect(
+        warnSpy.mock.calls.some(call =>
+          String(call[0]).includes('is not a valid route configuration')
+        )
+      ).toBe(true)
     } finally {
+      warnSpy.mockRestore()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('引用本文件顶层定义时报错并给出文件路径与定义名', async () => {
+    const root = makeProject({
+      'src/pages/about.tsx': `const base = { path: '/x' }\nexport const routeConfig = base\nexport default function About() { return null }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await expect(generate(root, 'routeConfig')).rejects.toThrow(
+        /about\.tsx: "routeConfig" references top-level definition\(s\) "base"/
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('内联配置字段取值非法时报错', async () => {
+    const root = makeProject({
+      'src/pages/about.tsx': `export const routeConfig = { path: '/about', asIndex: 'yes' }\nexport default function About() { return null }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await expect(generate(root, 'routeConfig')).rejects.toThrow(
+        /"asIndex" must be a boolean: ".*about\.tsx" sets asIndex: "yes"/
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('独立配置文件字段取值非法时只告警，不打断构建', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const root = makeProject({
+      'src/pages/about.tsx': `export default function About() { return null }\n`,
+      'src/pages/about.config.ts': `export default { type: 'warp' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      const code = await generate(root, 'routeConfig')
+      expect(code).toContain('path: "/about"')
+      expect(
+        warnSpy.mock.calls.some(call =>
+          String(call[0]).includes(`"type" must be 'single' or 'wrap'`)
+        )
+      ).toBe(true)
+    } finally {
+      warnSpy.mockRestore()
       fs.rmSync(root, { recursive: true, force: true })
     }
   })

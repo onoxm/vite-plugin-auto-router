@@ -46,6 +46,77 @@ About the 404 page:
 - Otherwise (no `__root__` page, or `keepRoot: true`), it is a standalone top-level route, not nested under any parent.
 - A 404 / notfound page is **not allowed** inside a route group directory; see [Route Groups](/en/guide/route-groups).
 
+## Inline page config (`routeConfig`)
+
+Instead of a separate `*.config.*` file, a page component can export a `routeConfig` object directly. The feature is **off by default**; enable it through the plugin option:
+
+```ts
+// vite.config.ts
+autoRouter({ routeConfig: true }) // use the default export name "routeConfig"
+autoRouter({ routeConfig: 'pageConfig' }) // or a custom export name
+```
+
+```tsx
+// src/pages/about.tsx
+import type { RouteConfig } from 'virtual:onoxm-auto-router/react'
+
+export const routeConfig: RouteConfig = {
+  path: '/about-us',
+  asIndex: true
+}
+
+export default function About() {
+  return <div>About</div>
+}
+```
+
+In Vue, put it in a **plain `<script lang="ts">` block** (it can coexist with `<script setup>`):
+
+```vue
+<script lang="ts">
+  import type { RouteConfig } from 'virtual:onoxm-auto-router/vue'
+
+  export const routeConfig: RouteConfig = {
+    path: '/vue-about'
+  }
+</script>
+
+<script setup lang="ts">
+  const title = 'Vue About'
+</script>
+
+<template>
+  <h1>{{ title }}</h1>
+</template>
+```
+
+Use `import type` for the type: it is erased at compile time and adds no runtime import. The plain `<script>` **must include `lang="ts"`**; otherwise Vue parses it as JavaScript and `import type` / type annotations become syntax errors. When a `<script setup>` block is also present, it needs actual content, or the page may end up without a default export.
+
+### Rules
+
+- **Same shape as the default export of `*.config.*`**: an object literal, `defineConfig({...})`, or an arrow/function returning an object.
+- **Static structure only**: literals, imported bindings, and globals. Function values (such as `loader`) are copied verbatim into the generated route file.
+- **Referencing a top-level definition in the same file is forbidden**: `const base = {...}; export const routeConfig = base` throws. Inline the value instead; for anything larger, use a `*.config.*` file (it moves the whole file and still supports local definitions).
+- Object keys, function parameters / local variables, and type positions that happen to share a top-level name are not treated as references, so they do not raise false errors.
+- **Mutually exclusive with a sibling `*.config.*`**: having both throws.
+- Only `export const routeConfig = ...` in the page file (or `const routeConfig = ...` + `export { routeConfig }`) is recognized. A pure re-export (`export { routeConfig } from './x'`) counts as "no inline config".
+- **`<script setup>` cannot contain `export`**: use a plain `<script>` block; Vue's compiler / Volar reject exports inside `<script setup>`.
+- A React page that exports both `routeConfig` and the component makes react-refresh fall back to a full reload (the export is not stripped from the bundle yet).
+
+### Field validation
+
+Fields the plugin consumes are validated:
+
+| Field                           | Expected             |
+| ------------------------------- | -------------------- |
+| `path` / `name` / `replacePath` | `string`             |
+| `type`                          | `'single' \| 'wrap'` |
+| `asIndex`                       | `boolean`            |
+
+- Invalid values in an inline config throw; in `*.config.*` they only warn first, so existing projects keep building.
+- Values that cannot be determined statically (e.g. an imported constant) skip validation.
+- Shape mismatch: the default name `routeConfig` warns (deduplicated per file); a custom name throws.
+
 ## Example directory structure
 
 ::: code-group

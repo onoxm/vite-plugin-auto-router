@@ -7,6 +7,7 @@
 | `keepHome`      | `boolean`                   | `false`                        | 是否保留 `home` 页面（关闭「自动转换为 `/`」）                                                                                                                                                                        |
 | `keepRoot`      | `boolean`                   | `false`                        | 是否保留 `__root__` 页面。**已废弃**——仅用于控制已废弃的 `__root__` 行为，将随它一并移除                                                                                                                              |
 | `lazy`          | `boolean`                   | `true`                         | 是否启用懒加载（仅 React 侧生效）                                                                                                                                                                                     |
+| `routeConfig`   | `boolean \| string`         | `false`                        | 开启页面内联配置：`true` 使用默认导出名 `routeConfig`，字符串使用自定义名，`false` / 未设置关闭。见[内联页面配置](/guide/pages)                                                                                       |
 | `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | 页面配置文件模式                                                                                                                                                                                                      |
 | `log`           | `false \| 'tree' \| 'json'` | `false`                        | 控制台输出路由预览。**已废弃**——推荐改用 `preset: log.tree` / `log.json`（仅在路由结构变化时输出）                                                                                                                    |
 | `injectTypes`   | `boolean`                   | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件                                                                                                                                |
@@ -73,6 +74,20 @@ export default defineConfig({
 ```
 
 完整契约见 [preset 元信息输出](/reference/preset)。
+
+## `routeConfig`
+
+开启后，页面文件可以直接导出路由配置，无需同目录的 `*.config.*`：
+
+```ts
+autoRouter({ routeConfig: true })
+```
+
+- `true`：查找默认导出名 `routeConfig`；
+- 字符串：查找该名字（必须是合法 JS 标识符，不能是 `default` 或保留字）；
+- `false` / 未设置：关闭，页面文件不参与配置提取，生成结果与没有该功能时逐字节一致。
+
+写法、引用规则与字段校验见[内联页面配置](/guide/pages)。
 
 ## `typesDir`
 

@@ -7,6 +7,8 @@ src/pages/user/index.tsx
 src/pages/user/index.config.ts   # applies to the /user route
 ```
 
+> You can also put the config directly in the page file (`export const routeConfig = {...}`); see [Inline page config](/en/guide/pages). The two are mutually exclusive.
+
 ## Available fields
 
 Page configs inherit each framework's route type:

@@ -135,6 +135,7 @@ export async function generateRoutes({
   const configImportOwners = cache.configImportOwners
   const cachedTopLevelDefs = cache.cachedTopLevelDefs
   const fileModTimes = cache.fileModTimes
+  const warnedRouteConfigFiles = cache.warnedRouteConfigFiles
 
   if (!incremental) {
     cachedRoutes.clear()
@@ -145,6 +146,7 @@ export async function generateRoutes({
     cachedTopLevelDefs.clear()
     fileModTimes.clear()
     cache.cachedConfigs.clear()
+    warnedRouteConfigFiles.clear()
   }
 
   const pagesDir = normalizePathWithWindows(
@@ -174,6 +176,7 @@ export async function generateRoutes({
     cachedTopLevelDefs,
     fileModTimes,
     cachedConfigs: cache.cachedConfigs,
+    warnedRouteConfigFiles,
     incremental,
     changedFiles: incremental
       ? new Set(changedFiles.map(normalizePathWithWindows))

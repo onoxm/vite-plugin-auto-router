@@ -7,6 +7,7 @@
 | `keepHome`      | `boolean`                   | `false`                        | Whether to keep the `home` page (disables the automatic conversion to `/`)                                                                                                                                                                                                                                                                               |
 | `keepRoot`      | `boolean`                   | `false`                        | Whether to keep the `__root__` page. **Deprecated** — only exists to control the deprecated `__root__` behavior and will be removed with it                                                                                                                                                                                                              |
 | `lazy`          | `boolean`                   | `true`                         | Whether to enable lazy loading (React only)                                                                                                                                                                                                                                                                                                              |
+| `routeConfig`   | `boolean \| string`         | `false`                        | Enable inline page config: `true` uses the default export name `routeConfig`, a string uses that name, `false` / omitted disables it. See [Inline page config](/en/guide/pages)                                                                                                                                                                          |
 | `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | Page config file pattern                                                                                                                                                                                                                                                                                                                                 |
 | `log`           | `false \| 'tree' \| 'json'` | `false`                        | Print a route preview to the console. **Deprecated** — use `preset: log.tree` / `log.json` instead (printed only when the route structure changes)                                                                                                                                                                                                       |
 | `injectTypes`   | `boolean`                   | `true`                         | Whether to inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to leave your source files completely untouched                                                                                                                                                                                                   |
@@ -73,6 +74,20 @@ export default defineConfig({
 ```
 
 For the full contract, see [preset Output](/en/reference/preset).
+
+## `routeConfig`
+
+When enabled, a page file can export its route config directly, without a sibling `*.config.*`:
+
+```ts
+autoRouter({ routeConfig: true })
+```
+
+- `true`: look for the default export name `routeConfig`;
+- a string: look for that name (must be a valid JS identifier, not `default` or a reserved word);
+- `false` / omitted: disabled; page files are not scanned for config, and the output is byte-for-byte identical to the feature being absent.
+
+See [Inline page config](/en/guide/pages) for the syntax, reference rules, and field validation.
 
 ## `typesDir`
 

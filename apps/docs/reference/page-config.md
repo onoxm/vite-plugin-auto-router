@@ -7,6 +7,8 @@ src/pages/user/index.tsx
 src/pages/user/index.config.ts   # 作用于 /user 这条路由
 ```
 
+> 也可以把配置直接写在页面文件里（`export const routeConfig = {...}`），见[内联页面配置](/guide/pages)。两者互斥，不能同时存在。
+
 ## 可用字段
 
 页面配置分别继承各框架的路由类型：
