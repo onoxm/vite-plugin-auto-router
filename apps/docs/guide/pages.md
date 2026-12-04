@@ -101,7 +101,7 @@ Vue 写在**普通 `<script lang="ts">` 块**里（可与 `<script setup>` 共�
 - **与同目录 `*.config.*` 互斥**：两者同时存在会报错。
 - 只识别页面文件里的 `export const routeConfig = ...`（或 `const routeConfig = ...` + `export { routeConfig }`）。纯 re-export（`export { routeConfig } from './x'`）视为没有内联配置。
 - **Vue 的 `<script setup>` 里不能写 `export`**：请使用普通 `<script>` 块，否则 Vue 编译器 / Volar 会直接报错。
-- React 页面同时导出 `routeConfig` 与组件，会让 react-refresh 退化为整页刷新（当前版本尚未从产物中剥离该导出）。
+- `routeConfig` 会在框架编译前从页面产物中**剥离**：页面模块只剩默认导出的组件，React Fast Refresh 正常工作。因此**不要在组件内部引用 `routeConfig`**——剥离后会变成 `ReferenceError`。
 
 ### 字段校验
 

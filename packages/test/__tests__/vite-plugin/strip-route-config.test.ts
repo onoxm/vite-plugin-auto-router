@@ -1,0 +1,145 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createVitePlugin } from '../../../plugin/src/vite-plugin/createPlugin'
+
+/**
+ * transform 剥离：从页面产物中删除 `routeConfig` 导出
+ * @description 目标是「页面模块只剩默认导出的组件」：产物不残留配置，
+ *              React Fast Refresh 不再因为命名导出退化为整页刷新。
+ */
+describe('transform 剥离 routeConfig', () => {
+  let root: string
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'ono-strip-'))
+  })
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  interface PluginHooks {
+    configResolved: (this: unknown, config: unknown) => void
+    transform: (
+      this: unknown,
+      code: string,
+      id: string
+    ) => { code: string; map: unknown } | undefined
+  }
+
+  const startPlugin = (
+    framework: 'react' | 'vue',
+    options?: Record<string, unknown>
+  ): PluginHooks => {
+    const plugin = createVitePlugin(framework)({
+      routeConfig: true,
+      ...options
+    }) as unknown as PluginHooks
+    plugin.configResolved.call({}, { root, command: 'serve' })
+    return plugin
+  }
+
+  const pagePath = (name: string) => path.join(root, 'src', 'pages', name)
+
+  it('React 页面：删除 routeConfig 导出，保留组件默认导出与其它 import', () => {
+    const plugin = startPlugin('react')
+    const src = `import { helper } from './helper'
+
+export const routeConfig = {
+  path: '/about',
+  loader: () => helper()
+}
+
+export default function About() {
+  return null
+}
+`
+    const result = plugin.transform.call({}, src, pagePath('about.tsx'))
+    expect(result).toBeDefined()
+    expect(result!.code).not.toContain('routeConfig')
+    expect(result!.code).toContain("from './helper'")
+    expect(result!.code).toContain('export default function About')
+  })
+
+  it('多行配置：删除后保留换行，行号不整体偏移', () => {
+    const plugin = startPlugin('react')
+    const src = `import { helper } from './helper'
+
+export const routeConfig = {
+  path: '/about',
+  loader: () => helper()
+}
+
+export default function About() {
+  return null
+}
+`
+    const result = plugin.transform.call({}, src, pagePath('about.tsx'))
+    expect(result).toBeDefined()
+    expect(result!.code.split('\n')).toHaveLength(src.split('\n').length)
+  })
+
+  it('关闭时不处理任何模块', () => {
+    const plugin = createVitePlugin('react')({}) as unknown as PluginHooks
+    plugin.configResolved.call({}, { root, command: 'serve' })
+
+    expect(
+      plugin.transform.call(
+        {},
+        `export const routeConfig = { path: '/a' }\nexport default function X() { return null }`,
+        pagePath('about.tsx')
+      )
+    ).toBeUndefined()
+  })
+
+  it('非页面目录 / 非组件扩展名 / 带 query 的子模块都不处理', () => {
+    const plugin = startPlugin('react')
+    const src = `export const routeConfig = { path: '/a' }\nexport default function X() { return null }`
+
+    expect(
+      plugin.transform.call(
+        {},
+        src,
+        path.join(root, 'src', 'components', 'x.tsx')
+      )
+    ).toBeUndefined()
+    expect(plugin.transform.call({}, src, pagePath('about.ts'))).toBeUndefined()
+    expect(
+      plugin.transform.call({}, src, pagePath('about.tsx') + '?used')
+    ).toBeUndefined()
+  })
+
+  it('形状不符时不剥离（避免误删同名普通导出）', () => {
+    const plugin = startPlugin('react')
+    const src = `export const routeConfig = 'nope'\nexport default function X() { return null }`
+
+    expect(
+      plugin.transform.call({}, src, pagePath('about.tsx'))
+    ).toBeUndefined()
+  })
+
+  it('Vue SFC：只删除 script 内的导出，标签结构保持完整', () => {
+    const plugin = startPlugin('vue')
+    const src = `<script lang="ts">
+import type { RouteConfig } from 'virtual:onoxm-auto-router/vue'
+
+export const routeConfig: RouteConfig = { path: '/about' }
+</script>
+
+<script setup lang="ts">
+const title = 'About'
+</script>
+
+<template><div>{{ title }}</div></template>
+`
+    const result = plugin.transform.call({}, src, pagePath('about.vue'))
+    expect(result).toBeDefined()
+    expect(result!.code).not.toContain('routeConfig')
+    expect(result!.code).toContain('<script setup lang="ts">')
+    expect(result!.code).toContain(
+      '<template><div>{{ title }}</div></template>'
+    )
+  })
+})

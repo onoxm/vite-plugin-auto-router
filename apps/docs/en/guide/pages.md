@@ -101,7 +101,7 @@ Use `import type` for the type: it is erased at compile time and adds no runtime
 - **Mutually exclusive with a sibling `*.config.*`**: having both throws.
 - Only `export const routeConfig = ...` in the page file (or `const routeConfig = ...` + `export { routeConfig }`) is recognized. A pure re-export (`export { routeConfig } from './x'`) counts as "no inline config".
 - **`<script setup>` cannot contain `export`**: use a plain `<script>` block; Vue's compiler / Volar reject exports inside `<script setup>`.
-- A React page that exports both `routeConfig` and the component makes react-refresh fall back to a full reload (the export is not stripped from the bundle yet).
+- `routeConfig` is **stripped from the page module** before framework compilation: the module only keeps the default-exported component, so React Fast Refresh works normally. Do **not** reference `routeConfig` inside the component — after stripping it becomes a `ReferenceError`.
 
 ### Field validation
 

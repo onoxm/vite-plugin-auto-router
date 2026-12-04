@@ -28,6 +28,27 @@ export interface ImportInfo {
 export interface TopLevelDef {
   name: string
   source: string
+  /** 声明体在源码中的绝对起点（`const` / `function` / `type` 关键字） */
+  start: number
+  /** 声明体在源码中的绝对终点（含尾随分号，若存在） */
+  end: number
+}
+
+/** 顶层 `export { ... }` 里的一个 specifier 及其源码区间 */
+export interface NamedExportSpecifier {
+  local: string
+  exported: string
+  start: number
+  end: number
+}
+
+/** 顶层 `export { ... }` 语句及其 specifier（transform 剥离用） */
+export interface NamedExportBlock {
+  /** `export` 关键字起点 */
+  start: number
+  /** 语句终点（含尾随分号，若存在） */
+  end: number
+  specifiers: NamedExportSpecifier[]
 }
 
 export interface TopLevelScan {
@@ -43,6 +64,14 @@ export interface TopLevelScan {
    *              但内联提取只查本地声明表，因此不会误跟随 re-export。
    */
   exportedNames: Set<string>
+  /**
+   * 直接导出声明（`export const/let/var/function/class <name>`）的源码区间
+   * @description `topLevelDefs` 的 `start` 在 `const` / `function` 关键字上，
+   *              不含 `export`；transform 剥离需要整条删除时用这里。
+   */
+  directExports: Map<string, { start: number; end: number }>
+  /** 顶层 `export { ... }` 块（`const x` + `export { x }` 拆分写法用） */
+  namedExportBlocks: NamedExportBlock[]
 }
 
 // ============================================================================
@@ -263,6 +292,37 @@ function handleExportDefault(
   return skipToEndOfStatement(src, valStart)
 }
 
+/** 读取 `export { ... }` 内部 specifier 的源码区间（不改动既有判定逻辑） */
+function readExportSpecifiers(
+  src: string,
+  start: number,
+  end: number
+): NamedExportSpecifier[] {
+  const specifiers: NamedExportSpecifier[] = []
+  let segmentStart = start
+
+  for (let i = start; i <= end; i++) {
+    if (i !== end && src[i] !== ',') continue
+
+    const raw = src.slice(segmentStart, i)
+    const leading = raw.length - raw.trimStart().length
+    const trimmed = raw.trim()
+    const m = trimmed.match(/^(\w+)(?:\s+as\s+(\w+))?$/)
+    if (m) {
+      const specStart = segmentStart + leading
+      specifiers.push({
+        local: m[1],
+        exported: m[2] ?? m[1],
+        start: specStart,
+        end: specStart + trimmed.length
+      })
+    }
+    segmentStart = i + 1
+  }
+
+  return specifiers
+}
+
 function handleExportNamedBlock(
   src: string,
   pos: number,
@@ -307,6 +367,12 @@ function handleExportNamedBlock(
     if (hasNonDefaultExport) {
       result.hasNamedExport = true
     }
+
+    result.namedExportBlocks.push({
+      start: pos,
+      end: src[braceEnd + 1] === ';' ? braceEnd + 2 : braceEnd + 1,
+      specifiers: readExportSpecifiers(src, after + 1, braceEnd)
+    })
   }
 
   return braceEnd >= 0 ? braceEnd + 1 : pos + 6
@@ -352,6 +418,9 @@ function handleExportStatement(
       // `after` 是 `function` 关键字本身：定义源码不带 `export` 前缀，
       // 搬进生成文件时是普通声明（内联配置闭包会用到）
       const decl = handleFunctionOrClassDeclaration(src, after, result, after)
+      if (fnName) {
+        result.directExports.set(fnName.name, { start: pos, end: decl.pos })
+      }
       return decl.pos
     }
 
@@ -360,6 +429,7 @@ function handleExportStatement(
       result.exportedNames.add(varName.name)
       // 与 function/class 同理：记录定义供内联配置求闭包
       const decl = handleVariableDeclaration(src, after, result, after)
+      result.directExports.set(varName.name, { start: pos, end: decl.pos })
       return decl.pos
     }
 
@@ -677,7 +747,9 @@ function handleVariableDeclaration(
   if (lastDefStart >= 0) {
     result.topLevelDefs.push({
       name: varName.name,
-      source: src.slice(lastDefStart, end).trim()
+      source: src.slice(lastDefStart, end).trim(),
+      start: lastDefStart,
+      end
     })
   }
 
@@ -714,7 +786,9 @@ function handleTypeDeclaration(
   if (lastDefStart >= 0) {
     result.topLevelDefs.push({
       name: nameIdent.name,
-      source: src.slice(lastDefStart, end).trim()
+      source: src.slice(lastDefStart, end).trim(),
+      start: lastDefStart,
+      end
     })
   }
 
@@ -750,7 +824,9 @@ function handleFunctionOrClassDeclaration(
   if (lastDefStart >= 0) {
     result.topLevelDefs.push({
       name: fnName.name,
-      source: src.slice(lastDefStart, bodyEnd).trim()
+      source: src.slice(lastDefStart, bodyEnd).trim(),
+      start: lastDefStart,
+      end: bodyEnd
     })
   }
 
@@ -774,7 +850,9 @@ export const createEmptyTopLevelScan = (): TopLevelScan => ({
   imports: new Map(),
   hasNamedExport: false,
   topLevelDefs: [],
-  exportedNames: new Set()
+  exportedNames: new Set(),
+  directExports: new Map(),
+  namedExportBlocks: []
 })
 
 /**

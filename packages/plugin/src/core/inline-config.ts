@@ -16,12 +16,17 @@ import {
   skipSpaces,
   skipStringLiteral
 } from '../parser/tokenizer'
-import type { TopLevelScan } from '../parser/top-level-scanner'
+import type {
+  NamedExportBlock,
+  NamedExportSpecifier,
+  TopLevelScan
+} from '../parser/top-level-scanner'
 import { scanTopLevel, skipStatementEnd } from '../parser/top-level-scanner'
 import { parseConfigValueAt } from '../parser/config-parser'
 import { findVueScriptBlocks } from '../parser/vue-sfc'
 import { isIdentifierChar, isValidIdentifier } from '../utils/identifier-char'
 import {
+  isWhitespaceChar,
   skipBlockComment,
   skipLineComment,
   skipRegexLiteral
@@ -127,10 +132,20 @@ export interface InlineConfigImport {
   exported?: string
 }
 
+export interface InlineConfigStripRange {
+  start: number
+  end: number
+}
+
 export interface InlineConfigExtraction {
   value: Record<string, unknown>
   /** 配置值引用到的 import（已经过作用域分析，只含取值位置真正用到的绑定） */
   imports: InlineConfigImport[]
+  /**
+   * transform 剥离需要删除的源码区间
+   * @description 绝对偏移；Vue 已由调用方换算到整个 SFC 文件。没有可剥离内容时为空数组。
+   */
+  strip: InlineConfigStripRange[]
 }
 
 export type InlineConfigResult =
@@ -1234,6 +1249,80 @@ function analyzeInlineConfigRefs(
   return { forbidden: state.forbidden, imports }
 }
 
+/**
+ * 计算 `export { ... }` 中删掉单个 specifier 的区间（连带一个逗号）
+ * @description 优先吞掉后面的逗号；没有后置逗号时吞掉前面的，避免留下
+ *              `export { , a }` / `export { a, }` 这类非法语法。
+ */
+function specifierRemovalRange(
+  src: string,
+  block: NamedExportBlock,
+  spec: NamedExportSpecifier
+): InlineConfigStripRange {
+  let start = spec.start
+  let end = spec.end
+
+  let next = end
+  while (next < block.end && isWhitespaceChar(src[next])) next++
+  if (src[next] === ',') {
+    end = next + 1
+    while (end < block.end && (src[end] === ' ' || src[end] === '\t')) end++
+  } else {
+    let prev = start - 1
+    while (prev >= block.start && isWhitespaceChar(src[prev])) prev--
+    if (src[prev] === ',') {
+      start = prev
+      while (
+        start > block.start &&
+        (src[start - 1] === ' ' || src[start - 1] === '\t')
+      ) {
+        start--
+      }
+    }
+  }
+
+  return { start, end }
+}
+
+/**
+ * 收集要从页面源码中删除的区间
+ * @description 两种写法都要覆盖：
+ *              - `export const routeConfig = ...`：删除整条声明
+ *              - `const routeConfig = ...` + `export { routeConfig }`：删除声明与 specifier
+ * @returns 区间按源码位置排列；无该导出时返回空数组
+ */
+function findStripRanges(
+  src: string,
+  scan: TopLevelScan,
+  exportName: string
+): InlineConfigStripRange[] {
+  const ranges: InlineConfigStripRange[] = []
+
+  const direct = scan.directExports.get(exportName)
+  if (direct) {
+    ranges.push({ start: direct.start, end: direct.end })
+    return ranges
+  }
+
+  const def = scan.topLevelDefs.find(item => item.name === exportName)
+  if (def) ranges.push({ start: def.start, end: def.end })
+
+  for (const block of scan.namedExportBlocks) {
+    const spec = block.specifiers.find(
+      item => item.local === exportName && item.exported === exportName
+    )
+    if (!spec) continue
+    if (block.specifiers.length === 1) {
+      ranges.push({ start: block.start, end: block.end })
+    } else {
+      ranges.push(specifierRemovalRange(src, block, spec))
+    }
+    break
+  }
+
+  return ranges
+}
+
 /** 在单段脚本源码里提取；返回 absent 表示本段没有该导出 */
 function extractFromScript(
   source: string,
@@ -1264,7 +1353,12 @@ function extractFromScript(
     return { status: 'topLevelRef', names: analysis.forbidden }
   }
 
-  return { status: 'ok', value, imports: analysis.imports }
+  return {
+    status: 'ok',
+    value,
+    imports: analysis.imports,
+    strip: findStripRanges(source, scan, exportName)
+  }
 }
 
 /**
@@ -1287,7 +1381,16 @@ export function extractInlineRouteConfig(
   let sawTopLevelRef: { names: string[] } | null = null
   for (const block of findVueScriptBlocks(source)) {
     const result = extractFromScript(block.content, exportName)
-    if (result.status === 'ok') return result
+    if (result.status === 'ok') {
+      // 剥离区间是相对脚本块内容的；换算到整个 SFC 文件
+      return {
+        ...result,
+        strip: result.strip.map(range => ({
+          start: range.start + block.start,
+          end: range.end + block.start
+        }))
+      }
+    }
     if (result.status === 'invalid') sawInvalid = true
     if (result.status === 'topLevelRef') {
       sawTopLevelRef = { names: result.names }

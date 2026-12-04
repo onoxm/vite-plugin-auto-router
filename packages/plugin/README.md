@@ -124,7 +124,7 @@ export default function About() {
 }
 ```
 
-In Vue, write it in a plain `<script lang="ts">` block — `<script setup>` cannot contain `export`. An inline config may only use literals, imported bindings, and globals; referencing a top-level definition declared in the same file throws (use a `*.config.*` file when the config needs local helpers). See the [pages guide](https://onoxm.github.io/vite-plugin-auto-router/en/guide/pages) for the full rules.
+In Vue, write it in a plain `<script lang="ts">` block — `<script setup>` cannot contain `export`. An inline config may only use literals, imported bindings, and globals; referencing a top-level definition declared in the same file throws (use a `*.config.*` file when the config needs local helpers). The export is stripped from the page module before framework compilation, so do not reference `routeConfig` inside the component. See the [pages guide](https://onoxm.github.io/vite-plugin-auto-router/en/guide/pages) for the full rules.
 
 ## 📦 Typed navigation (optional)
 

@@ -581,7 +581,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 把 `*.config.*` 的配置**内联进组件文件**。本节记录 2026-10-16 / 11-13 的定案、**动工前置（依赖分析的实现成本评估）**，以及 2026-11-14 的**定位修正与技术路线收窄**。与旧条目冲突时，以「决策（2026-11-14）」为准。
 
-> **状态（2026-12-02）**：0.12.1 已实现开关（默认关闭）与提取器；0.12.2 完成严格 L2 引用检查、字段取值校验、默认名形状告警与文档。**transform 剥离**（把 `routeConfig` 从页面产物中删除）与「独立配置模块出口」仍未落地，见「修正后的发布拆分」。
+> **状态（2026-12-04）**：0.12.1 已实现开关（默认关闭）与提取器；0.12.2 完成严格 L2 引用检查、字段取值校验、默认名形状告警与文档；0.12.3 完成 **transform 剥离**与文档补充。剩余「独立配置模块出口」未落地，见「修正后的发布拆分」。
 
 ## 决策（2026-10-16）
 
@@ -689,12 +689,14 @@ export default function About() {
 - **`defineConfig` 包裹对象**（`export const routeConfig = defineConfig({...})`）：否决。① 页面文件是浏览器代码，从插件包 `import` 会把 Node 依赖拉进前端 bundle，必须额外增加浏览器安全子路径；② `defineConfig({...})` 是函数调用，Rollup 默认视为有副作用，配置会残留在页面 chunk，与「产物等价」目标冲突。识别继续用「导出名 + 对象字面量形状」。
 - **Vue 改用 `<route>` 自定义块**（vite-plugin-pages / unplugin-vue-router 的形态）：本阶段否决。它天然不进产物、也无需剥离，但会引入第二套配置入口与 YAML 依赖，削弱「React / Vue 同一套 API」这一核心价值。Vue 用户写普通 `<script>` 块（可与 `<script setup>` 共存）的 `export const routeConfig`，Volar 不报错。`<route>` 块登记为将来可选的补充入口。
 
-### 新增动工项：transform 剥离
+### transform 剥离（2026-12-04 已实现）
 
 - 在 `enforce: 'pre'` 的 `transform` 中，把页面文件里的整条 `export const routeConfig = ...` **完全删除**（不是替换为 `void 0`、也不是保留导出），Vue 侧在 `<script>` 块区间内改写。dev 与 build 走同一路径，不加环境判断。
-- 收益：① 页面 chunk 不再残留配置，产物与手写配置表一致；② **恢复 React Fast Refresh** —— react-refresh 依据模块导出列表判定，剥离后页面模块只剩默认导出的组件，不再退化为整页刷新。**这修正了此前「Fast Refresh 不可缓解」的判断。**
-- 约束：剥离必须排在 `@vitejs/plugin-react` / `@vitejs/plugin-vue` 之前；剥离区间必须复用提取阶段**同一次** `scanTopLevel` 的结果，避免「搬了 A、删了 B」。
-- 边界：transform 剥离落地后，页面组件内部不得引用 `routeConfig`（剥离后会变成 `ReferenceError`），需同步写进文档；当前版本尚未剥离。
+  - 实现：`createPlugin.ts` 的 `transform` 调用 `extractInlineRouteConfig`，用返回的 `strip` 区间从后往前删除；拆分写法（`const` + `export { }`）会同时删除声明与 specifier。
+  - 删除时保留区间内的换行，不提供 sourcemap 也能让后续行号与源文件对齐。
+- 收益：① 页面 chunk 不再残留配置，产物与手写配置表一致；② **恢复 React Fast Refresh** —— react-refresh 依据模块导出列表判定，剥离后页面模块只剩默认导出的组件，不再退化为整页刷新。
+- 约束：剥离排在 `@vitejs/plugin-react` / `@vitejs/plugin-vue` 之前（插件整体 `enforce: 'pre'`）；剥离区间与提取复用同一次 `extractInlineRouteConfig` 调用，避免「搬了 A、删了 B」。
+- 边界：页面组件内部不得引用 `routeConfig`（剥离后会变成 `ReferenceError`），已写进文档；形状不符 / 引用顶层定义时不剥离（后者的报错由生成阶段负责）。
 
 ### 收窄搬运规则（替代档 1 / 档 2，2026-12-02 已实现）
 
@@ -757,32 +759,34 @@ export { routeConfig }
 - **`*.config.*` 先 warn 后 error**：内联（新功能）直接 error；`*.config.*` 现无校验，直接 error 会让存量项目构建失败，故先 warn，后续 minor 收敛。
 - **错误信息**：包含文件路径、字段名、实际值、期望值。
 
-### 当前实现现状（2026-12-02）
+### 当前实现现状（2026-12-04）
 
-严格 L2、字段取值校验、默认名形状告警与 Vue `<script>` 块定位均已落地；**transform 剥离**与**独立配置模块出口**仍未实现。
+严格 L2、字段取值校验、默认名形状告警、Vue `<script>` 块定位与 **transform 剥离**均已落地；仅**独立配置模块出口**未实现。
 
-| 情况                                                                     | 当前行为                                                              |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| 插件选项 `routeConfig` 传了非法导出名（非标识符 / `default` / 保留字等） | **创建插件时 throw**                                                  |
-| 显式指定**自定义**导出名，页面导出了该名字但形状不符                     | **生成期 throw**（含文件路径与期望形状）                              |
-| 默认名 `routeConfig` 形状不符                                            | **warn**（按文件去重）后跳过，不打断构建                              |
-| 页面内联配置与同目录 `*.config.*` 并存                                   | **生成期 throw**                                                      |
-| 内联字段取值非法（`asIndex: 'yes'` / `type: 'warp'`）                    | **生成期 throw**（含文件、字段、实际值、期望值）                      |
-| `*.config.*` 字段取值非法                                                | **warn**，继续生成（平滑迁移，后续 minor 收敛为 error）               |
-| `routeConfig` 引用本文件顶层定义（`const base = ...`）                   | **生成期 throw**（含文件路径与被引用的定义名）                        |
-| 对象键 / 参数名 / 局部声明 / 类型位置与顶层定义同名                      | 不计为引用，不误报                                                    |
-| 自由标识符（未定义、未 import 的名字）                                   | 静默忽略，生成代码运行时报错（L2 不校验中间位置的自由名）             |
-| 纯 re-export / 先 `import` 再 `export`                                   | 视为「本文件没有内联配置」，静默跳过                                  |
-| 顶层对象 spread（`{ ...base }`）或导入整份配置                           | 形状不符（`invalid`），暂不支持                                       |
-| Vue `<script setup>` 里写 `export`                                       | Vue 编译期报错（Volar / vue-tsc 更早）；文档规定用普通 `<script>` 块  |
-| React 页面同时导出 `routeConfig` 与组件                                  | 产物保留该导出，react-refresh 退化为整页刷新（待 transform 剥离解决） |
+| 情况                                                                     | 当前行为                                                             |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| 插件选项 `routeConfig` 传了非法导出名（非标识符 / `default` / 保留字等） | **创建插件时 throw**                                                 |
+| 显式指定**自定义**导出名，页面导出了该名字但形状不符                     | **生成期 throw**（含文件路径与期望形状）                             |
+| 默认名 `routeConfig` 形状不符                                            | **warn**（按文件去重）后跳过，不打断构建                             |
+| 页面内联配置与同目录 `*.config.*` 并存                                   | **生成期 throw**                                                     |
+| 内联字段取值非法（`asIndex: 'yes'` / `type: 'warp'`）                    | **生成期 throw**（含文件、字段、实际值、期望值）                     |
+| `*.config.*` 字段取值非法                                                | **warn**，继续生成（平滑迁移，后续 minor 收敛为 error）              |
+| `routeConfig` 引用本文件顶层定义（`const base = ...`）                   | **生成期 throw**（含文件路径与被引用的定义名）                       |
+| 对象键 / 参数名 / 局部声明 / 类型位置与顶层定义同名                      | 不计为引用，不误报                                                   |
+| 自由标识符（未定义、未 import 的名字）                                   | 静默忽略，生成代码运行时报错（L2 不校验中间位置的自由名）            |
+| 纯 re-export / 先 `import` 再 `export`                                   | 视为「本文件没有内联配置」，静默跳过                                 |
+| 顶层对象 spread（`{ ...base }`）或导入整份配置                           | 形状不符（`invalid`），暂不支持                                      |
+| Vue `<script setup>` 里写 `export`                                       | Vue 编译期报错（Volar / vue-tsc 更早）；文档规定用普通 `<script>` 块 |
+| React 页面同时导出 `routeConfig` 与组件                                  | **产物中已剥离**，页面模块只剩默认导出，react-refresh 正常           |
+| 页面组件内部引用 `routeConfig`                                           | 运行时 `ReferenceError`（剥离后的明确边界，文档已说明）              |
 
 ### 修正后的发布拆分
 
 1. **patch / 0.12.1（已完成）**：开关（默认关闭）+ Vue `<script>` 块定位 + 提取器 + 路由规则分流。
 2. **patch / 0.12.2（已完成）**：严格 L2 校验 + 字段取值校验 + 默认名形状不符 warn + 文档与 Vue 示例修正。
-3. **后续 minor**：transform 剥离（从页面产物删除 `routeConfig`，恢复 React Fast Refresh）；视反馈评估「独立配置模块出口」与顶层 spread。
-4. **1.0**：移除 `*.config.*`，前提是「独立配置模块出口」已落地并有单测覆盖；「默认开启」不实现。
+3. **patch / 0.12.3（已完成）**：transform 剥离（从页面产物删除 `routeConfig`，恢复 React Fast Refresh）+ 剥离语义文档。
+4. **后续 minor**：视反馈评估「独立配置模块出口」与顶层 spread。
+5. **1.0**：移除 `*.config.*`，前提是「独立配置模块出口」已落地并有单测覆盖；「默认开启」不实现。
 
 ## 待决策
 
@@ -897,7 +901,7 @@ const routes = patchRoutes({
 - **跨版本的一次性改动（三处共用）**：`generateRoutesTemplate` 的数据出口（`onCodeGenerated` 今天只回传 `code`）被三件事同时需要 —— 0.11.x 的「路由树序列化归一」、0.12.x 的 `preset` 元信息、0.13.x 的浏览器快照。**应当一次性改造完**，否则要改三遍。⚠️ 另注意 `createPlugin` 的 `generationParams` 是模块级变量，`preset` 出口不要挂到那个状态上。**已完成（2026-10-15，见 P9）**：改造走**返回值**而非新回调，`onCodeGenerated` 签名保持不变以兼容既有调用
 - 0.12.x 的包名与目录：主包目录 **`packages/plugin`**（包名不变 `@onoxm/vite-plugin-auto-router`；2026-10-03 定案不改名 `router`，理由见「0.12.x 动工现状与待办」节），两个增强包 `packages/preset-react` → `@onoxm/auto-router-preset-react`、`packages/preset-vue` → `@onoxm/auto-router-preset-vue`
 - 0.13.x 是 dev-only 的可观测性能力，**同包内实现、不新增 `exports` 子路径与公开 API**，与 0.11.x / 0.12.x 无代码依赖，可独立发版；它能低成本接入的**前提** —— 路由树序列化归一与数据出口改造 —— 已完成（2026-10-15，见 P9），`cachedRoutes` / `cachedConfigImports` / `cachedConfigs` 直接可取，无需再对齐内部 API
-- **0.12.x 之后的配置内联（`routeConfig`）**：0.12.1 / 0.12.2 已实现（开关默认关闭、严格 L2、字段校验、文档）；transform 剥离与独立配置模块出口待后续 minor，见「0.12.x 之后 — 配置内联（`routeConfig`）」一节。
+- **0.12.x 之后的配置内联（`routeConfig`）**：0.12.1 / 0.12.2 / 0.12.3 已实现（开关默认关闭、严格 L2、字段校验、transform 剥离、文档）；独立配置模块出口待后续 minor，见「0.12.x 之后 — 配置内联（`routeConfig`）」一节。
 
 # 备忘
 

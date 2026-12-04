@@ -6,7 +6,7 @@
  *              文件事件通过 hotUpdate 钩子接入（覆盖新增/修改/删除三类事件）。
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
   normalizePath,
   type HotUpdateOptions,
@@ -19,7 +19,11 @@ import {
   type GenerateRoutesTemplateParams
 } from '../core/generate-routes-file'
 import type { RouteMeta } from '../core/route-manifest'
-import { resolveRouteConfigExportName } from '../core/inline-config'
+import {
+  extractInlineRouteConfig,
+  resolveRouteConfigExportName
+} from '../core/inline-config'
+import { frameworkAdapters } from '../core/framework-adapters'
 import type { BuiltinLogPreset } from '../log'
 import {
   DEFAULT_CONFIG_PATTERN,
@@ -180,6 +184,15 @@ const normalizePresetInput = (
   }
 }
 
+/**
+ * 文件是否位于目录之下
+ * @description transform 剥离只处理页面目录里的模块；`relative` 同时挡住同名前缀目录
+ */
+const isUnderDirectory = (filePath: string, baseDir: string): boolean => {
+  const rel = relative(baseDir, filePath)
+  return !!rel && !rel.startsWith('..') && !isAbsolute(rel)
+}
+
 export function createVitePlugin(framework: 'react' | 'vue') {
   return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptionsBase) {
     let generationParams: GenerateRoutesTemplateParams | null = null
@@ -191,6 +204,9 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     let latestMeta: RouteMeta | null = null
     /** 构建（而非 dev server）时，生成失败必须让构建失败，不能降级成日志 */
     let isBuildCommand = false
+    /** 页面目录绝对路径与页面组件扩展名（configResolved 后可用） */
+    let stripPagesDir: string | null = null
+    let stripPageExts: readonly string[] = []
 
     const {
       pagesDir = DEFAULT_PAGES_DIR,
@@ -207,7 +223,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
 
     // 在创建插件时就校验：非法导出名不该等到第一次生成才暴露。
     // 关闭时（undefined / false）返回 null，后续所有分支都不读页面内容。
-    resolveRouteConfigExportName(routeConfig)
+    /** transform 剥离：开关关闭时为 null，不做任何文件读取/改写 */
+    const routeConfigExportName = resolveRouteConfigExportName(routeConfig)
 
     // 内置日志标记交给执行器做「结构变化」闸门；空数组等价于不传，不创建执行器
     const {
@@ -256,6 +273,9 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     // rolldown 不是本包的依赖，消费端在 skipLibCheck: false 下会直接 TS2307。
     const plugin: Plugin = {
       name: 'onoxm-vite-plugin-auto-router',
+      // 必须排到 @vitejs/plugin-react / @vitejs/plugin-vue 之前：
+      // transform 剥离要在框架编译前删除 `routeConfig`，否则导出已经进了产物
+      enforce: 'pre',
       config() {
         return {
           optimizeDeps: {
@@ -276,6 +296,13 @@ export function createVitePlugin(framework: 'react' | 'vue') {
 
         isBuildCommand = resolvedConfig.command === 'build'
         setLoggerOptions({ mode: logMode })
+
+        // transform 剥离只处理页面组件；扩展名与生成流程共用 adapter，
+        // 避免 `.tsx` / `.vue` 各维护一份
+        stripPagesDir = normalizePath(resolve(projectRoot, formattedPagesDir))
+        stripPageExts = Object.values(
+          frameworkAdapters[framework].componentExts
+        )
 
         // 增强包只有被 `preset` 消费时才会生成类型；装了包却忘了传配置时，
         // `Link` 只是退化成宽类型 —— 不报错、不提示的话极难排查，因此这里给一行
@@ -402,6 +429,44 @@ export function createVitePlugin(framework: 'react' | 'vue') {
         if (cleanId === resolvedRoutesPath) {
           return virtualCode ?? '// routes not ready yet'
         }
+      },
+      /**
+       * transform 剥离
+       * @description 从页面产物中整条删除 `routeConfig` 导出：产物与手写配置表一致，
+       *              页面模块只剩默认导出的组件，React Fast Refresh 不再退化为整页刷新。
+       *              - 只处理页面目录里的组件文件；带 query 的子模块（`?vue&type=script`）跳过
+       *              - 复用 `extractInlineRouteConfig`，提取与剥离取自同一次顶层扫描；
+       *                形状不符 / 引用顶层定义时不剥离（后者的报错由生成阶段负责）
+       *              - 关闭时直接返回，不读源码、不改写任何模块
+       */
+      transform(code: string, id: string) {
+        if (!routeConfigExportName || !stripPagesDir) return
+        if (id.includes('?')) return
+
+        const filePath = normalizePath(id)
+        const ext = stripPageExts.find(item => filePath.endsWith(item))
+        if (!ext) return
+        if (!isUnderDirectory(filePath, stripPagesDir)) return
+
+        const result = extractInlineRouteConfig(
+          code,
+          routeConfigExportName,
+          ext === '.vue'
+        )
+        if (result.status !== 'ok' || result.strip.length === 0) return
+
+        let output = code
+        // 从后往前删除，前面的偏移才不会失效。
+        // 保留区间内的换行：不给 sourcemap 时，行号仍与源文件对齐，
+        // 后续编译错误 / 运行时堆栈不会整体偏移。
+        const ranges = [...result.strip].sort((a, b) => b.start - a.start)
+        for (const range of ranges) {
+          const kept = code
+            .slice(range.start, range.end)
+            .replace(/[^\r\n]/g, '')
+          output = output.slice(0, range.start) + kept + output.slice(range.end)
+        }
+        return { code: output, map: null }
       },
       // 注意：这里绝不能返回“清理函数”。Vite 会在内部中间件安装完成后立即调用
       // configureServer 返回的 post hook（用于注册自定义中间件，而非 server 关闭钩子），

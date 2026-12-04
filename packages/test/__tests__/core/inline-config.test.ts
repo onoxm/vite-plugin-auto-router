@@ -355,3 +355,114 @@ export const routeConfig = { path: '/x', title: title }
     })
   })
 })
+
+describe('extractInlineRouteConfig — transform 剥离区间', () => {
+  /** 模拟 transform：从后往前删除，避免前一个区间让后面的偏移失效 */
+  const applyStrip = (
+    source: string,
+    ranges: Array<{ start: number; end: number }>
+  ): string => {
+    let output = source
+    for (const range of [...ranges].sort((a, b) => b.start - a.start)) {
+      output = output.slice(0, range.start) + output.slice(range.end)
+    }
+    return output
+  }
+
+  it('export const：整条声明被删除，其它导出保留', () => {
+    const src = `import { helper } from './helper'
+
+export const routeConfig = {
+  path: '/a',
+  loader: () => helper()
+}
+
+export default function Page() {
+  return null
+}
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('ok')
+    if (result.status !== 'ok') return
+
+    const output = applyStrip(src, result.strip)
+    expect(output).not.toContain('routeConfig')
+    expect(output).toContain("from './helper'")
+    expect(output).toContain('export default function Page()')
+  })
+
+  it('拆分写法：声明与 export { } 都被删除', () => {
+    const src = `const routeConfig = { path: '/a' }
+
+export { routeConfig }
+
+export default function Page() {
+  return null
+}
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('ok')
+    if (result.status !== 'ok') return
+
+    const output = applyStrip(src, result.strip)
+    expect(output).not.toContain('routeConfig')
+    expect(output).toContain('export default function Page()')
+  })
+
+  it('多 specifier：只删除 routeConfig 与一个逗号', () => {
+    const src = `const routeConfig = { path: '/a' }
+const other = 1
+export { routeConfig, other }
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('ok')
+    if (result.status !== 'ok') return
+
+    const output = applyStrip(src, result.strip)
+    expect(output).not.toContain('routeConfig')
+    expect(output).toContain('export { other }')
+  })
+
+  it('routeConfig 位于末尾：删除前面的逗号', () => {
+    const src = `const routeConfig = { path: '/a' }
+const other = 1
+export { other, routeConfig }
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('ok')
+    if (result.status !== 'ok') return
+
+    const output = applyStrip(src, result.strip)
+    expect(output).not.toContain('routeConfig')
+    expect(output).toContain('export { other }')
+  })
+
+  it('Vue：区间换算到整个 SFC，标签结构保持不变', () => {
+    const src = `<script lang="ts">
+export const routeConfig = { path: '/a' }
+</script>
+
+<template>
+  <div>page</div>
+</template>
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', true)
+    expect(result.status).toBe('ok')
+    if (result.status !== 'ok') return
+
+    const output = applyStrip(src, result.strip)
+    expect(output).not.toContain('routeConfig')
+    expect(output).toContain('<script lang="ts">')
+    expect(output).toContain('</script>')
+    expect(output).toContain('<template>')
+  })
+
+  it('形状不符时不产出剥离区间', () => {
+    const result = extractInlineRouteConfig(
+      `export const routeConfig = 'nope'`,
+      'routeConfig',
+      false
+    )
+    expect(result.status).toBe('invalid')
+  })
+})

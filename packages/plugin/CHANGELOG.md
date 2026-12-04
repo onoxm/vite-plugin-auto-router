@@ -1,5 +1,12 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.12.3
+
+### Patch Changes
+
+- 页面产物中剥离 `routeConfig`（`enforce: 'pre'` transform）：页面 chunk 不再残留配置，React Fast Refresh 恢复正常；页面组件内部引用 `routeConfig` 会变成运行时 `ReferenceError`
+- 文档补充剥离语义：页面组件内部不得引用 `routeConfig`，并同步更新 roadmap 现状。
+
 ## 0.12.2
 
 ### Patch Changes
