@@ -1,7 +1,9 @@
 /**
  * 页面内联路由配置（`export const routeConfig = {...}`）的提取器
  * @description 决策与边界见 `docs/roadmap.md`「配置内联」：
- *              - 只读页面文件自身，不跟随 re-export / 先 import 再 export
+ *              - 只读页面文件自身；纯 re-export（`export { routeConfig } from './x'`）不跟随
+ *              - 允许「先 import 再绑定到导出名」的独立配置模块（见 `status: 'imported'`）：
+ *                生成文件复制 import，由调用方轻量解析模块的构建期字段
  *              - 形状规则与 `*.config.*` 默认导出完全一致（复用 `parseConfigValueAt`）
  *              - 搬运口径是**严格 L2**：只允许字面量、import 绑定（含 spread）与全局自由
  *                标识符；禁止引用本文件顶层 const/let/var/function/class。生成文件只复制
@@ -153,6 +155,13 @@ export type InlineConfigResult =
   | { status: 'invalid' }
   /** 引用了本文件顶层定义：严格 L2 下不允许，由调用方报错 */
   | { status: 'topLevelRef'; names: string[] }
+  /** 配置值来自独立模块的 import 绑定（页面内先 import 再导出） */
+  | {
+      status: 'imported'
+      /** 页面里的绑定（local name 即 `binding.name`），生成文件按它复制 import */
+      binding: InlineConfigImport
+      strip: InlineConfigStripRange[]
+    }
   | ({ status: 'ok' } & InlineConfigExtraction)
 
 // ============================================================================
@@ -1284,11 +1293,73 @@ function specifierRemovalRange(
   return { start, end }
 }
 
+/** 找到导出名为 `exportName` 的 `export { ... }` specifier（用于剥离与 import 绑定识别） */
+function findNamedExportSpecifier(
+  scan: TopLevelScan,
+  exportName: string
+): { block: NamedExportBlock; spec: NamedExportSpecifier } | null {
+  for (const block of scan.namedExportBlocks) {
+    const spec = block.specifiers.find(item => item.exported === exportName)
+    if (spec) return { block, spec }
+  }
+  return null
+}
+
+/** 把扫描到的 import 绑定转成提取器对外的形状；类型专用 import 不能当运行时配置 */
+function toInlineImport(
+  scan: TopLevelScan,
+  localName: string
+): InlineConfigImport | null {
+  const info = scan.imports.get(localName)
+  if (!info || info.typeOnly) return null
+  return {
+    name: localName,
+    source: info.source,
+    kind: info.kind,
+    ...(info.exported ? { exported: info.exported } : {})
+  }
+}
+
+/**
+ * 识别 `export { routeConfig }` / `export { cfg as routeConfig }` 里的 import 绑定
+ * @description 本地必须有真实绑定（`scan.imports`），纯 re-export 不在其中
+ */
+function resolveNamedExportImport(
+  scan: TopLevelScan,
+  exportName: string
+): InlineConfigImport | null {
+  const found = findNamedExportSpecifier(scan, exportName)
+  if (!found) return null
+  return toInlineImport(scan, found.spec.local)
+}
+
+/**
+ * 判断初始化表达式是否就是整个 import 绑定
+ * @description 允许 `cfg` 与 `cfg satisfies T` / `cfg as T`；`cfg.foo` / `cfg()` 不算
+ */
+function resolveInitializerImport(
+  source: string,
+  initPos: number,
+  scan: TopLevelScan
+): InlineConfigImport | null {
+  const ident = readIdentifier(source, initPos)
+  if (!ident) return null
+
+  const stmtEnd = skipStatementEnd(source, initPos)
+  const tail = source
+    .slice(ident.end, stmtEnd < 0 ? source.length : stmtEnd)
+    .trim()
+  if (tail !== '' && !/^(?:satisfies|as)\b/.test(tail)) return null
+
+  return toInlineImport(scan, ident.name)
+}
+
 /**
  * 收集要从页面源码中删除的区间
  * @description 两种写法都要覆盖：
  *              - `export const routeConfig = ...`：删除整条声明
  *              - `const routeConfig = ...` + `export { routeConfig }`：删除声明与 specifier
+ *              - 独立模块写法：删除页面的声明 / export specifier，保留 import
  * @returns 区间按源码位置排列；无该导出时返回空数组
  */
 function findStripRanges(
@@ -1307,17 +1378,14 @@ function findStripRanges(
   const def = scan.topLevelDefs.find(item => item.name === exportName)
   if (def) ranges.push({ start: def.start, end: def.end })
 
-  for (const block of scan.namedExportBlocks) {
-    const spec = block.specifiers.find(
-      item => item.local === exportName && item.exported === exportName
-    )
-    if (!spec) continue
+  const found = findNamedExportSpecifier(scan, exportName)
+  if (found) {
+    const { block, spec } = found
     if (block.specifiers.length === 1) {
       ranges.push({ start: block.start, end: block.end })
     } else {
       ranges.push(specifierRemovalRange(src, block, spec))
     }
-    break
   }
 
   return ranges
@@ -1337,14 +1405,35 @@ function extractFromScript(
   if (!scan.exportedNames.has(exportName)) {
     return { status: 'absent' }
   }
-  // 导出了但不是变量声明（函数 / 类 / re-export）：形状不可能是配置对象
+  // 导出了但不是变量声明：函数 / 类 / 纯 re-export 不可能是配置对象；
+  // 唯一例外是 `export { x }` 且 x 是 import 绑定（独立配置模块出口）
   const initPos = scan.topLevelVars.get(exportName)
   if (initPos === undefined) {
-    return declared ? { status: 'invalid' } : { status: 'absent' }
+    if (declared) return { status: 'invalid' }
+    const binding = resolveNamedExportImport(scan, exportName)
+    if (binding) {
+      return {
+        status: 'imported',
+        binding,
+        strip: findStripRanges(source, scan, exportName)
+      }
+    }
+    return { status: 'absent' }
   }
 
   const value = parseConfigValueAt(source, initPos, scan)
-  if (!value) return { status: 'invalid' }
+  if (!value) {
+    // `export const routeConfig = cfg`（cfg 来自 import）：整份配置在独立模块里
+    const binding = resolveInitializerImport(source, initPos, scan)
+    if (binding) {
+      return {
+        status: 'imported',
+        binding,
+        strip: findStripRanges(source, scan, exportName)
+      }
+    }
+    return { status: 'invalid' }
+  }
 
   const end = skipStatementEnd(source, initPos)
   const initializer = source.slice(initPos, end < 0 ? source.length : end)
@@ -1381,7 +1470,7 @@ export function extractInlineRouteConfig(
   let sawTopLevelRef: { names: string[] } | null = null
   for (const block of findVueScriptBlocks(source)) {
     const result = extractFromScript(block.content, exportName)
-    if (result.status === 'ok') {
+    if (result.status === 'ok' || result.status === 'imported') {
       // 剥离区间是相对脚本块内容的；换算到整个 SFC 文件
       return {
         ...result,

@@ -126,6 +126,10 @@ export default function About() {
 
 In Vue, write it in a plain `<script lang="ts">` block — `<script setup>` cannot contain `export`. An inline config may only use literals, imported bindings, and globals; referencing a top-level definition declared in the same file throws (use a `*.config.*` file when the config needs local helpers). The export is stripped from the page module before framework compilation, so do not reference `routeConfig` inside the component. See the [pages guide](https://onoxm.github.io/vite-plugin-auto-router/en/guide/pages) for the full rules.
 
+For larger configs, move the object into its own module and import it: `import routeConfig from './detail.route'` + `export { routeConfig }`. The generated route file copies the import and references that binding; the plugin only reads `path` / `name` / `asIndex` / `type` from the module at build time, and they must be static literals.
+
+To convert an existing project, enable `migrateConfig` together with `routeConfig`: each paired `*.config.*` is moved into the page and deleted, and a `defineConfig(...)` wrapper is removed (a source from the virtual module becomes `import type { RouteConfig }` + `export const routeConfig: RouteConfig = {...}`). Use `migrateConfig: 'dry-run'` to preview the rewrites without touching any file, or the object form `migrateConfig: { configPattern: '/**/*.config.{js,ts,jsx,tsx}', dryRun: true }` to scan a custom glob. Files that cannot be inlined losslessly are skipped with a warning and left untouched.
+
 ## 📦 Typed navigation (optional)
 
 `@onoxm/auto-router-preset-react` and `@onoxm/auto-router-preset-vue` add typed `Link`, `Navigate`, `useNavigate` and `resolveTarget`. The plugin does not depend on them.

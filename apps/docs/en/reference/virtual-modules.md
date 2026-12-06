@@ -23,6 +23,16 @@ export default defineConfig({
 })
 ```
 
+`RouteConfig` is the **type export** used by inline page config and standalone config modules. Import it with `import type`; it never reaches the runtime output:
+
+```ts
+import type { RouteConfig } from 'virtual:onoxm-auto-router/react'
+
+export const routeConfig: RouteConfig = {
+  path: '/about'
+}
+```
+
 ## Must-read for first use
 
 During the `configResolved` hook after Vite starts, the plugin injects the following line into `vite-env.d.ts`:

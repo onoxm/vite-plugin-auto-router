@@ -16,7 +16,17 @@ import {
   scanWithState,
   warn
 } from '../utils'
-import { isCodeFragment } from '../utils/code-fragment'
+import {
+  code,
+  isCodeFragment,
+  setRouteConfigSpread
+} from '../utils/code-fragment'
+import { readIdentifier, skipSpaces } from '../parser/tokenizer'
+import {
+  parseConfigContent,
+  type ParsedConfigResult
+} from '../parser/config-parser'
+import { scanTopLevel } from '../parser/top-level-scanner'
 import { readFileWithCache } from '../utils/files'
 import {
   convertFunctionToArrow,
@@ -27,8 +37,11 @@ import { isWhitespaceChar } from '../utils/string-scanner'
 import {
   DEFAULT_ROUTE_CONFIG_NAME,
   extractInlineRouteConfig,
-  ROUTE_CONFIG_SHAPE_HINT
+  ROUTE_CONFIG_SHAPE_HINT,
+  type InlineConfigImport,
+  type InlineConfigResult
 } from './inline-config'
+import { migrateConfigFiles } from './migrate-config'
 
 export interface PageConfigBase {
   type?: 'single' | 'wrap'
@@ -104,6 +117,19 @@ export interface SharedScanContext {
   changedFiles?: Set<string>
   // 已经告警过的内联配置形状问题（按文件去重，避免 watch / HMR 刷屏）
   warnedRouteConfigFiles?: Set<string>
+  /**
+   * 自动迁移 `*.config.*` → 页面内联 `routeConfig`
+   * @description 仅当 `routeConfig` 同时开启时生效；不能无损内联的文件会
+   *              跳过并告警（见 `migrate-config.ts`）
+   */
+  migrateConfig?: import('./migrate-config').ResolvedMigrateConfig
+  /** 已经告警过的迁移跳过原因（按配置文件去重） */
+  warnedMigrationFiles?: Set<string>
+  /**
+   * 页面通过 import 引用的独立配置模块（绝对路径）
+   * @description 构建期字段来自这些文件；它们变更时必须重新生成路由
+   */
+  routeConfigModules: Set<string>
 }
 
 /**
@@ -661,28 +687,295 @@ function warnOnce(
   warn(message)
 }
 
+/** 独立配置模块里由插件在构建期消费的字段（其余字段运行时不透明展开） */
+const PLUGIN_CONFIG_FIELDS = new Set([
+  'path',
+  'name',
+  'asIndex',
+  'type',
+  'replacePath'
+])
+
+/** 插件内部的路由载体，不允许从独立模块的运行时展开漏进生成产物 */
+const INTERNAL_ROUTE_FIELDS = new Set([
+  'children',
+  'isRoot',
+  'isLayout',
+  'groupChain',
+  'layoutChain',
+  'layoutFiles'
+])
+
+/**
+ * 需要「字段存在」被构建期读取的 React Router 字段
+ * @description `applyRouterLazyMode` 依据 key 是否存在切换 lazy 模式；它们不能只靠
+ *              Symbol 上的运行时展开。生成产物里改写为对 import 绑定的引用。
+ */
+const RUNTIME_REFERENCE_FIELDS = [
+  'hydrateFallback',
+  'hydrateFallbackElement',
+  'HydrateFallback'
+] as const
+
+/** 独立配置模块的可解析扩展名（与页面组件扩展名区分） */
+const CONFIG_MODULE_EXTS = [
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.mts',
+  '.cts'
+] as const
+
+export interface ImportedConfigModule {
+  /** 模块绝对路径（POSIX 风格） */
+  filePath: string
+  parsed: ParsedConfigResult
+}
+
+/** 组件阶段的加载产物：页面源码 + 提取结果 +（可选）独立配置模块的解析结果 */
+export interface ComponentScanPayload {
+  source: string
+  extraction: InlineConfigResult
+  module?: ImportedConfigModule
+}
+
+/**
+ * 解析页面 import 指向的独立配置模块
+ * @description 只支持相对路径与 `@/` 别名（与 `addConfigImport` 的路径改写口径一致）；
+ *              解析不到时明确报错，避免静默退化成「没有配置」
+ */
+function resolveConfigModulePath(
+  fromFile: string,
+  source: string,
+  projectRoot: string
+): string | null {
+  const specifier = source.trim()
+  let base: string
+  if (specifier.startsWith('.')) {
+    base = path.resolve(path.dirname(fromFile), specifier)
+  } else if (specifier.startsWith('@/')) {
+    base = path.resolve(projectRoot, 'src', specifier.slice(2))
+  } else {
+    return null
+  }
+
+  const candidates = [base]
+  for (const ext of CONFIG_MODULE_EXTS) candidates.push(base + ext)
+  for (const ext of CONFIG_MODULE_EXTS) {
+    candidates.push(path.join(base, `index${ext}`))
+  }
+  for (const candidate of candidates) {
+    try {
+      if (fs.statSync(candidate).isFile()) {
+        return normalizePathWithWindows(candidate)
+      }
+    } catch {
+      // 候选不存在：继续尝试下一个
+    }
+  }
+  return null
+}
+
+/**
+ * 独立配置模块的默认导出必须是「对象字面量」或「返回对象的调用」
+ * @description 函数 / 箭头函数导出在运行时展开为空对象，必须在构建期拦下，
+ *              否则表现为配置静默失效
+ */
+function assertConfigModuleShape(source: string, modulePath: string): void {
+  const scan = scanTopLevel(source)
+  const pos = scan.exportDefaultPos
+  if (pos >= 0) {
+    if (source[pos] === '{') return
+    const ident = readIdentifier(source, pos)
+    if (ident && source[skipSpaces(source, ident.end)] === '(') return
+  }
+  throw new Error(
+    `${modulePath}: an imported route config module must default-export an object literal ` +
+      `or a call returning one (e.g. defineConfig({...})). ` +
+      `Write the object directly in the module so its build-time fields can be read.`
+  )
+}
+
+/** 读取并解析独立配置模块；同时登记到 HMR 跟踪集合 */
+async function loadImportedConfigModule(
+  ctx: SharedScanContext,
+  pageFile: string,
+  binding: InlineConfigImport
+): Promise<ImportedConfigModule> {
+  // 构建期字段统一从模块的 default export 读取：命名导出无法确定「哪一个是整份配置」
+  const isDefaultBinding =
+    binding.kind === 'default' ||
+    (binding.kind === 'named' && binding.exported === 'default')
+  if (!isDefaultBinding) {
+    throw new Error(
+      `${pageFile}: "${binding.name}" must import the default export of the config module ` +
+        `(use \`import cfg from './detail.route'\`).`
+    )
+  }
+
+  const modulePath = resolveConfigModulePath(
+    pageFile,
+    binding.source,
+    ctx.projectRoot
+  )
+  if (!modulePath) {
+    throw new Error(
+      `${pageFile}: cannot resolve "${binding.source}" used as route config. ` +
+        `Use a relative path or the "@/..." alias so its build-time fields can be read.`
+    )
+  }
+
+  const source = await readFileWithCache(modulePath)
+  assertConfigModuleShape(source, modulePath)
+
+  const parsed = parseConfigContent(source)
+  if (!parsed) {
+    throw new Error(
+      `${modulePath}: default export is not a valid route configuration object, skipping.\n` +
+        `  ${ROUTE_CONFIG_SHAPE_HINT}`
+    )
+  }
+
+  ctx.routeConfigModules.add(modulePath)
+  return { filePath: modulePath, parsed }
+}
+
+/**
+ * 为独立模块选择生成文件里的 import 本地名
+ * @description 按模块路径派生：同一模块只生成一条 import；不同模块 / 绑定方式冲突时加后缀
+ */
+function resolveConfigImportName(
+  ctx: SharedScanContext,
+  modulePath: string,
+  binding: InlineConfigImport
+): string {
+  const moduleRelativePath = getRelativeProjectPath(modulePath, ctx.projectRoot)
+  let base = generateTopLevelDefName(moduleRelativePath, 'RouteConfig')
+  if (binding.kind === 'named' && binding.exported !== 'default') {
+    base += 'Named'
+  } else if (binding.kind === 'namespace') {
+    base += 'Namespace'
+  }
+
+  const targetDir = path.dirname(ctx.targetPath)
+  const relativeSource = normalizePathWithWindows(
+    path.relative(targetDir, modulePath)
+  )
+  const expectedSource =
+    relativeSource.startsWith('.') || relativeSource.startsWith('/')
+      ? relativeSource
+      : `./${relativeSource}`
+
+  const imports = Array.from(ctx.cachedConfigImports.values())
+  for (let i = 0; i < 100; i++) {
+    const candidate = i === 0 ? base : `${base}_${i}`
+    const conflict = imports.find(imp => imp.name === candidate)
+    if (!conflict) return candidate
+    if (
+      conflict.source === expectedSource &&
+      conflict.kind === binding.kind &&
+      (conflict.exported ?? undefined) === (binding.exported ?? undefined)
+    ) {
+      return candidate
+    }
+  }
+  return `${base}_config`
+}
+
+/**
+ * 登记独立模块配置：构建期字段进入路由组装，运行时字段以 import 绑定展开
+ * @description 生成文件只多一条 import；不内联模块源码，模块被删除时编译期报错
+ */
+function registerImportedConfig(
+  ctx: SharedScanContext,
+  filePath: string,
+  relativeProjectPath: string,
+  configKey: string,
+  moduleInfo: ImportedConfigModule,
+  binding: InlineConfigImport,
+  pagesConfig: Record<string, PageConfigBase>
+): void {
+  const { parsed, filePath: modulePath } = moduleInfo
+
+  const staticFields: Record<string, unknown> = {}
+  for (const field of ['path', 'name', 'asIndex', 'type']) {
+    if (!(field in parsed.value)) continue
+    const value = parsed.value[field]
+    // 先拦「静态不可判定」：否则 validateConfigFields 的类型报错会掩盖真正原因
+    if (isCodeFragment(value)) {
+      throw new Error(
+        `"${field}" in an imported route config must be a static literal: "${modulePath}". ` +
+          `The plugin reads it at build time; move dynamic values to a runtime field (e.g. meta).`
+      )
+    }
+    staticFields[field] = value
+  }
+
+  const problems = validateConfigFields(parsed.value, modulePath)
+  if (problems.length > 0) throw new Error(problems.join('\n'))
+
+  const localName = resolveConfigImportName(ctx, modulePath, binding)
+  addConfigImport(
+    ctx,
+    {
+      name: localName,
+      source: binding.source,
+      kind: binding.kind,
+      exported: binding.exported
+    },
+    path.dirname(filePath),
+    relativeProjectPath
+  )
+
+  const runtimeKeys = Object.keys(parsed.value).filter(
+    key =>
+      !PLUGIN_CONFIG_FIELDS.has(key) &&
+      !INTERNAL_ROUTE_FIELDS.has(key) &&
+      !(RUNTIME_REFERENCE_FIELDS as readonly string[]).includes(key)
+  )
+
+  const configData: PageConfigBase = { ...staticFields }
+  // 这些字段只关心「有没有」：生成对象里显式引用绑定，值由运行时提供
+  for (const field of RUNTIME_REFERENCE_FIELDS) {
+    if (field in parsed.value) {
+      configData[field] = code(`${localName}[${JSON.stringify(field)}]`)
+    }
+  }
+  if (runtimeKeys.length > 0) {
+    const properties = runtimeKeys
+      .map(
+        key => `${JSON.stringify(key)}: ${localName}[${JSON.stringify(key)}]`
+      )
+      .join(', ')
+    setRouteConfigSpread(configData, `{ ${properties} }`)
+  }
+
+  pagesConfig[configKey] = configData
+  ctx.cachedConfigs.set(relativeProjectPath, configData)
+}
+
 /**
  * 从页面文件提取内联配置并登记
  * @description 形状不符时的处理按「导出名是否用户显式指定」分界：默认名 `routeConfig`
  *              过于常见，按文件告警但不打断构建；自定义名已无歧义，写错就直接报错。
  *              引用本文件顶层定义属于严格 L2 明确禁止的写法，始终报错并给出改法。
+ *              独立配置模块写法（import 绑定）由 `registerImportedConfig` 处理。
  */
 function applyInlineConfig(
   ctx: SharedScanContext,
   filePath: string,
   relativeProjectPath: string,
-  source: string,
+  payload: ComponentScanPayload,
   pagesConfig: Record<string, PageConfigBase>
 ): void {
   const exportName = ctx.routeConfigName!
   // 文件内容可能已改（routeConfig 被删掉）：先清掉该文件上一轮的配置残留
   clearConfigFileCache(ctx, relativeProjectPath)
 
-  const result = extractInlineRouteConfig(
-    source,
-    exportName,
-    filePath.endsWith('.vue')
-  )
+  const result = payload.extraction
   if (result.status === 'absent') return
 
   if (result.status === 'invalid') {
@@ -705,17 +998,36 @@ function applyInlineConfig(
       `${filePath}: "${exportName}" references top-level definition(s) ${names}. ` +
         `An inline route config may only use literals, imported bindings, and globals; ` +
         `it cannot reference definitions declared in the same file. Inline the value(s), ` +
-        `or move the whole configuration to a "*.config.*" file (which supports local definitions).`
+        `or move the whole configuration to a separate module and import it.`
     )
+  }
+
+  // 内联配置挂在页面组件自身的 key 上（与 pagesComponent 同一套 index 归一规则），
+  // 路由组装时先查这个 key，再回落到独立 `*.config.*`
+  const inlineKey = `/${ctx.normalizeIndexPath(relativeProjectPath, ctx.isTs)}`
+
+  if (result.status === 'imported') {
+    if (!payload.module) {
+      throw new Error(
+        `${filePath}: failed to load the imported route config module "${result.binding.source}".`
+      )
+    }
+    registerImportedConfig(
+      ctx,
+      filePath,
+      relativeProjectPath,
+      inlineKey,
+      payload.module,
+      result.binding,
+      pagesConfig
+    )
+    return
   }
 
   // 字段取值非法会让插件静默走错分支，内联配置直接报错
   const problems = validateConfigFields(result.value, filePath)
   if (problems.length > 0) throw new Error(problems.join('\n'))
 
-  // 内联配置挂在页面组件自身的 key 上（与 pagesComponent 同一套 index 归一规则），
-  // 路由组装时先查这个 key，再回落到独立 `*.config.*`
-  const inlineKey = `/${ctx.normalizeIndexPath(relativeProjectPath, ctx.isTs)}`
   registerConfigContent(
     ctx,
     filePath,
@@ -762,6 +1074,29 @@ export async function scanAllFiles(
     filteredComponentFiles = filteredComponentFiles.filter((_, i) => checks[i])
   }
 
+  // 自动迁移：必须在组件扫描之前完成，迁移后的页面要在本轮重新读取。
+  // 已迁移的文件从 configFiles 中移除，避免后续按配置文件再次解析。
+  let usableConfigFiles = configFiles
+  if (ctx.migrateConfig && ctx.routeConfigName) {
+    const migration = await migrateConfigFiles({
+      ctx,
+      pagesDir: pageDir,
+      configFiles,
+      componentFiles: filteredComponentFiles,
+      componentExts: componentExts.map(ext =>
+        ext.startsWith('.') ? ext : `.${ext}`
+      )
+    })
+    usableConfigFiles = migration.remainingConfigFiles
+    for (const configFile of migration.removedConfigFiles) {
+      ctx.fileModTimes.delete(configFile)
+      clearConfigFileCache(
+        ctx,
+        getRelativeProjectPath(configFile, ctx.projectRoot)
+      )
+    }
+  }
+
   // 处理组件文件
   const pagesComponent: Record<string, string> = {}
   // 内联配置与独立配置文件写入同一张表：内联用页面文件自身路径作 key，
@@ -769,7 +1104,7 @@ export async function scanAllFiles(
   const pagesConfig: Record<string, PageConfigBase> = {}
   const identifier = ctx.identifier ?? extractIdentifier(configPattern)
 
-  await forEachFileIncremental<string | undefined>(
+  await forEachFileIncremental<ComponentScanPayload | undefined>(
     ctx,
     filteredComponentFiles,
     {
@@ -784,15 +1119,24 @@ export async function scanAllFiles(
       },
       load: async filePath => {
         const mtime = (await fs.promises.stat(filePath)).mtime.getTime()
-        return {
-          mtime,
+        if (!ctx.routeConfigName) {
           // 开关关闭时不读内容：与没有内联配置功能时保持一致的 I/O 行为
-          payload: ctx.routeConfigName
-            ? await readFileWithCache(filePath)
-            : undefined
+          return { mtime, payload: undefined }
         }
+        const source = await readFileWithCache(filePath)
+        const extraction = extractInlineRouteConfig(
+          source,
+          ctx.routeConfigName,
+          filePath.endsWith('.vue')
+        )
+        // 独立模块写法：在并行加载阶段就把模块读出来，串行 apply 保持同步
+        const module =
+          extraction.status === 'imported'
+            ? await loadImportedConfigModule(ctx, filePath, extraction.binding)
+            : undefined
+        return { mtime, payload: { source, extraction, module } }
       },
-      apply: (filePath, source) => {
+      apply: (filePath, payload) => {
         const relativeProjectPath = getRelativeProjectPath(
           filePath,
           ctx.projectRoot
@@ -818,12 +1162,12 @@ export async function scanAllFiles(
           componentName
         })
 
-        if (ctx.routeConfigName && source) {
+        if (ctx.routeConfigName && payload) {
           applyInlineConfig(
             ctx,
             filePath,
             relativeProjectPath,
-            source,
+            payload,
             pagesConfig
           )
         }
@@ -833,7 +1177,7 @@ export async function scanAllFiles(
 
   if (ctx.incremental && ctx.changedFiles) {
     const componentFileSet = new Set(filteredComponentFiles)
-    const configFileSet = new Set(configFiles)
+    const configFileSet = new Set(usableConfigFiles)
     for (const filePath of ctx.changedFiles) {
       if (!componentFileSet.has(filePath) && !configFileSet.has(filePath)) {
         ctx.fileModTimes.delete(filePath)
@@ -852,12 +1196,15 @@ export async function scanAllFiles(
   // 处理配置文件
   await forEachFileIncremental<
     Awaited<ReturnType<typeof getDefaultExportContent>>
-  >(ctx, configFiles, {
+  >(ctx, usableConfigFiles, {
     restoreFromCache: filePath =>
       restoreConfigFromCache(ctx, filePath, pagesConfig),
     load: async filePath => ({
       mtime: (await fs.promises.stat(filePath)).mtime.getTime(),
-      payload: await getDefaultExportContent(filePath)
+      payload: await getDefaultExportContent(
+        filePath,
+        ctx.routeConfigName ?? undefined
+      )
     }),
     apply: (filePath, parsed) => {
       const relativeProjectPath = getRelativeProjectPath(
@@ -883,7 +1230,7 @@ export async function scanAllFiles(
 
       if (!content) {
         warn(
-          `${filePath}: default export is not a valid configuration object, skipping.\n` +
+          `${filePath}: route config export is not a valid configuration object, skipping.\n` +
             `  ${ROUTE_CONFIG_SHAPE_HINT}`
         )
         return

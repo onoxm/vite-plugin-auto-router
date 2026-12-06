@@ -26,12 +26,20 @@ export interface HmrControllerOptions {
   framework: 'react' | 'vue'
   pagesDir: string
   configPattern: string
+  /** 迁移独立指定的 glob；其扩展名变化也要触发重建 */
+  migrateConfigPattern?: string
   /** 惰性获取生成参数（configResolved 后才可用） */
   getResolvedParams: () => GenerateRoutesTemplateParams | null
   /** 注入生成函数，便于未来 mock 测试（返回值由调用方忽略，故为 unknown） */
   generate: (params: GenerateRoutesTemplateParams) => Promise<unknown>
   /** 注入缓存失效函数 */
   invalidateCache: (file: string) => void
+  /**
+   * 是否为页面 import 的独立配置模块
+   * @description 模块本身不在 pagesDir 里、也没有组件扩展名，但它的构建期字段
+   *              参与了路由生成；变更时必须重建，且需要全量重扫才能刷新依赖页面
+   */
+  isRouteConfigModule?: (filePath: string) => boolean
 }
 
 export interface HmrController {
@@ -46,9 +54,11 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
     framework,
     pagesDir,
     configPattern,
+    migrateConfigPattern,
     getResolvedParams,
     generate,
-    invalidateCache
+    invalidateCache,
+    isRouteConfigModule
   } = opts
 
   let hmrTimer: ReturnType<typeof setTimeout> | null = null
@@ -57,6 +67,8 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
   let configExts: string[] | null = null
   let isGenerating = false
   let pendingChangedFiles: string[] | null = null
+  /** 当前防抖窗口里是否出现了独立配置模块变更（出现就必须全量重扫） */
+  let pendingFullRebuild = false
   const changedFilesSet = new Set<string>()
 
   const isRouteFile = (filePath: string): boolean => {
@@ -80,31 +92,44 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
     return false
   }
 
-  const runGeneration = async (changedFiles: string[]) => {
+  const runGeneration = async (
+    changedFiles: string[],
+    incremental: boolean
+  ) => {
     const resolvedParams = getResolvedParams()
     if (!resolvedParams) return
     if (isGenerating) {
       pendingChangedFiles = [...(pendingChangedFiles ?? []), ...changedFiles]
+      pendingFullRebuild = pendingFullRebuild || !incremental
       return
     }
     isGenerating = true
     try {
-      await generate({ ...resolvedParams, incremental: true, changedFiles })
+      await generate({
+        ...resolvedParams,
+        incremental,
+        changedFiles: incremental ? changedFiles : []
+      })
     } catch (err) {
       logError('Failed to regenerate routes:', err)
     } finally {
       isGenerating = false
       if (pendingChangedFiles) {
         const pending = pendingChangedFiles
+        const full = pendingFullRebuild
         pendingChangedFiles = null
-        void runGeneration(pending)
+        pendingFullRebuild = false
+        void runGeneration(pending, !full)
       }
     }
   }
 
   const scheduleRebuild = (filePath: string): boolean => {
     if (!getResolvedParams()) return false
-    if (!isRouteFile(filePath)) return false
+
+    const isConfigModule = isRouteConfigModule?.(filePath) ?? false
+    if (!isRouteFile(filePath) && !isConfigModule) return false
+    if (isConfigModule) pendingFullRebuild = true
 
     changedFilesSet.add(filePath)
 
@@ -120,7 +145,10 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
 
       log('Route file changes detected, regenerating...')
 
-      runGeneration(changedFiles)
+      // 独立配置模块不在页面扫描范围内：全量重扫才能让依赖页面重新读取模块
+      const full = pendingFullRebuild
+      pendingFullRebuild = false
+      runGeneration(changedFiles, !full)
     }, HMR_DEBOUNCE_MS)
     return true
   }
@@ -129,7 +157,14 @@ export function createHmrController(opts: HmrControllerOptions): HmrController {
     resolvedPagesDir = path.resolve(projectRoot, pagesDir)
     // 组件扩展名从 adapter 取，避免与生成流程各维护一份导致「改一处漏一处」
     componentExts = Object.values(frameworkAdapters[framework].componentExts)
-    configExts = extractConfigExtsFromPattern(configPattern)
+    configExts = [
+      ...new Set([
+        ...extractConfigExtsFromPattern(configPattern),
+        ...(migrateConfigPattern
+          ? extractConfigExtsFromPattern(migrateConfigPattern)
+          : [])
+      ])
+    ]
   }
 
   return { resolvePaths, scheduleRebuild }

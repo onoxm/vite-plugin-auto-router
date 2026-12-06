@@ -13,7 +13,7 @@ export default defineConfig({
     tailwindcss(),
     autoRoutes({
       lazy: false,
-      routeConfig: 'routeConfig',
+      routeConfig: true,
       preset: [log.tree, preset]
     })
   ],

@@ -26,8 +26,8 @@ src/pages/user/index.config.ts   # 作用于 /user 这条路由
 | `name`    | `string`             | `undefined` | 唯一路由名；默认等于解析后的路径，须为非空字符串且全局唯一 |
 | `*`       | `any`                | `any`       | 其余字段继承自框架原生路由类型                             |
 
-::: warning 只能使用默认导出
-配置文件**不能**使用具名导出（`export const`、`export function` 等），仅允许 `export default`。包含具名导出时，插件会跳过该文件并在控制台显示警告。
+::: warning 默认导出与具名 `routeConfig`
+配置文件使用 `export default`；也支持与页面内联同名的具名写法 `export const routeConfig = ...`（迁移功能会生成这种写法）。其他具名导出仍不受支持：插件会跳过该文件并显示警告。
 :::
 
 ## `type`

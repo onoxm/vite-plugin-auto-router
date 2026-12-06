@@ -239,3 +239,212 @@ export const routeConfig = { path: '/vue-about' }
     }
   })
 })
+
+describe('页面内联配置 — 独立配置模块出口', () => {
+  const CONFIG_MODULE = `export default {
+  path: '/detail-custom',
+  name: 'detail',
+  meta: { title: 'Detail' },
+  loader: () => fetchSomething()
+}
+`
+
+  it('默认导入：构建期字段生效，运行时字段以 import 绑定展开', async () => {
+    const root = makeProject({
+      'src/pages/detail.tsx': `import cfg from './detail.route'
+
+export const routeConfig = cfg
+
+export default function Detail() {
+  return null
+}
+`,
+      'src/pages/detail.route.ts': CONFIG_MODULE,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      const code = await generate(root, 'routeConfig')
+
+      expect(code).toContain('path: "/detail-custom"')
+      // 生成文件只多一条 import，不内联模块源码
+      expect(code).toMatch(/import (\w+) from '\.\.\/pages\/detail\.route'/)
+      expect(code).not.toContain('fetchSomething')
+      // 运行时字段：path/name 等构建期字段不重复展开
+      expect(code).toMatch(
+        /\.\.\.\{ "meta": \w+\["meta"\], "loader": \w+\["loader"\] \}/
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('拆分写法（import + export { routeConfig }）同样生效', async () => {
+    const root = makeProject({
+      'src/pages/detail.tsx': `import routeConfig from './detail.route'
+
+export { routeConfig }
+
+export default function Detail() {
+  return null
+}
+`,
+      'src/pages/detail.route.ts': CONFIG_MODULE,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      const code = await generate(root, 'routeConfig')
+      expect(code).toContain('path: "/detail-custom"')
+      expect(code).toMatch(
+        /\.\.\.\{ "meta": \w+\["meta"\], "loader": \w+\["loader"\] \}/
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('Vue：配置模块在普通 <script> 块里导入也生效', async () => {
+    const root = makeProject({
+      'src/pages/detail.vue': `<template>
+  <div>detail</div>
+</template>
+
+<script lang="ts">
+import cfg from './detail.route'
+
+export const routeConfig = cfg
+</script>
+`,
+      'src/pages/detail.route.ts': CONFIG_MODULE,
+      'src/router/autoRouter.ts': ''
+    })
+
+    try {
+      const code = await generate(root, 'routeConfig', 'vue')
+      expect(code).toContain('path: "/detail-custom"')
+      // Vue 保留 name 作为原生路由字段
+      expect(code).toContain('name: "detail"')
+      expect(code).toMatch(
+        /\.\.\.\{ "meta": \w+\["meta"\], "loader": \w+\["loader"\] \}/
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('asIndex 等构建期字段按模块内容生效', async () => {
+    const root = makeProject({
+      'src/pages/detail.tsx': `import cfg from './detail.route'
+
+export const routeConfig = cfg
+
+export default function Detail() {
+  return null
+}
+`,
+      'src/pages/detail.route.ts': `export default {
+  path: '/detail',
+  asIndex: true,
+  meta: { title: 'Detail' }
+}
+`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      const code = await generate(root, 'routeConfig')
+      expect(code).toContain('index: true')
+      expect(code).toMatch(/"meta": \w+\["meta"\]/)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('模块里的构建期字段取值非法时报错', async () => {
+    const root = makeProject({
+      'src/pages/detail.tsx': `import cfg from './detail.route'\nexport const routeConfig = cfg\nexport default function Detail() { return null }\n`,
+      'src/pages/detail.route.ts': `export default { path: '/x', asIndex: 'yes' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await expect(generate(root, 'routeConfig')).rejects.toThrow(
+        /"asIndex" must be a boolean: ".*detail\.route\.ts"/
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('构建期字段不是静态字面量时报错', async () => {
+    const root = makeProject({
+      'src/pages/detail.tsx': `import cfg from './detail.route'\nexport const routeConfig = cfg\nexport default function Detail() { return null }\n`,
+      'src/pages/detail.route.ts': `export default { path: () => '/x' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await expect(generate(root, 'routeConfig')).rejects.toThrow(
+        /"path" in an imported route config must be a static literal/
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('模块无法解析 / 默认导出形状不对时报错', async () => {
+    const missing = makeProject({
+      'src/pages/detail.tsx': `import cfg from './missing.route'\nexport const routeConfig = cfg\nexport default function Detail() { return null }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+    const invalidShape = makeProject({
+      'src/pages/detail.tsx': `import cfg from './detail.route'\nexport const routeConfig = cfg\nexport default function Detail() { return null }\n`,
+      'src/pages/detail.route.ts': `export default () => ({ path: '/x' })\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await expect(generate(missing, 'routeConfig')).rejects.toThrow(
+        /cannot resolve "\.\/missing\.route"/
+      )
+      await expect(generate(invalidShape, 'routeConfig')).rejects.toThrow(
+        /must default-export an object literal/
+      )
+    } finally {
+      fs.rmSync(missing, { recursive: true, force: true })
+      fs.rmSync(invalidShape, { recursive: true, force: true })
+    }
+  })
+
+  it('生成结果回传独立配置模块路径（供 HMR 跟踪）', async () => {
+    const root = makeProject({
+      'src/pages/detail.tsx': `import cfg from './detail.route'\nexport const routeConfig = cfg\nexport default function Detail() { return null }\n`,
+      'src/pages/detail.route.ts': CONFIG_MODULE,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      const output = await generateRoutes({
+        routesPath: path.join(root, 'src/router/autoRouter.tsx'),
+        lazy: false,
+        isTs: true,
+        keepHome: false,
+        keepRoot: false,
+        config: reactAdapter,
+        configPattern: '**/*config.{ts,js}',
+        resolvedPagesDir: path.join(root, 'src/pages'),
+        projectRoot: root,
+        routeConfigName: 'routeConfig'
+      })
+
+      expect(output.routeConfigModules.size).toBe(1)
+      const [modulePath] = Array.from(output.routeConfigModules)
+      expect(modulePath.replace(/\\/g, '/')).toContain(
+        'src/pages/detail.route.ts'
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

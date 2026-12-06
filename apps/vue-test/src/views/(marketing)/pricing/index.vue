@@ -1,3 +1,9 @@
+<script lang="ts">
+  export const routeConfig = {
+    type: 'single'
+  }
+</script>
+
 <script setup lang="ts"></script>
 
 <template>

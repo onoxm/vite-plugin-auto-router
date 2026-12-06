@@ -23,6 +23,16 @@ export default defineConfig({
 })
 ```
 
+`RouteConfig` 是页面内联配置 / 独立配置模块使用的**类型导出**，通过 `import type` 引入，不会进入运行时产物：
+
+```ts
+import type { RouteConfig } from 'virtual:onoxm-auto-router/react'
+
+export const routeConfig: RouteConfig = {
+  path: '/about'
+}
+```
+
 ## 首次使用必读
 
 插件会在 Vite 启动后的 `configResolved` 钩子中，把下面这一行注入 `vite-env.d.ts`：

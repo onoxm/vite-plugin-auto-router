@@ -15,8 +15,7 @@ export default defineConfig({
     autoRouter({
       pagesDir: './src/views',
       lazy: false,
-      configPattern: '**/*.meta.ts',
-      routeConfig: 'routeConfig',
+      routeConfig: true,
       preset
     })
   ],

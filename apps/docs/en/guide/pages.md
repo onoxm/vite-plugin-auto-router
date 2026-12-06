@@ -90,18 +90,95 @@ In Vue, put it in a **plain `<script lang="ts">` block** (it can coexist with `<
 </template>
 ```
 
-Use `import type` for the type: it is erased at compile time and adds no runtime import. The plain `<script>` **must include `lang="ts"`**; otherwise Vue parses it as JavaScript and `import type` / type annotations become syntax errors. When a `<script setup>` block is also present, it needs actual content, or the page may end up without a default export.
+Use `import type` for the type: it is erased at compile time and adds no runtime import. The plain `<script>` **must include `lang="ts"`**; otherwise Vue parses it as JavaScript and `import type` / type annotations become syntax errors. When a `<script setup>` block is also present, the plugin removes the plain `<script>` block if it only has type imports left after stripping `routeConfig`, so the page still gets its default export from setup; you do not need to add filler content to setup.
 
 ### Rules
 
-- **Same shape as the default export of `*.config.*`**: an object literal, `defineConfig({...})`, or an arrow/function returning an object.
+- **Same shape as the config export of `*.config.*`**: an object literal, `defineConfig({...})`, or an arrow/function returning an object (config files accept a default export or a named `routeConfig`).
 - **Static structure only**: literals, imported bindings, and globals. Function values (such as `loader`) are copied verbatim into the generated route file.
-- **Referencing a top-level definition in the same file is forbidden**: `const base = {...}; export const routeConfig = base` throws. Inline the value instead; for anything larger, use a `*.config.*` file (it moves the whole file and still supports local definitions).
+- **Referencing a top-level definition in the same file is forbidden**: `const base = {...}; export const routeConfig = base` throws. Inline the value instead; for anything larger, use a standalone config module (below) or a `*.config.*` file.
 - Object keys, function parameters / local variables, and type positions that happen to share a top-level name are not treated as references, so they do not raise false errors.
 - **Mutually exclusive with a sibling `*.config.*`**: having both throws.
-- Only `export const routeConfig = ...` in the page file (or `const routeConfig = ...` + `export { routeConfig }`) is recognized. A pure re-export (`export { routeConfig } from './x'`) counts as "no inline config".
+- Only `export const routeConfig = ...` in the page file (or `const routeConfig = ...` + `export { routeConfig }`) is recognized. Re-exporting an `import` binding is covered by "Standalone config module" below; a pure re-export (`export { routeConfig } from './x'`) counts as "no inline config".
 - **`<script setup>` cannot contain `export`**: use a plain `<script>` block; Vue's compiler / Volar reject exports inside `<script setup>`.
 - `routeConfig` is **stripped from the page module** before framework compilation: the module only keeps the default-exported component, so React Fast Refresh works normally. Do **not** reference `routeConfig` inside the component — after stripping it becomes a `ReferenceError`.
+
+### Standalone config module
+
+A complex config (`loader` / permissions / a large `meta`) can live in its own module and be imported by the page:
+
+```ts
+// pages/order/detail.route.ts
+export default {
+  path: '/custom',
+  meta: { title: 'Order detail' },
+  loader: () => fetchDetail()
+}
+```
+
+```ts
+// pages/order/detail.tsx
+import routeConfig from './detail.route'
+
+export { routeConfig }
+// or: import cfg from './detail.route' + export const routeConfig = cfg
+```
+
+- The generated route file copies this import and references the binding directly; the module source is never inlined. Deleting the module is a compile-time error.
+- The module must **default-export an object literal, or a call returning one** (such as `defineConfig({...})`); arrow/function exports throw at build time.
+- At build time the plugin only reads `path` / `name` / `asIndex` / `type`, which must be **static literals**; all other fields (`meta` / `loader` / `redirect`, etc.) are spread at runtime through the import.
+- Only default imports are supported (`import cfg from './x'` or `import { default as cfg } from './x'`); paths may be relative or use the `@/` alias.
+- The page export is stripped by the transform too; the import statement is kept (the component may still use it).
+
+### Migrating from `*.config.*`
+
+With `migrateConfig` enabled, the plugin moves each paired `*.config.*` into the page before generation and deletes the old file:
+
+```ts
+autoRouter({ routeConfig: true, migrateConfig: true })
+```
+
+The migration copies the config file's imports (deduplicated) and writes the config as the page's `export const routeConfig = ...`. For a Vue page without a plain `<script>` block, the plugin adds one and keeps any existing `<script setup>`.
+
+Preview the changes first with dry-run:
+
+```ts
+autoRouter({ routeConfig: true, migrateConfig: 'dry-run' })
+```
+
+Dry-run prints a `[dry-run]` plan and does not write pages or delete config files. You can also trigger it with `vite build -- --dry-run` / `vite dev -- --dry-run`.
+
+If the files to migrate are not named `*.config.*`, set the glob separately with the object form:
+
+```ts
+autoRouter({
+  routeConfig: true,
+  migrateConfig: { configPattern: '/**/*.meta.{js,ts}' }
+})
+```
+
+`configPattern` falls back to the plugin's `configPattern` when omitted, and `dryRun: true` is equivalent to `'dry-run'`. This keeps migration usable even after `*.config.*` scanning is removed in 1.0.
+
+Config files may use `export default {...}` / `export default defineConfig({...})`, or the named form `export const routeConfig = ...`. A `defineConfig(...)` wrapper is **always removed** by the migration; when it comes from `virtual:onoxm-auto-router/{react|vue}`, the page also gets a type annotation:
+
+```ts
+// before: a/config.ts
+import { defineConfig } from 'virtual:onoxm-auto-router/vue'
+export default defineConfig({ name: 'a' })
+
+// after: a/__layout__.vue
+import type { RouteConfig } from 'virtual:onoxm-auto-router/vue'
+export const routeConfig: RouteConfig = { name: 'a' }
+```
+
+After migrating, the plugin prints a progress summary listing each rewritten config file and page.
+
+Only configs that can be **inlined losslessly** are migrated; otherwise the file is skipped with a warning and left untouched:
+
+- the config must be an object literal, `defineConfig({...})`, or a function returning an object;
+- the file may contain nothing but imports and the config export;
+- the config must not reference top-level definitions declared in that file (strict L2, see above);
+- copied import names must not clash with bindings already in the page (including `<script setup>`).
 
 ### Field validation
 

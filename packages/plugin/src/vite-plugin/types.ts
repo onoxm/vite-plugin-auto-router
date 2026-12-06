@@ -4,6 +4,7 @@
  */
 
 import type { BuiltinLogPreset } from '../log'
+import type { MigrateConfigSetting } from '../core/migrate-config'
 import type { LogMode } from '../utils'
 import type { Preset } from './preset'
 
@@ -61,6 +62,27 @@ export interface OnoVitePluginOptionsBase {
    * @default false
    */
   routeConfig?: boolean | string
+  /**
+   * Automatically migrate each `*.config.*` file (paired with a page component)
+   * to an inline `routeConfig` export in that page, then delete the old file.
+   *
+   * The migration is lossless or it does not happen: files are skipped with a
+   * warning when the default export shape is unsupported, when the file declares
+   * top-level definitions referenced by the config, when it contains statements
+   * beyond imports and the default export, or when a copied import name clashes
+   * with the page. Skipped files are left untouched.
+   *
+   * Requires `routeConfig` to be enabled. Runs on both dev and build, and writes
+   * the changes to disk.
+   *
+   * Set to `true` / `'dry-run'` to use the main `configPattern`; pass an object
+   * (`{ configPattern, dryRun }`) to scan a different pattern and/or preview
+   * without writing. This object form keeps the migration working even after
+   * `*.config.*` scanning itself is removed.
+   *
+   * @default false
+   */
+  migrateConfig?: MigrateConfigSetting
   /**
    * Print a preview of the generated routes to the console.
    * - `false`: no output

@@ -81,6 +81,43 @@ export default function About() {
     expect(result!.code.split('\n')).toHaveLength(src.split('\n').length)
   })
 
+  it('独立配置模块：删除页面的导出，保留 import 绑定', () => {
+    const plugin = startPlugin('react')
+    const direct = `import cfg from './detail.route'
+
+export const routeConfig = cfg
+
+export default function Detail() {
+  return null
+}
+`
+    const directResult = plugin.transform.call(
+      {},
+      direct,
+      pagePath('detail.tsx')
+    )
+    expect(directResult).toBeDefined()
+    expect(directResult!.code).not.toContain('routeConfig')
+    expect(directResult!.code).toContain("import cfg from './detail.route'")
+    expect(directResult!.code).toContain('export default function Detail')
+
+    const split = `import routeConfig from './detail.route'
+
+export { routeConfig }
+
+export default function Detail() {
+  return null
+}
+`
+    const splitResult = plugin.transform.call({}, split, pagePath('detail.tsx'))
+    expect(splitResult).toBeDefined()
+    expect(splitResult!.code).not.toContain('export { routeConfig }')
+    expect(splitResult!.code).toContain(
+      "import routeConfig from './detail.route'"
+    )
+    expect(splitResult!.code).toContain('export default function Detail')
+  })
+
   it('关闭时不处理任何模块', () => {
     const plugin = createVitePlugin('react')({}) as unknown as PluginHooks
     plugin.configResolved.call({}, { root, command: 'serve' })
@@ -120,7 +157,7 @@ export default function About() {
     ).toBeUndefined()
   })
 
-  it('Vue SFC：只删除 script 内的导出，标签结构保持完整', () => {
+  it('Vue SFC：删除只剩类型 import 的普通 script 块，避免缺少 default 导出', () => {
     const plugin = startPlugin('vue')
     const src = `<script lang="ts">
 import type { RouteConfig } from 'virtual:onoxm-auto-router/vue'
@@ -137,9 +174,32 @@ const title = 'About'
     const result = plugin.transform.call({}, src, pagePath('about.vue'))
     expect(result).toBeDefined()
     expect(result!.code).not.toContain('routeConfig')
+    expect(result!.code).not.toContain('<script lang="ts">')
     expect(result!.code).toContain('<script setup lang="ts">')
     expect(result!.code).toContain(
       '<template><div>{{ title }}</div></template>'
     )
+  })
+
+  it('Vue SFC：普通 script 还有运行时内容时保留块', () => {
+    const plugin = startPlugin('vue')
+    const src = `<script lang="ts">
+import { helper } from './helper'
+
+export const routeConfig = { path: '/about' }
+console.log(helper)
+</script>
+
+<script setup lang="ts">
+const title = 'About'
+</script>
+
+<template><div>{{ title }}</div></template>
+`
+    const result = plugin.transform.call({}, src, pagePath('about.vue'))
+    expect(result).toBeDefined()
+    expect(result!.code).not.toContain('routeConfig')
+    expect(result!.code).toContain('<script lang="ts">')
+    expect(result!.code).toContain('console.log(helper)')
   })
 })

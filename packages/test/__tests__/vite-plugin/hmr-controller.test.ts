@@ -37,9 +37,15 @@ function createHarness(
     framework?: 'react' | 'vue'
     hasParams?: boolean
     resolved?: boolean
+    isRouteConfigModule?: (filePath: string) => boolean
   } = {}
 ): Harness {
-  const { framework = 'vue', hasParams = true, resolved = true } = options
+  const {
+    framework = 'vue',
+    hasParams = true,
+    resolved = true,
+    isRouteConfigModule
+  } = options
 
   const params: GenerateRoutesTemplateParams = {
     framework,
@@ -60,7 +66,8 @@ function createHarness(
     configPattern: CONFIG_PATTERN,
     getResolvedParams: () => (hasParams ? params : null),
     generate,
-    invalidateCache
+    invalidateCache,
+    isRouteConfigModule
   })
 
   if (resolved) controller.resolvePaths(PROJECT_ROOT)
@@ -201,6 +208,47 @@ describe('vite-plugin/hmr-controller - HMR 调度（真源码）', () => {
 
       await vi.advanceTimersByTimeAsync(1)
       expect(generate).toHaveBeenCalledTimes(1)
+    })
+
+    it('独立配置模块变更：不在 pagesDir 内也调度，并强制全量生成', async () => {
+      const moduleFile = path.join(
+        PROJECT_ROOT,
+        'src/shared',
+        'detail.route.ts'
+      )
+      const { controller, generate } = createHarness({
+        isRouteConfigModule: file => file === moduleFile
+      })
+
+      expect(controller.scheduleRebuild(moduleFile)).toBe(true)
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+
+      expect(generate).toHaveBeenCalledTimes(1)
+      expect(generate.mock.calls[0][0]).toMatchObject({
+        incremental: false,
+        changedFiles: []
+      })
+    })
+
+    it('未被页面引用的普通文件仍不调度', () => {
+      const { controller } = createHarness({
+        isRouteConfigModule: () => false
+      })
+
+      expect(
+        controller.scheduleRebuild(
+          path.join(PROJECT_ROOT, 'src/shared', 'detail.route.ts')
+        )
+      ).toBe(false)
+    })
+
+    it('普通路由文件仍走增量生成', async () => {
+      const { controller, generate } = createHarness()
+
+      controller.scheduleRebuild(inside('about', 'index.vue'))
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+
+      expect(generate.mock.calls[0][0]).toMatchObject({ incremental: true })
     })
 
     it('窗口内的连续变更合并为一次生成（含新增的变更文件）', async () => {

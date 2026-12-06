@@ -17,8 +17,12 @@ interface RoutesCache {
   cachedTopLevelDefs: Set<string>
   fileModTimes: Map<string, number>
   cachedConfigs: Map<string, PageConfigBase>
+  /** 页面 import 的独立配置模块（绝对路径）；变更时需要重新生成路由 */
+  routeConfigModules: Set<string>
   /** 已告警过的内联配置文件（跨增量构建去重，避免 watch / HMR 刷屏） */
   warnedRouteConfigFiles: Set<string>
+  /** 已告警过的迁移跳过原因（按配置文件去重） */
+  warnedMigrationFiles: Set<string>
 }
 
 const MAX_CACHE_ENTRIES = 10
@@ -36,7 +40,9 @@ export function getRoutesCache(projectRoot: string): RoutesCache {
       cachedTopLevelDefs: new Set(),
       fileModTimes: new Map(),
       cachedConfigs: new Map(),
-      warnedRouteConfigFiles: new Set()
+      routeConfigModules: new Set(),
+      warnedRouteConfigFiles: new Set(),
+      warnedMigrationFiles: new Set()
     }
     routesCacheStore.set(projectRoot, cache)
   }

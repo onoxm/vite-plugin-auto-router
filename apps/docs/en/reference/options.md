@@ -1,18 +1,19 @@
 # Plugin Options
 
-| Option          | Type                        | Default                        | Description                                                                                                                                                                                                                                                                                                                                              |
-| --------------- | --------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`          | `'react'`                      | Framework type (usually determined by the import path; no manual configuration needed)                                                                                                                                                                                                                                                                   |
-| `pagesDir`      | `string`                    | `'./src/pages'`                | Pages directory                                                                                                                                                                                                                                                                                                                                          |
-| `keepHome`      | `boolean`                   | `false`                        | Whether to keep the `home` page (disables the automatic conversion to `/`)                                                                                                                                                                                                                                                                               |
-| `keepRoot`      | `boolean`                   | `false`                        | Whether to keep the `__root__` page. **Deprecated** — only exists to control the deprecated `__root__` behavior and will be removed with it                                                                                                                                                                                                              |
-| `lazy`          | `boolean`                   | `true`                         | Whether to enable lazy loading (React only)                                                                                                                                                                                                                                                                                                              |
-| `routeConfig`   | `boolean \| string`         | `false`                        | Enable inline page config: `true` uses the default export name `routeConfig`, a string uses that name, `false` / omitted disables it. See [Inline page config](/en/guide/pages)                                                                                                                                                                          |
-| `configPattern` | `string`                    | `/**/*.config.{js,ts,jsx,tsx}` | Page config file pattern                                                                                                                                                                                                                                                                                                                                 |
-| `log`           | `false \| 'tree' \| 'json'` | `false`                        | Print a route preview to the console. **Deprecated** — use `preset: log.tree` / `log.json` instead (printed only when the route structure changes)                                                                                                                                                                                                       |
-| `injectTypes`   | `boolean`                   | `true`                         | Whether to inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to leave your source files completely untouched                                                                                                                                                                                                   |
-| `typesDir`      | `string`                    | `undefined` (auto-detect)      | Directory for type files (project-root relative): both `vite-env.d.ts` and `onoxm-auto-router.d.ts` are written here. An explicit setting wins; when omitted, the plugin searches upward from `pagesDir` for the nearest `vite-env.d.ts`, falls back to `src/`, and lands on the project root when there is no `src/`. Must stay inside the project root |
-| `preset`        | `Preset \| Preset[]`        | `undefined`                    | Emit files from the generated route metadata; see [preset Output](/en/reference/preset)                                                                                                                                                                                                                                                                  |
+| Option          | Type                             | Default                        | Description                                                                                                                                                                                                                                                                                                                                              |
+| --------------- | -------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `framework`     | `'react' \| 'vue'`               | `'react'`                      | Framework type (usually determined by the import path; no manual configuration needed)                                                                                                                                                                                                                                                                   |
+| `pagesDir`      | `string`                         | `'./src/pages'`                | Pages directory                                                                                                                                                                                                                                                                                                                                          |
+| `keepHome`      | `boolean`                        | `false`                        | Whether to keep the `home` page (disables the automatic conversion to `/`)                                                                                                                                                                                                                                                                               |
+| `keepRoot`      | `boolean`                        | `false`                        | Whether to keep the `__root__` page. **Deprecated** — only exists to control the deprecated `__root__` behavior and will be removed with it                                                                                                                                                                                                              |
+| `lazy`          | `boolean`                        | `true`                         | Whether to enable lazy loading (React only)                                                                                                                                                                                                                                                                                                              |
+| `routeConfig`   | `boolean \| string`              | `false`                        | Enable inline page config: `true` uses the default export name `routeConfig`, a string uses that name, `false` / omitted disables it. See [Inline page config](/en/guide/pages)                                                                                                                                                                          |
+| `migrateConfig` | `boolean \| 'dry-run' \| object` | `false`                        | Automatically move each paired `*.config.*` into the page's `routeConfig` export and delete the old file; files that cannot be inlined losslessly are skipped with a warning. Requires `routeConfig`                                                                                                                                                     |
+| `configPattern` | `string`                         | `/**/*.config.{js,ts,jsx,tsx}` | Page config file pattern; also the default scan pattern for `migrateConfig` when its own `configPattern` is omitted                                                                                                                                                                                                                                      |
+| `log`           | `false \| 'tree' \| 'json'`      | `false`                        | Print a route preview to the console. **Deprecated** — use `preset: log.tree` / `log.json` instead (printed only when the route structure changes)                                                                                                                                                                                                       |
+| `injectTypes`   | `boolean`                        | `true`                         | Whether to inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to leave your source files completely untouched                                                                                                                                                                                                   |
+| `typesDir`      | `string`                         | `undefined` (auto-detect)      | Directory for type files (project-root relative): both `vite-env.d.ts` and `onoxm-auto-router.d.ts` are written here. An explicit setting wins; when omitted, the plugin searches upward from `pagesDir` for the nearest `vite-env.d.ts`, falls back to `src/`, and lands on the project root when there is no `src/`. Must stay inside the project root |
+| `preset`        | `Preset \| Preset[]`             | `undefined`                    | Emit files from the generated route metadata; see [preset Output](/en/reference/preset)                                                                                                                                                                                                                                                                  |
 
 ## Framework entry points
 
@@ -87,7 +88,60 @@ autoRouter({ routeConfig: true })
 - a string: look for that name (must be a valid JS identifier, not `default` or a reserved word);
 - `false` / omitted: disabled; page files are not scanned for config, and the output is byte-for-byte identical to the feature being absent.
 
+The config may also live in a standalone module and be imported/re-exported by the page; see [Standalone config module](/en/guide/pages#standalone-config-module).
+
 See [Inline page config](/en/guide/pages) for the syntax, reference rules, and field validation.
+
+## `migrateConfig`
+
+Type: `boolean | 'dry-run' | { configPattern?: string; dryRun?: boolean }`
+
+When enabled, the plugin migrates each `*.config.*` into the paired page's inline `routeConfig` before generation, then deletes the old config file:
+
+```ts
+autoRouter({ routeConfig: true, migrateConfig: true })
+```
+
+Set it to `'dry-run'` to preview the changes without touching disk:
+
+```ts
+autoRouter({ routeConfig: true, migrateConfig: 'dry-run' })
+```
+
+The dry-run mode prints a `[dry-run]` plan and **does not write pages or delete config files**; routes are still generated from the original configs. Run once with `migrateConfig: true` to apply it.
+
+The object form lets you set the migration glob separately and toggle dry-run explicitly:
+
+```ts
+autoRouter({
+  routeConfig: true,
+  migrateConfig: {
+    configPattern: '/**/*.config.{js,ts,jsx,tsx}',
+    dryRun: false
+  }
+})
+```
+
+- `configPattern` falls back to the plugin's `configPattern` when omitted;
+- `dryRun: true` is equivalent to `'dry-run'`;
+- `true` / `'dry-run'` are shorthands for the object form. The dedicated `configPattern` keeps migration usable after `*.config.*` scanning is removed in 1.0.
+
+You can also enable it through the CLI flag. Vite rejects unknown options, so put the flag after `--`:
+
+```bash
+vite build -- --dry-run
+vite dev -- --dry-run
+```
+
+- Only files that can be **inlined losslessly** are migrated: the default export must be an object literal / `defineConfig({...})` / a function returning an object, the file may contain nothing but imports and the default export, and the config must not reference top-level definitions declared in that file;
+- The migration copies the config file's imports into the page (deduplicated) and writes the object as `export const routeConfig = ...`; a `defineConfig(...)` wrapper is always unwrapped and removed, and when it comes from the virtual module the page gets `import type { RouteConfig }` + `export const routeConfig: RouteConfig = ...`;
+- Config files may use a default export or the named form `export const routeConfig = ...`;
+- Files that cannot be inlined losslessly are **skipped with a warning**; the config file is left untouched and generation keeps using it;
+- A progress summary is printed after migration (each rewritten config file → page);
+- `routeConfig` must be enabled, otherwise plugin creation throws;
+- Runs on both dev and build, writing the changes to disk.
+
+The migrated output is equivalent to a hand-written inline config, so the generated route code is unchanged.
 
 ## `typesDir`
 

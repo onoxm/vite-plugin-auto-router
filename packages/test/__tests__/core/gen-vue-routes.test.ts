@@ -20,6 +20,7 @@ it('实际生成 vue-test 的路由代码验证', async () => {
       keepRoot: false,
       config: vueAdapter,
       configPattern: '**/*.meta.ts',
+      routeConfigName: 'routeConfig',
       resolvedPagesDir,
       projectRoot,
       onCodeGenerated: code => {

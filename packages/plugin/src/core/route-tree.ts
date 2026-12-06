@@ -6,6 +6,7 @@
  */
 
 import { findDuplicateProperty } from '../utils'
+import { getRouteConfigSpread } from '../utils/code-fragment'
 import { cleanIsRoot, removeEmptyChildren } from './route-transforms'
 import type { FrameworkConfig, RouteObject } from './routes-builder'
 
@@ -43,7 +44,11 @@ const processSingleRoute = (
       asIndex: asIndexFlag,
       ...extraProps
     } = route
-    const hasIndexContent = Object.keys(extraProps).length > 0
+    // 独立配置模块的运行时字段挂在 Symbol 上，不会出现在 Object.keys 里；
+    // 只带运行时字段的页面也要能被 `asIndex` 下推成 index 子路由
+    const hasIndexContent =
+      Object.keys(extraProps).length > 0 ||
+      getRouteConfigSpread(extraProps) !== undefined
     // 只有显式 `asIndex: true` 才生效；`false` / 未设置等同「不作要求」
     const asIndex = asIndexFlag === true
 

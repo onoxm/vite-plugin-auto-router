@@ -293,7 +293,7 @@ export const preset: Preset // 结构满足 @onoxm/vite-plugin-auto-router/prese
 - **复用的是生成产物而非公开元信息**：标记不进入 `PresetContext`，渲染直接读 `GenerateRoutesOutput`（`routes` / `config` / `cachedRoutes` / `cachedConfigImports`），因此 `log.tree` 的布局容器与 `log.json` 的统计字段都不需要升格为公开契约。
 - **触发语义改为结构变化**：标记与普通 preset 共享同一道元信息指纹闸门，只在路由结构变化时输出；**旧 `log` 选项保留**为废弃别名，仍是每次生成都打印（`log` 与标记冲突时直接报错）。
 - stdout 纯度按模式分别保证：`json` 模式仅输出 JSON 载荷；tree 模式复用 `logAlways` 打印同样前缀的预览，全局 logger 仍处于关闭状态。
-- **后续时机**：0.13.x 浏览器端点（`/_onoxm/routes`）落地时，端点、`log.tree`、`log.json` 共用同一份内部快照。**已决策（2026-10-21）**：端点以插件选项 `devtools` 启用，不经 `preset`；`PresetContext` 不因此新增 `tree` / `stats`。
+- **后续时机**：可观测性数据出口（`/_onoxm/routes.json`、增强后的 `log.tree` / `log.json`）落地时，数据出口与日志共用同一份内部快照。**已决策（2026-10-21）**：端点以插件选项 `devtools` 启用，不经 `preset`；`PresetContext` 不因此新增 `tree` / `stats`。**2026-12-06 修订**：完整浏览器 UI 已降级，先只做只读 JSON 出口，见「0.13.x — 开发期可观测性」顶部决策。
 
 ### 与 `injectTypes` 的关系
 
@@ -493,11 +493,40 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 # 0.13.x — 开发期可观测性：路由浏览器（`/_onoxm/routes`）
 
+> **决策（2026-12-06）：完整浏览器 UI 降级，优先做数据出口。** 路由语义（分组段剥离、`__layout__` 的 index 层、`path` 改名）已经稳定，`log.tree` / `log.json` 与 `preset` manifest 已覆盖主要排查场景；约 1050 行「无构建、无类型、无测试」的内联 CSS/JS 维护成本，以及 `vite dev --host` 下的源码暴露面，不再匹配收益。因此：
+>
+> 1. **0.13.x 不做 `/_onoxm/routes` 完整 UI**，不再作为 0.13.x 的必做项。
+> 2. 先做**只读数据出口**，按顺序：
+>    - `/_onoxm/routes.json`：复用 `RouteSnapshot`，只读、仅 dev、默认关闭；无 UI、无内联 JS/CSS。
+>    - 增强 `log.tree` / `log.json`：补最终 `path`、来源文件、配置来源（内联 / 独立模块 / `*.config.*`）。
+>    - 在文档里补 `preset` manifest 的可视化示例，让用户自行消费。
+> 3. UI 只在出现真实需求后再做**裁剪版 v1**：树 + 最终路径 + 组件/来源文件 + 配置摘要；不做 `virtualCode` / `sourcePreview`；默认关闭、固定 localhost、文档标注 experimental，并保留 `--host` 暴露提示。
+> 4. **重新评估条件**：有用户明确反馈「最终路径 / 布局 / 分组看不懂」，或插件开始面向中大型项目、复杂 `__layout__` + group + `wrap` 组合成为主要使用场景。
+
+## 落地顺序（2026-12-06）
+
+1. **只读 JSON 端点** `/_onoxm/routes.json`
+   - 复用 `core/route-snapshot.ts` 的 `RouteSnapshot`，不新增第二套序列化；
+   - 仅 dev、显式 `devtools` 开启、默认关闭；未开启时端点不存在；
+   - 只返回结构化数据，不返回 HTML / 虚拟模块源码；`--host` 文档照常提示暴露面；
+   - 验收：`apps/react-test` / `apps/vue-test` 下返回结构与 `log.tree` 一致；未开启时 404；`log.json` 输出不变。
+2. **增强 `log.tree` / `log.json`**
+   - `log.tree` 增加最终 `path`、来源文件、配置来源（内联 / 独立模块 / `*.config.*`）等展示信息；
+   - `log.json` 只做**向后兼容的可选字段新增**，并同步更新 inline snapshot；
+   - 验收：现有断言更新后全绿；纯组件内容编辑仍不打印。
+3. **`preset` manifest 可视化文档**
+   - 不改 `preset` 契约，只补一个「用 manifest 自行渲染路由树」的示例；
+   - 验收：中英文文档各一节，示例可直接消费。
+4. **UI（延后，不排期）**
+   - 仅在满足「重新评估条件」后启动；
+   - 裁剪版 v1 范围：树 + 最终路径 + 组件/来源文件 + 配置摘要；
+   - 不做 `virtualCode` / `sourcePreview`；默认关闭、固定 localhost、标注 experimental。
+
 ## 来源与定位
 
 已有独立实现（当前放在本地 `E:\desktop\devServer\`，约 1050 行有效代码、零外部依赖）：在 dev 下注册一个只读端点 `/_onoxm/routes`，用浏览器查看完整的路由结构。
 
-**定位是「开发期可观测性」，不是面向运行时的功能** —— 不进任何 bundle、不影响产物、随主包发版。已确认纳入计划，但**不早于 0.13.x**。
+**定位是「开发期可观测性」，不是面向运行时的功能** —— 不进任何 bundle、不影响产物、随主包发版。原计划纳入 0.13.x；**2026-12-06 修订：完整 UI 降级，先做只读 JSON 出口，见本节顶部决策与「落地顺序」。以下完整 UI 描述仅作为将来裁剪版的参考。**
 
 它与 0.11.x / 0.12.x 没有代码依赖，但排在后面有代价，见下文「与既有 `log: 'json'` 的关系」。
 
@@ -535,13 +564,13 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 - **集成点**：`vite-plugin/createPlugin.ts` 的 `configureServer`（现只有 `devServer = server`，供 HMR 用）。快照的暂存挂到 `onCodeGenerated` 最自然。
 - **目录与依赖**：`types.ts` / `transform.ts` 用的是 `../core/...`、`../utils/...`，预期落在 `packages/plugin/src/devServer/`。纯字符串 HTML + 内联 CSS/JS、无 CDN，符合插件「零运行时 dependencies」的设计。
 
-## 落地时必须处理的三件事
+## 落地时必须处理的三件事（仅做 UI 时）
 
 1. **删掉 `route-explorer.ts`（949 行）** —— 全目录零引用，是拆分前的遗留实现（`index.ts` 注释仍写着 `from './route-explorer'`），不要跟着拷进来。按有效代码算约 1050 行。
 2. **端点只注册在 dev**（`configureServer` 本身就只在 dev 触发 ✓），但 `vite dev --host` 时同网段可访问，会把完整的虚拟模块代码（含源码路径、页面配置内容）暴露在 HTTP 上 —— README 需提示。
 3. **讲清 586 行内联 CSS/JS 的维护定位**：无构建、无类型检查、无测试。dev-only 所以可接受，但要明确它是「一次性写就的模板」，不随主包类型体系演进。
 
-## 验收标准
+## 验收标准（仅做 UI 时）
 
 - `/_onoxm/routes` 在 `apps/react-test` 与 `apps/vue-test` 下均可打开，树结构与 `log: 'tree'` 一致
 - **0.11.x 的三项能力在页面上肉眼可验**：`(group)` 段已剥离、`__layout__` 的 index 层存在、`path` 改名后的最终路径正确 —— 这是它纳入计划的核心理由，应作为验收项而非附带
@@ -568,10 +597,10 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 ## 待决策
 
-1. **路由前缀 `/_onoxm/routes` 是否可配置**：固定值更简单；若可配置需评估与用户自身 dev 中间件的冲突。倾向固定。
+1. **数据出口路径**：JSON 端点固定为 `/_onoxm/routes.json`（与将来 UI 的 `/_onoxm/routes` 分开）；固定值更简单，可配置需评估与用户自身 dev 中间件的冲突。倾向固定。
 2. **是否提供关闭开关**：**已定（2026-10-21）**：以 `devtools` 选项显式启用、默认关闭，详见「形态决策」。体积与开销都极小，但显式启用可避免「端点悄悄暴露」。
 3. **快照刷新时机**：随每次重建同步刷新（开销摊在构建），还是请求时按需重算（每次请求重算整棵树）。
-4. **内联 CSS/JS 是否拆成独立文件**：现状是字符串内联（无需构建）；若长期维护负担显现，可改为 `?raw` 导入。
+4. **内联 CSS/JS 是否拆成独立文件**：仅适用于将来的 UI；JSON 出口无此问题，UI 延后期间不处理。
 
 > 原「发布形态」一条已定案并移入上节：同包 + 插件选项启用 + 代码分割懒加载，**不是新包，也不是「元包 + 子包重导出」**。
 
@@ -581,7 +610,7 @@ TypesConfig.RouteNamedMap → RouteMap → RouteLocationRaw
 
 把 `*.config.*` 的配置**内联进组件文件**。本节记录 2026-10-16 / 11-13 的定案、**动工前置（依赖分析的实现成本评估）**，以及 2026-11-14 的**定位修正与技术路线收窄**。与旧条目冲突时，以「决策（2026-11-14）」为准。
 
-> **状态（2026-12-04）**：0.12.1 已实现开关（默认关闭）与提取器；0.12.2 完成严格 L2 引用检查、字段取值校验、默认名形状告警与文档；0.12.3 完成 **transform 剥离**与文档补充。剩余「独立配置模块出口」未落地，见「修正后的发布拆分」。
+> **状态（2026-12-05）**：0.12.1 已实现开关（默认关闭）与提取器；0.12.2 完成严格 L2 引用检查、字段取值校验、默认名形状告警与文档；0.12.3 完成 **transform 剥离**；0.13.0 完成**独立配置模块出口**与**自动迁移选项 `migrateConfig`**。配置内联功能已全部落地，剩余 1.0 的 `*.config.*` 退役，见「修正后的发布拆分」。
 
 ## 决策（2026-10-16）
 
@@ -637,7 +666,7 @@ export default function About() {
 
 ## 迁移口径（照 `type: 'wrap'` 的先例）
 
-`.config.*` **保留至 1.0**：内联与独立配置**并存**，不标 `@deprecated`、行为不变；1.0 移除，前提是「独立配置模块出口」已落地（见「决策（2026-11-14）」）。同一页面两者都写时**生成期报错**（见决策 2）。
+`.config.*` **保留至 1.0**：内联与独立配置**并存**，不标 `@deprecated`、行为不变；1.0 移除，前提是「独立配置模块出口」已落地（**0.13.0 已落地**，见「决策（2026-11-14）」）。同一页面两者都写时**生成期报错**（见决策 2）。
 
 ## 决策（2026-11-13）
 
@@ -681,7 +710,7 @@ export default function About() {
 
 ### 定位
 
-- **长期 opt-in**：`routeConfig` 不默认开启。`*.config.*` 保留至 1.0，在 1.0 移除 —— **前提是「独立配置模块出口」已落地**（见下），否则不退役。理由是本方案有**无法消除**的固有成本：只支持静态子集、Vue `<script setup>` 在 Volar / `vue-tsc` 下仍报错（1.0 规范为使用普通 `<script>` 块）、配置与组件关注点混合、`routeConfig` 是保留名。
+- **长期 opt-in**：`routeConfig` 不默认开启。`*.config.*` 保留至 1.0，在 1.0 移除 —— **前提是「独立配置模块出口」已落地（0.13.0 已落地）**，否则不退役。理由是本方案有**无法消除**的固有成本：只支持静态子集、Vue `<script setup>` 在 Volar / `vue-tsc` 下仍报错（1.0 规范为使用普通 `<script>` 块）、配置与组件关注点混合、`routeConfig` 是保留名。
 - **目标明确为「产物等价」**：build 后的体积、分包与运行时应与用户**手写路由配置表**一致。这条目标反过来决定实现必须坚持**文本搬运**，而不是 TanStack 式的 `import` 引用 —— 后者会把页面模块的顶层副作用与依赖拉进路由链路，并破坏按页面代码分割。
 
 ### 已否决的方案
@@ -704,7 +733,7 @@ export default function About() {
   - 允许：`import { helper } from './api'` + `export const routeConfig = { loader: () => helper() }` —— 生成文件复制的是一条 import，拿到的是**同一模块实例**。
   - 禁止：`helper` 与 `routeConfig` 同文件 —— 需要词法求闭包，且搬运结果是**构建期快照**（与页面运行时不再是同一对象，初始化副作用会执行两次）。
   - 错误信息包含：文件路径、被引用的顶层定义名、引导改法（内联该值，或把整份配置改用 `*.config.*`）。
-  - **当前限制**：配置对象本身还不支持顶层 `{ ...base }` 合并（`parseObjectLiteral` 不接受 spread），也不支持 `export const routeConfig = importedCfg`；这两者随「独立配置模块出口」一起评估。
+  - **当前限制**：配置对象本身仍不支持顶层 `{ ...base }` 合并（`parseObjectLiteral` 不接受 spread）；整份配置改由「独立配置模块」表达（已实现）。
 - 收益：多搬、漏搬、自由标识符三类问题从实现上消失，不需要「引用位置识别」与「闭包 unresolved 校验」；产物天然等于手写。代价是表达力下降，与「内联只服务短配置」的定位一致。
 - **引用识别带绑定**：对象键、函数参数 / 局部声明、类型位置（`: T` / `satisfies T` / 泛型实参）与顶层定义同名时不计为引用，避免误报；这是实现严格 L2 的必要条件（纯词法扫描会把这三类都当成引用）。
 - **与 `*.config.*` 刻意不对称**：config 文件是整文件搬运、成本低，继续支持引用顶层定义；内联是局部搬运、成本高，故收窄。README 已说明。
@@ -713,13 +742,13 @@ export default function About() {
 
 **2026-11-15 复核：维持 error，不采用「允许 + warn」**
 
-- 想要的写法用「独立配置模块 + spread」即可表达，且语义更好（共享实例而非快照）。**（2026-12-02 注：该出口尚未实现，当前配置对象也不支持顶层 spread；见「独立配置模块出口」。）**
+- 想要的写法用「独立配置模块」即可表达，且语义更好（共享实例而非快照）。（2026-12-05：该出口已实现；内联配置对象仍不支持顶层 spread。）
 - error → warn 是纯放宽、不破坏现有代码；warn → error 会直接打断用户构建。严格规则应前置。
 - 「允许 + warn」成本最高：要保留全部闭包搬运实现，却仍留下静默的运行时分歧（快照不同步、副作用重复），且警告大概率被忽略。
 - 若后续有真实用户反馈「为三行配置单开文件太烦」，再放宽为 allow + warn（纯增量、不破坏）。
 - **文档口径**：不写「只有遵循文档写法性能才最好」——生成物与手写配置表在 AST 层面等价，性能无差异。真正差异是语义：快照 vs 共享实例。
 
-### 独立配置模块出口（1.0 退役 `*.config.*` 的前提，**未实现**）
+### 独立配置模块出口（1.0 退役 `*.config.*` 的前提，2026-12-05 已实现）
 
 复杂配置（`loader` / 权限 / 大 `meta`）不塞进页面文件，而是放在独立模块，由页面**显式 import**：
 
@@ -734,13 +763,16 @@ import routeConfig from './detail.route'
 export { routeConfig }
 ```
 
-- **搬运的是 import 语句，不是文本**：生成的路由文件里写入 `import routeConfig from './detail.route'`（路径按生成文件位置重算），配置值直接引用该绑定。不解析独立模块源码，不产生闭包。
+- **搬运 import + 轻量解析构建期字段**：生成的路由文件里写入 `import ... from './detail.route'`（路径按生成文件位置重算），并展开运行时字段；`path` / `name` / `asIndex` / `type` 由插件读取模块默认导出的静态字面量。不做闭包求值，也不内联模块源码。
+- **模块形状**：默认导出必须是对象字面量或返回对象的调用（`defineConfig({...})`）；函数 / 箭头导出、命名 / 命名空间导入、无法解析的路径都会明确报错。
 - **与「禁止引用本文件顶层定义」不冲突**：被禁的是同文件内 `const base = ...`（需要词法求闭包）；import 是跨模块、可解析的绑定，只需复制一行 import。
 - **判定分界**：
   - 允许 —— `import cfg from './x'` + `export const routeConfig = cfg`，或 `import routeConfig from './x'` + `export { routeConfig }`（本地有绑定，可解析到 import）。
   - 禁止 —— `export { routeConfig } from './x'`（纯 re-export，页面文件内无本地绑定）。
+- **路径支持**：相对路径与 `@/` 别名；其他自定义别名暂不解析并明确报错。
+- **HMR**：被页面 import 的配置模块登记为路由依赖，模块变更时全量重扫并重新生成；运行时字段本身无需重生成。
 - **相对 `*.config.*` 的收益**：显式关联（IDE 可跳转、改名/移动一起搬），消除「同目录 + 同 basename」隐式配对导致的**孤儿文件静默失效**。
-- **验收**：生成文件只多一条 import，不内联独立模块源码；产物与手写路由表 `import` 同一模块一致；独立模块被删除时编译期直接报错。
+- **验收**：生成文件只多一条 import，不内联独立模块源码；产物与手写路由表 `import` 同一模块一致；独立模块被删除时编译期直接报错。（已由集成测试与 dev/build 实测覆盖。）
 
 ### 字段取值校验（2026-12-02 已实现）
 
@@ -761,7 +793,7 @@ export { routeConfig }
 
 ### 当前实现现状（2026-12-04）
 
-严格 L2、字段取值校验、默认名形状告警、Vue `<script>` 块定位与 **transform 剥离**均已落地；仅**独立配置模块出口**未实现。
+严格 L2、字段取值校验、默认名形状告警、Vue `<script>` 块定位、**transform 剥离**与**独立配置模块出口**均已落地；剩余 1.0 的 `*.config.*` 退役。
 
 | 情况                                                                     | 当前行为                                                             |
 | ------------------------------------------------------------------------ | -------------------------------------------------------------------- |
@@ -770,23 +802,118 @@ export { routeConfig }
 | 默认名 `routeConfig` 形状不符                                            | **warn**（按文件去重）后跳过，不打断构建                             |
 | 页面内联配置与同目录 `*.config.*` 并存                                   | **生成期 throw**                                                     |
 | 内联字段取值非法（`asIndex: 'yes'` / `type: 'warp'`）                    | **生成期 throw**（含文件、字段、实际值、期望值）                     |
-| `*.config.*` 字段取值非法                                                | **warn**，继续生成（平滑迁移，后续 minor 收敛为 error）              |
+| `*.config.*` 字段取值非法                                                | **warn**，继续生成（1.0 退役后该路径一并移除）                       |
 | `routeConfig` 引用本文件顶层定义（`const base = ...`）                   | **生成期 throw**（含文件路径与被引用的定义名）                       |
 | 对象键 / 参数名 / 局部声明 / 类型位置与顶层定义同名                      | 不计为引用，不误报                                                   |
 | 自由标识符（未定义、未 import 的名字）                                   | 静默忽略，生成代码运行时报错（L2 不校验中间位置的自由名）            |
-| 纯 re-export / 先 `import` 再 `export`                                   | 视为「本文件没有内联配置」，静默跳过                                 |
-| 顶层对象 spread（`{ ...base }`）或导入整份配置                           | 形状不符（`invalid`），暂不支持                                      |
+| 纯 re-export（`export { routeConfig } from './x'`）                      | 视为「本文件没有内联配置」，静默跳过                                 |
+| 先 `import` 再 `export`（独立配置模块）                                  | **识别为配置来源**：复制 import + 轻量解析构建期字段                 |
+| 独立模块的 `path` / `name` / `asIndex` / `type` 不是静态字面量           | **生成期 throw**（运行时字段请放 `meta` 等透传字段）                 |
+| 独立模块默认导出不是对象字面量 / 返回对象的调用                          | **生成期 throw**                                                     |
+| 顶层对象 spread（`{ ...base }`）                                         | 形状不符（`invalid`）；用独立配置模块表达                            |
 | Vue `<script setup>` 里写 `export`                                       | Vue 编译期报错（Volar / vue-tsc 更早）；文档规定用普通 `<script>` 块 |
 | React 页面同时导出 `routeConfig` 与组件                                  | **产物中已剥离**，页面模块只剩默认导出，react-refresh 正常           |
 | 页面组件内部引用 `routeConfig`                                           | 运行时 `ReferenceError`（剥离后的明确边界，文档已说明）              |
+
+### 编译宏 `defineRouteConfig`（2026-12-06 定案，未实现）
+
+**定位：宏 = 文件级页面声明。** 作用域严格限定在**所在文件**：它声明「这个文件是一个页面」（可附带配置），不影响任何其它页面，不存在跨页传播或全局注入。transform 只处理命中文件，配置只挂到该文件的 route。
+
+动机：① 页面发现从「路径规则」变为「显式声明」，现被 `filterComponentFiles` 丢弃的嵌套非 index `.vue` 可以成为页面；② 配置入口从「恰好导出了保留名」变为「显式调用了宏」；③ 内联 `export const routeConfig` 在 1.0 退役后由宏接替。
+
+```tsx
+// pages/user/Card.tsx
+import { defineRouteConfig } from 'virtual:onoxm-auto-router/macro/react'
+
+defineRouteConfig({ title: '用户卡片' })
+
+export default function Card() {
+  return <div />
+}
+```
+
+```vue
+<!-- pages/about.vue -->
+<script setup lang="ts">
+  import { defineRouteConfig } from 'virtual:onoxm-auto-router/macro/vue'
+  defineRouteConfig({ title: '关于' })
+</script>
+```
+
+**入口与运行时**
+
+- 独立虚拟模块 `virtual:onoxm-auto-router/macro/react` / `/macro/vue`，`resolveId` / `load` 返回零依赖 no-op：`export const defineRouteConfig = () => {}`。
+- **已否决「在生成的路由文件里注入 no-op 桩」**：页面 import 生成文件会形成「页面 ↔ 路由」环，`lazy: false` 时是静态环，存在 TDZ 与初始化顺序风险；且桩与生成文件耦合，路由文件结构变化时两处必须同步改。
+- 代价：新增虚拟模块 id 需加入 `optimizeDeps.exclude`，并补一份类型声明。
+- 始终开启，不提供配置开关。
+- 别名导入支持（`import { defineRouteConfig as defineRC }`，按 import 绑定识别）；命名空间导入（`import * as m` + `m.defineRouteConfig()`）直接报错。
+
+**transform 剥离**（`enforce: 'pre'`）
+
+- 物理删除宏调用语句与宏 import 绑定，配置搬进生成的路由文件（与内联 `routeConfig` 复用同一条提取管道）。
+- 一并删除「只被配置使用、删除后无其它引用」的 import；Vue 保守判定：整份 SFC（含 `<template>`）仍出现该标识符则保留。
+- 顶层限制：React 模块顶层；Vue `<script>` / `<script setup>` 块顶层；否则报错。
+
+**页面发现**
+
+- Vue：路径规则集合 ∪ 带宏的嵌套非 index `.vue`；读取候选文件并**持久化**检测结果（含负缓存 —— [files.ts](file:///d:/Code/private/ono-auto-router/packages/plugin/src/utils/files.ts) 的 100 条 LRU 不足以支撑全嵌套候选扫描）。
+- React：仍要求默认导出；有宏但无默认导出 → 报错，不静默降级为普通组件。
+- `__layout__` 里的宏只表示配置，不触发页面化。
+
+**URL 与配置**
+
+- 配置里的 `path` 原样使用；未配置时按文件名派生并**保留大小写**：`pages/user/Card.vue` → `/user/Card`。不改写用户 URL。
+- 类型：`(config: PageConfig) => void`。`defineRouteConfig({})` 合法（只声明页面、无配置）；`defineRouteConfig()` 也允许（等价于空配置）。
+- 提取规则沿用严格 L2：字面量 / import 绑定 / 全局自由标识符；禁止引用本文件顶层定义。
+
+**互斥**
+
+- 宏 / 内联 `export const routeConfig` / 同目录 `*.config.*` 命中 ≥2 → 生成期报错并列出全部来源，不设优先级。
+
+**迁移与版本**
+
+- `routeConfig` 选项维持现状（不默认开启），与 `*.config.*` 一起在 1.0 移除；宏是 1.0 之后的长期入口。
+- 版本归属待定，建议 minor。
+
+**`migrateConfig` 在 1.0 之后的语义**
+
+当前（1.0 前）：`migrateConfig` 把 `*.config.*` 搬进页面的 `export const routeConfig`。1.0 移除 `*.config.*` 扫描后，迁移的源与目标改按**是否显式给出 `configPattern`** 区分：
+
+| `migrateConfig` 配置                                              | 迁移路径                                                          |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 未给 `configPattern`（`true` / `'dry-run'` / `{ dryRun }`）       | 页面内联 `export const routeConfig` → 宏 `defineRouteConfig(...)` |
+| 显式给出 `configPattern`（如 `/**/*.config.ts`、`/**/*.meta.ts`） | `*.config.*` → 宏 `defineRouteConfig(...)`                        |
+
+- 判据只看 `configPattern` 是否显式给出，不看它的值：`/**/*.config.ts`、`/**/*.meta.ts` 等任意 glob 都走「`*.config.*` → 宏」，并按该 glob 扫描配置文件。
+- 两条路径的产物都是宏调用，不经过中间态 `routeConfig`。
+- `'dry-run'` / `{ dryRun: true }` 只打印迁移计划：不写页面、不删除配置文件；`dryRun` 只控制是否落盘，不改变「源」的选择。
+- 未给 `configPattern` 时不再沿用主 `configPattern`（1.0 后它不再用于 `*.config.*` 扫描）。
+- 1.0 移除 `routeConfig` 选项后，「`migrateConfig` 需要 `routeConfig` 开启」的前置校验一并移除。
+
+**实现顺序**
+
+1. 独立宏模块 + 类型声明 + `optimizeDeps.exclude`。
+2. 绑定识别（别名支持、命名空间报错）+ 调用 / import 剥离 + 互斥报错。
+3. 页面发现增强（Vue 嵌套非 index 候选、React 缺默认导出报错）。
+4. 持久缓存与「页面 → 非页面」增量迁移清理。
+5. 测试矩阵 + changeset + 文档。
+
+**已知风险**
+
+- 绑定感知检测不能用名字或子串匹配。
+- Vue `filterComponentFiles` 目前是同步纯路径过滤（[framework-adapters.ts](file:///d:/Code/private/ono-auto-router/packages/plugin/src/core/framework-adapters.ts#L98-L114)），需要两阶段或异步改造。
+- Vue 跨 `<script>` 块的 import 可见性。
+- 增量模式下 `apply` 无条件写入（[scanner.ts](file:///d:/Code/private/ono-auto-router/packages/plugin/src/core/scanner.ts#L1127-L1131)），页面转非页面时不会清理旧路由、组件名与 import。
+- `lazy: false` 的环验证。
 
 ### 修正后的发布拆分
 
 1. **patch / 0.12.1（已完成）**：开关（默认关闭）+ Vue `<script>` 块定位 + 提取器 + 路由规则分流。
 2. **patch / 0.12.2（已完成）**：严格 L2 校验 + 字段取值校验 + 默认名形状不符 warn + 文档与 Vue 示例修正。
 3. **patch / 0.12.3（已完成）**：transform 剥离（从页面产物删除 `routeConfig`，恢复 React Fast Refresh）+ 剥离语义文档。
-4. **后续 minor**：视反馈评估「独立配置模块出口」与顶层 spread。
-5. **1.0**：移除 `*.config.*`，前提是「独立配置模块出口」已落地并有单测覆盖；「默认开启」不实现。
+4. **minor / 0.13.0（已完成）**：独立配置模块出口（复制 import + 轻量解析构建期字段 + 模块变更 HMR 重生成）+ 顶层 spread 不再需要。
+5. **1.0**：移除 `*.config.*`（前提「独立配置模块出口」已落地并有单测覆盖）；「默认开启」不实现。
+6. **minor（未排期）**：编译宏 `defineRouteConfig` —— 独立宏模块、transform 剥离、页面发现增强、互斥报错；宏接替内联 `export const routeConfig`（后者 1.0 一并移除），`migrateConfig` 的目标同步切换为宏。
 
 ## 待决策
 
@@ -900,15 +1027,15 @@ const routes = patchRoutes({
 - 0.12.x 的 Vue 侧把 `vue-router` 的**类型化路由（实验性，4.4+）**作为硬前提，peer 范围需据此收紧；React 侧则相反 —— 上游**没有**增强点，只能自带封装。两侧的 peer 声明分别落在**各自的增强包**上，主包不为它们承担
 - **跨版本的一次性改动（三处共用）**：`generateRoutesTemplate` 的数据出口（`onCodeGenerated` 今天只回传 `code`）被三件事同时需要 —— 0.11.x 的「路由树序列化归一」、0.12.x 的 `preset` 元信息、0.13.x 的浏览器快照。**应当一次性改造完**，否则要改三遍。⚠️ 另注意 `createPlugin` 的 `generationParams` 是模块级变量，`preset` 出口不要挂到那个状态上。**已完成（2026-10-15，见 P9）**：改造走**返回值**而非新回调，`onCodeGenerated` 签名保持不变以兼容既有调用
 - 0.12.x 的包名与目录：主包目录 **`packages/plugin`**（包名不变 `@onoxm/vite-plugin-auto-router`；2026-10-03 定案不改名 `router`，理由见「0.12.x 动工现状与待办」节），两个增强包 `packages/preset-react` → `@onoxm/auto-router-preset-react`、`packages/preset-vue` → `@onoxm/auto-router-preset-vue`
-- 0.13.x 是 dev-only 的可观测性能力，**同包内实现、不新增 `exports` 子路径与公开 API**，与 0.11.x / 0.12.x 无代码依赖，可独立发版；它能低成本接入的**前提** —— 路由树序列化归一与数据出口改造 —— 已完成（2026-10-15，见 P9），`cachedRoutes` / `cachedConfigImports` / `cachedConfigs` 直接可取，无需再对齐内部 API
-- **0.12.x 之后的配置内联（`routeConfig`）**：0.12.1 / 0.12.2 / 0.12.3 已实现（开关默认关闭、严格 L2、字段校验、transform 剥离、文档）；独立配置模块出口待后续 minor，见「0.12.x 之后 — 配置内联（`routeConfig`）」一节。
+- 0.13.x 的可观测性先落**数据出口**（只读 JSON 端点 + 增强日志），完整浏览器 UI 按 2026-12-06 决策降级，仅在真实需求出现后做裁剪版；无论哪种形态都**同包内实现、不新增 `exports` 子路径与公开 API**，与 0.11.x / 0.12.x 无代码依赖，可独立发版；它能低成本接入的**前提** —— 路由树序列化归一与数据出口改造 —— 已完成（2026-10-15，见 P9），`cachedRoutes` / `cachedConfigImports` / `cachedConfigs` 直接可取，无需再对齐内部 API
+- **0.12.x 之后的配置内联（`routeConfig`）**：0.12.1 / 0.12.2 / 0.12.3 / 0.13.0 已实现（开关默认关闭、严格 L2、字段校验、transform 剥离、独立配置模块出口、文档）；剩余 1.0 移除 `*.config.*`，见「0.12.x 之后 — 配置内联（`routeConfig`）」一节。
 
 # 备忘
 
 - 相关文档：`docs/project-summary.md`（现状摘要）、`docs/plugin-optimization.md`（优化记录：已修复项、可迁移结论与已评估但未采用的方案）
 - 新增功能需同步：**`src/core/page-config-type.ts` 的 `PageConfig` 类型常量**（P6-14 起它是唯一来源：`templates.ts` 嵌进生成文件、`scripts/dts-postprocess.ts` 渲染 `dist/src/virtual.d.ts`，仓库内的 `src/virtual.d.ts` 只是镜像 —— 漏改会被 `dts-postprocess` 用例拦住）、README 中英双语、`packages/test` 用例、`apps/*` 示例
 - 0.12.x 额外需同步：主包只加一个**类型专属**子路径（`./preset`，`types` 条件、无 JS）；两个增强包各自的 `exports` 与 `peerDependencies`（**不要照搬主包的 peer 列表**，各自只需自己那一个框架 + 主包锁同 minor）；生成的元信息文件（React 的注册表 + Vue 的 `RouteNamedMap`，同一份元信息、两份产物，及其在 `.gitignore` / 版本控制中的定位）；根 `package.json` 的 `build` / `typecheck` / `preflight` 需覆盖三个包
-- 0.13.x 额外需同步：`log: 'tree' | 'json'` 与浏览器端点**共用同一份序列化结果**（不要各写一份）、README 的 dev-only 与 `--host` 提示
+- 0.13.x 额外需同步：`log: 'tree' | 'json'` 与只读 JSON 端点**共用同一份序列化结果**（不要各写一份）；JSON 端点默认关闭、仅 dev、固定 localhost；README 补 dev-only 与 `--host` 提示。浏览器 UI 延后，README 暂不承诺 UI
 - 包边界（是否拆包、符号放根入口还是放子路径）的判定规则见 0.12.x 的「设计目标」与 0.13.x 的「发布形态」两节
 - `docs/project-summary.md` 的失实之处（测试文件数、`peerDependencies` 声明、HMR 防抖值）已于 2026-09-20 随 P3 校订完毕；这类数值（文件数、常量值）最容易随改动漂移，后续改完建议顺手核对
 - **P4（测试真实性 / 发布链路 / 类型一致性）**：与本路线图动工前提相关的两条已闭环 —— `createPlugin.test.ts`（不导入源码的复刻测试）已删，HMR 改由直引真源码的 `hmr-controller.test.ts` 覆盖；发布链路门禁为根 `release`（`pnpm preflight && changeset publish`；⚠️ pnpm 11+ 的原生 `publish` 会执行 `prepublishOnly` **与** `prepublish`，与 npm 相反），`packages/plugin` 的 `prepublishOnly` 现为自包含形态（`typecheck && build`），故任何发布路径都会先重建产物、不会发出旧 `dist`。其余项的细节见 `plugin-optimization.md` 的 P4 表

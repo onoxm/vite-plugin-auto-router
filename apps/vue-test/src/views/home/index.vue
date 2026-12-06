@@ -1,3 +1,11 @@
+<script lang="ts">
+  import type { RouteConfig } from 'virtual:onoxm-auto-router/vue'
+
+  export const routeConfig: RouteConfig = {
+    name: 'home'
+  }
+</script>
+
 <script setup lang="ts">
   import { Link, useNavigate } from '@onoxm/auto-router-preset-vue/navigation'
 

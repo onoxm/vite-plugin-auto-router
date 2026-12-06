@@ -90,18 +90,95 @@ Vue 写在**普通 `<script lang="ts">` 块**里（可与 `<script setup>` 共�
 </template>
 ```
 
-类型通过 `import type` 引入，编译后会被擦除，不会多出一条运行时 import。普通 `<script>` **必须带 `lang="ts"`**，否则 Vue 会按 JS 解析，`import type` / 类型标注直接报语法错误；同时使用 `<script setup>` 时，setup 块需要有实际内容，否则页面可能缺少默认导出。
+类型通过 `import type` 引入，编译后会被擦除，不会多出一条运行时 import。普通 `<script>` **必须带 `lang="ts"`**，否则 Vue 会按 JS 解析，`import type` / 类型标注直接报语法错误。同时使用 `<script setup>` 时，如果普通 `<script>` 在剥离 `routeConfig` 后只剩类型 import，插件会删除这个空块，页面仍由 setup 提供默认导出；不需要为了保留默认导出而给 setup 添加无意义内容。
 
 ### 规则
 
-- **形状与 `*.config.*` 的默认导出一致**：对象字面量、`defineConfig({...})`，或返回对象的箭头 / 函数。
+- **形状与 `*.config.*` 的配置导出一致**：对象字面量、`defineConfig({...})`，或返回对象的箭头 / 函数（配置文件支持默认导出或具名 `routeConfig`）。
 - **只允许静态结构**：字面量、import 进来的绑定、全局变量。函数值（如 `loader`）会原样搬到生成的路由文件。
-- **禁止引用本文件顶层定义**：`const base = {...}; export const routeConfig = base` 这类写法会报错。需要复用的值请直接写进配置；复杂配置请改用 `*.config.*`（它按整文件搬运，仍支持引用同文件定义）。
+- **禁止引用本文件顶层定义**：`const base = {...}; export const routeConfig = base` 这类写法会报错。需要复用的值请直接写进配置；复杂配置请改用独立配置模块（见下）或 `*.config.*`。
 - 对象键、函数参数 / 局部变量、类型位置与顶层定义同名时不算引用，不会误报。
 - **与同目录 `*.config.*` 互斥**：两者同时存在会报错。
-- 只识别页面文件里的 `export const routeConfig = ...`（或 `const routeConfig = ...` + `export { routeConfig }`）。纯 re-export（`export { routeConfig } from './x'`）视为没有内联配置。
+- 只识别页面文件里的 `export const routeConfig = ...`（或 `const routeConfig = ...` + `export { routeConfig }`）。`import` 绑定再导出见「独立配置模块」；纯 re-export（`export { routeConfig } from './x'`）视为没有内联配置。
 - **Vue 的 `<script setup>` 里不能写 `export`**：请使用普通 `<script>` 块，否则 Vue 编译器 / Volar 会直接报错。
 - `routeConfig` 会在框架编译前从页面产物中**剥离**：页面模块只剩默认导出的组件，React Fast Refresh 正常工作。因此**不要在组件内部引用 `routeConfig`**——剥离后会变成 `ReferenceError`。
+
+### 独立配置模块
+
+复杂配置（`loader` / 权限 / 大 `meta`）可以放在独立模块里，由页面显式 import：
+
+```ts
+// pages/order/detail.route.ts
+export default {
+  path: '/custom',
+  meta: { title: '订单详情' },
+  loader: () => fetchDetail()
+}
+```
+
+```ts
+// pages/order/detail.tsx
+import routeConfig from './detail.route'
+
+export { routeConfig }
+// 或者：import cfg from './detail.route' + export const routeConfig = cfg
+```
+
+- 生成的路由文件会复制这条 import，配置值直接引用绑定，不内联模块源码；模块被删除时编译期直接报错。
+- 模块必须 **default 导出一个对象字面量，或返回对象的调用**（如 `defineConfig({...})`）；箭头函数 / 函数导出会在构建期报错。
+- 插件在构建期只读取 `path` / `name` / `asIndex` / `type`，它们必须是**静态字面量**；其余字段（`meta` / `loader` / `redirect` 等）在运行时通过 import 展开。
+- 只支持 default 导入（`import cfg from './x'` 或 `import { default as cfg } from './x'`）；路径支持相对路径与 `@/` 别名。
+- 页面的导出同样会被 transform 剥离，import 语句保留（组件可能仍在使用）。
+
+### 从 `*.config.*` 自动迁移
+
+开启 `migrateConfig` 后，插件会在生成前把与页面配对的 `*.config.*` 搬进页面，并删除旧文件：
+
+```ts
+autoRouter({ routeConfig: true, migrateConfig: true })
+```
+
+迁移会复制配置文件的 import（已存在则去重），并把配置写成页面的 `export const routeConfig = ...`。Vue 页面没有普通 `<script>` 时，插件会新建一个 `<script>` 块；已有 `<script setup>` 会保留。
+
+不确定会改哪些文件时，先用 dry-run 预览：
+
+```ts
+autoRouter({ routeConfig: true, migrateConfig: 'dry-run' })
+```
+
+dry-run 只输出 `[dry-run]` 计划，不写页面、不删除配置文件。也可以在命令行用 `vite build -- --dry-run` / `vite dev -- --dry-run` 触发。
+
+如果迁移要扫描的文件不叫 `*.config.*`，可以用对象形态单独指定 glob：
+
+```ts
+autoRouter({
+  routeConfig: true,
+  migrateConfig: { configPattern: '/**/*.meta.{js,ts}' }
+})
+```
+
+`configPattern` 不传时沿用插件的 `configPattern`；`dryRun: true` 与 `'dry-run'` 等价。这样即使 1.0 移除了 `*.config.*` 扫描，迁移功能仍可独立工作。
+
+配置既可以用 `export default {...}` / `export default defineConfig({...})`，也可以写成与页面同名的具名导出 `export const routeConfig = ...`。`defineConfig(...)` 包裹在迁移后**一定会被移除**；如果它来自 `virtual:onoxm-auto-router/{react|vue}`，还会加上类型标注：
+
+```ts
+// 迁移前：a/config.ts
+import { defineConfig } from 'virtual:onoxm-auto-router/vue'
+export default defineConfig({ name: 'a' })
+
+// 迁移后：a/__layout__.vue
+import type { RouteConfig } from 'virtual:onoxm-auto-router/vue'
+export const routeConfig: RouteConfig = { name: 'a' }
+```
+
+迁移完成后会输出一行进度摘要，列出每个被改写的配置文件与页面。
+
+只有**能无损内联**的配置才会被迁移，否则跳过并告警、保留原文件：
+
+- 配置必须是对象字面量、`defineConfig({...})` 或返回对象的函数；
+- 文件里除 import 与配置导出外不能有其他顶层语句；
+- 配置不能引用本文件顶层定义（严格 L2，见上）；
+- 配置的 import 名不能与页面已有绑定冲突（Vue 的 `<script setup>` 也算）。
 
 ### 字段校验
 

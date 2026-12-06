@@ -87,11 +87,12 @@ export async function hasDefaultExport(filePath: string): Promise<boolean> {
 }
 
 export async function getDefaultExportContent(
-  filePath: string
+  filePath: string,
+  configName?: string
 ): Promise<ParsedConfigResult | null> {
   try {
     const content = await readFileWithCache(filePath)
-    return parseConfigContent(content)
+    return parseConfigContent(content, configName)
   } catch (err) {
     warn(
       `Failed to parse config file: ${filePath}\n  ${err instanceof Error ? err.message : String(err)}`,

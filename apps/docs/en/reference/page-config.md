@@ -26,8 +26,8 @@ On top of that they add:
 | `name`    | `string`             | `undefined` | Unique route name; defaults to the resolved path, must be a non-empty string unique across all routes |
 | `*`       | `any`                | `any`       | The remaining fields inherit from the framework's native route type                                   |
 
-::: warning Default export only
-The config file **cannot** use named exports (`export const`, `export function`, etc.); only `export default` is allowed. If a file contains a named export, the plugin skips it and prints a warning in the console.
+::: warning Default export and named `routeConfig`
+Config files use `export default`; the named form `export const routeConfig = ...` (the shape produced by migration) is also supported. Other named exports are still unsupported: the plugin skips the file and prints a warning.
 :::
 
 ## `type`

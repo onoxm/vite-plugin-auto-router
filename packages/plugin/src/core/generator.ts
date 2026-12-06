@@ -38,6 +38,10 @@ import type {
 import { scanAllFiles } from './scanner'
 // replacePaths 直引真实归属模块：routes-builder 的转发层已删除（见其文件头注释）
 import { replacePaths, stripInternalFields } from './route-transforms'
+import {
+  normalizeMigrateConfig,
+  type MigrateConfigSetting
+} from './migrate-config'
 
 /**
  * 两个生成入口共用的可选参数
@@ -72,6 +76,12 @@ export interface GenerateRoutesParams extends GenerateRoutesCommonParams {
    * @description 由入口的 `routeConfig` 选项经 `resolveRouteConfigExportName` 解析后传入
    */
   routeConfigName?: string | null
+  /**
+   * 自动把 `*.config.*` 迁移为页面内联 `routeConfig`
+   * @description 需要 `routeConfigName` 同时开启；不能无损内联的文件会跳过并告警；
+   *              支持 `'dry-run'` 与 `{ configPattern, dryRun }` 形态
+   */
+  migrateConfig?: MigrateConfigSetting
 }
 
 /**
@@ -99,6 +109,11 @@ export interface GenerateRoutesOutput {
   cachedConfigImports: Map<string, ConfigImport>
   /** 配置文件内容（key = 配置文件相对项目路径） */
   cachedConfigs: Map<string, PageConfigBase>
+  /**
+   * 页面 import 的独立配置模块（绝对路径）
+   * @description 由扫描阶段填充；HMR 据此把模块变更升级为重新生成路由
+   */
+  routeConfigModules: Set<string>
 }
 
 /**
@@ -118,6 +133,7 @@ export async function generateRoutes({
   config,
   configPattern,
   routeConfigName = null,
+  migrateConfig,
   incremental = false,
   changedFiles = [],
   log = false,
@@ -136,6 +152,8 @@ export async function generateRoutes({
   const cachedTopLevelDefs = cache.cachedTopLevelDefs
   const fileModTimes = cache.fileModTimes
   const warnedRouteConfigFiles = cache.warnedRouteConfigFiles
+  const warnedMigrationFiles = cache.warnedMigrationFiles
+  const routeConfigModules = cache.routeConfigModules
 
   if (!incremental) {
     cachedRoutes.clear()
@@ -147,6 +165,8 @@ export async function generateRoutes({
     fileModTimes.clear()
     cache.cachedConfigs.clear()
     warnedRouteConfigFiles.clear()
+    warnedMigrationFiles.clear()
+    routeConfigModules.clear()
   }
 
   const pagesDir = normalizePathWithWindows(
@@ -165,6 +185,8 @@ export async function generateRoutes({
     isTs,
     configPattern,
     routeConfigName,
+    migrateConfig:
+      normalizeMigrateConfig(migrateConfig, configPattern) ?? undefined,
     identifier,
     componentKeyPrefix: config.componentKey,
     normalizeIndexPath: config.normalizeIndexPath,
@@ -177,6 +199,8 @@ export async function generateRoutes({
     fileModTimes,
     cachedConfigs: cache.cachedConfigs,
     warnedRouteConfigFiles,
+    warnedMigrationFiles,
+    routeConfigModules,
     incremental,
     changedFiles: incremental
       ? new Set(changedFiles.map(normalizePathWithWindows))
@@ -282,7 +306,8 @@ export async function generateRoutes({
     config,
     cachedRoutes,
     cachedConfigImports,
-    cachedConfigs: cache.cachedConfigs
+    cachedConfigs: cache.cachedConfigs,
+    routeConfigModules
   }
 }
 

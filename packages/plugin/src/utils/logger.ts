@@ -83,6 +83,15 @@ export function warn(message: string, error?: unknown): void {
   console.warn(formatMessage('WARN', message, error))
 }
 
+/**
+ * 进度提示
+ * @description 写 stderr 但不带 `WARN` / `ERROR` 级别，避免把「一次性迁移成功」
+ *              渲染成告警；也不会污染 `log: 'json'` 模式下的 stdout。
+ */
+export function info(message: string): void {
+  process.stderr.write(`${withPrefix(message)}\n`)
+}
+
 export function logError(message: string, error?: unknown): void {
   console.error(formatMessage('ERROR', message, error))
 }

@@ -8,3 +8,7 @@ export default () => {
     </>
   )
 }
+
+export const routeConfig = {
+  path: '[currentPath]b'
+}

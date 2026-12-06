@@ -162,20 +162,40 @@ export function parseConfigValueAt(
   return null
 }
 
-function parseConfigContentInternal(src: string): {
+function parseConfigContentInternal(
+  src: string,
+  configName?: string
+): {
   value: Record<string, unknown> | null
   scan: TopLevelScan
+  /** 解析来源：默认导出，还是具名导出 `routeConfig` */
+  source: 'default' | 'named'
 } {
   if (!src || !src.trim()) {
-    return { value: null, scan: createEmptyTopLevelScan() }
+    return { value: null, scan: createEmptyTopLevelScan(), source: 'default' }
   }
   const scan = scanTopLevel(src)
-  if (scan.exportDefaultPos < 0) return { value: null, scan }
 
-  return {
-    value: parseConfigValueAt(src, scan.exportDefaultPos, scan),
-    scan
+  if (scan.exportDefaultPos >= 0) {
+    return {
+      value: parseConfigValueAt(src, scan.exportDefaultPos, scan),
+      scan,
+      source: 'default'
+    }
   }
+
+  // 具名写法：`export const routeConfig = ...`（与页面内联配置同名）
+  if (configName && scan.exportedNames.has(configName)) {
+    const initPos = scan.topLevelVars.get(configName)
+    return {
+      value:
+        initPos === undefined ? null : parseConfigValueAt(src, initPos, scan),
+      scan,
+      source: 'named'
+    }
+  }
+
+  return { value: null, scan, source: 'default' }
 }
 
 /**
@@ -268,11 +288,18 @@ export interface ParsedConfigResult {
 
 /**
  * 从源代码字符串解析配置对象
+ * @param configName 允许的具名导出（如 `routeConfig`）；不传则只接受默认导出
  * 返回 null 表示无法解析（调用方应回退到其他方法）
  */
-export function parseConfigContent(content: string): ParsedConfigResult | null {
+export function parseConfigContent(
+  content: string,
+  configName?: string
+): ParsedConfigResult | null {
   try {
-    const { value, scan } = parseConfigContentInternal(content)
+    const { value, scan, source } = parseConfigContentInternal(
+      content,
+      configName
+    )
     if (!value) return null
 
     const imports: ParsedConfigResult['imports'] = []
@@ -282,11 +309,25 @@ export function parseConfigContent(content: string): ParsedConfigResult | null {
       }
     }
 
+    // 具名写法下，配置自身的导出名不算「额外的具名导出」；
+    // 默认导出写法保持原有判定，任何具名导出都拒绝
+    const hasNamedExport =
+      source === 'named'
+        ? Array.from(scan.exportedNames).some(name => name !== configName)
+        : scan.hasNamedExport
+
+    // 具名写法里 `export const routeConfig = ...` 会被顶层定义扫描收进
+    // topLevelDefs；它就是配置本身，不能当作「需要搬进生成文件的定义」再输出一遍
+    const topLevelDefs =
+      source === 'named'
+        ? scan.topLevelDefs.filter(def => def.name !== configName)
+        : scan.topLevelDefs
+
     return {
       value,
       imports,
-      topLevelDefs: scan.topLevelDefs,
-      hasNamedExport: scan.hasNamedExport
+      topLevelDefs,
+      hasNamedExport
     }
   } catch {
     return null

@@ -15,6 +15,7 @@ import {
   type GenerateRoutesOutput
 } from './generator'
 import { resolveRouteConfigExportName } from './inline-config'
+import type { MigrateConfigSetting } from './migrate-config'
 
 export interface GenerateRoutesTemplateParams extends GenerateRoutesCommonParams {
   framework: 'react' | 'vue'
@@ -32,6 +33,13 @@ export interface GenerateRoutesTemplateParams extends GenerateRoutesCommonParams
    * @default false
    */
   routeConfig?: boolean | string
+  /**
+   * 自动把 `*.config.*` 迁移为页面内联 `routeConfig`
+   * @description 仅在 `routeConfig` 开启时生效；不能无损内联的文件会跳过并告警。
+   *              支持 `'dry-run'` 与 `{ configPattern, dryRun }` 形态
+   * @default false
+   */
+  migrateConfig?: MigrateConfigSetting
 }
 
 export const generateRoutesTemplate = async ({
@@ -43,6 +51,7 @@ export const generateRoutesTemplate = async ({
   lazy = DEFAULT_LAZY,
   configPattern = DEFAULT_CONFIG_PATTERN,
   routeConfig,
+  migrateConfig,
   incremental = false,
   changedFiles = [],
   log = false,
@@ -76,6 +85,7 @@ export const generateRoutesTemplate = async ({
     config: frameworkAdapters[framework],
     configPattern,
     routeConfigName,
+    migrateConfig,
     resolvedPagesDir,
     projectRoot,
     incremental,

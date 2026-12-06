@@ -1,5 +1,23 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.13.0
+
+### Minor Changes
+
+- 新增独立配置模块出口：页面可以 `import cfg from './detail.route'` 后 `export const routeConfig = cfg`（或 `import routeConfig` + `export { routeConfig }`）。生成的路由文件复制 import 并以绑定展开运行时字段，构建期字段（`path` / `name` / `asIndex` / `type`）由插件轻量解析模块默认导出，必须为静态字面量
+  - 模块默认导出必须是对象字面量或返回对象的调用；命名 / 命名空间导入、函数导出、无法解析的路径都会明确报错
+  - 支持相对路径与 `@/` 别名；被页面 import 的配置模块变更时自动重新生成路由
+  - 页面导出仍由 transform 剥离，import 语句保留（组件可能仍在使用）
+- 新增插件选项 `migrateConfig`（默认关闭，需与 `routeConfig` 同时开启）：自动把与页面配对的 `*.config.*` 迁移为页面的内联 `routeConfig` 导出，并删除旧配置文件
+  - 迁移会复制配置文件的 import（去重），dev 与 build 都会写盘；完成后输出进度摘要（`[i/n]` + 配置文件 → 页面）
+  - 支持 `migrateConfig: 'dry-run'` 或 CLI `--dry-run`（`vite build -- --dry-run`）：只输出 `[dry-run]` 计划，不写页面、不删除配置文件
+  - 支持对象形态 `migrateConfig: { configPattern, dryRun }`：`configPattern` 可单独指定迁移扫描的 glob（不传时沿用插件 `configPattern`），使迁移在 1.0 移除 `*.config.*` 扫描后仍可独立工作；`dryRun: true` 等价于 `'dry-run'`
+  - 配置支持默认导出，也支持具名写法 `export const routeConfig = ...`
+  - `defineConfig(...)` 包裹在迁移后一定会被移除；若来自 `virtual:onoxm-auto-router/{react|vue}`，会写成 `import type { RouteConfig }` + `export const routeConfig: RouteConfig = ...`
+  - 只有能**无损内联**的文件才会迁移（配置形状受支持、无其他顶层语句、不引用本文件顶层定义、import 名不冲突）；其余文件跳过并告警，保留原文件
+  - Vue 页面没有普通 `<script>` 时新建 `<script>` 块，已有 `<script setup>` 保持不变；setup 内同名导入会跳过以避免重复声明
+  - 修复 Vue SFC 同时存在普通 `<script>` 与 `<script setup>` 时，`routeConfig` 被剥离后普通块只剩类型 import 导致生产构建报 `MISSING_EXPORT: "default"` 的问题：transform 会删除已无运行时内容的普通 `<script>` 块
+
 ## 0.12.3
 
 ### Patch Changes

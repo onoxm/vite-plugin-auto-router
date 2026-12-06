@@ -72,6 +72,12 @@ export interface TopLevelScan {
   directExports: Map<string, { start: number; end: number }>
   /** 顶层 `export { ... }` 块（`const x` + `export { x }` 拆分写法用） */
   namedExportBlocks: NamedExportBlock[]
+  /**
+   * 顶层 import 语句的源码区间
+   * @description `*.config.*` 自动迁移时原样复制 import 语句；与 `imports`
+   *              （只记绑定信息）互补，这里保留整条语句的起止位置
+   */
+  importStatements: Array<{ start: number; end: number }>
 }
 
 // ============================================================================
@@ -852,7 +858,8 @@ export const createEmptyTopLevelScan = (): TopLevelScan => ({
   topLevelDefs: [],
   exportedNames: new Set(),
   directExports: new Map(),
-  namedExportBlocks: []
+  namedExportBlocks: [],
+  importStatements: []
 })
 
 /**
@@ -903,7 +910,9 @@ export function scanTopLevel(src: string): TopLevelScan {
     }
 
     if (ident.name === 'import') {
-      pos = handleImportStatement(src, pos, result, readFromSourceCache)
+      const end = handleImportStatement(src, pos, result, readFromSourceCache)
+      result.importStatements.push({ start: pos, end })
+      pos = end
       lastDefStart = -1
       continue
     }

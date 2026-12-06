@@ -24,6 +24,7 @@ import {
   resolveRouteConfigExportName
 } from '../core/inline-config'
 import { frameworkAdapters } from '../core/framework-adapters'
+import { findVueScriptBlocks } from '../parser/vue-sfc'
 import type { BuiltinLogPreset } from '../log'
 import {
   DEFAULT_CONFIG_PATTERN,
@@ -48,6 +49,7 @@ import {
 import { createHmrController } from './hmr-controller'
 import { createPresetRunner, type PresetRunner } from './preset-runner'
 import type { Preset } from './preset'
+import type { MigrateConfigSetting } from '../core/migrate-config'
 import type { OnoVitePluginOptionsBase, PresetInput } from './types'
 
 /** 内置日志标记 → 生成器日志模式 */
@@ -79,6 +81,47 @@ const DEPENDENCY_FIELDS = [
   'optionalDependencies',
   'peerDependencies'
 ] as const
+
+/** 纯类型 import：剥离 `routeConfig` 后只剩它时，普通 `<script>` 应整体删除 */
+const TYPE_IMPORT_PATTERN =
+  /import\s+type\s+[\s\S]*?\s+from\s+['"][^'"]+['"]\s*;?/g
+
+const isTrivialVueScript = (content: string): boolean =>
+  content
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/[^\r\n]*/g, '')
+    .replace(TYPE_IMPORT_PATTERN, '')
+    .trim() === ''
+
+/**
+ * 删除剥离后已无运行时内容的普通 `<script>` 块
+ * @description Vue SFC 同时存在普通 `<script>` 与 `<script setup>` 时，普通块
+ *              必须提供默认导出。迁移写入的 `routeConfig` 被 transform 剥离后，
+ *              普通块只剩类型 import，保留它会让 `@vitejs/plugin-vue` 生成的
+ *              模块缺少 default 导出（`MISSING_EXPORT`）。只删除确实没有值的块。
+ */
+function removeEmptyPlainVueScriptBlocks(source: string): string {
+  const blocks = findVueScriptBlocks(source)
+  let output = source
+  // 从后往前删除，保证前面块记录的偏移仍然有效
+  for (let index = blocks.length - 1; index >= 0; index--) {
+    const block = blocks[index]
+    if (!isTrivialVueScript(block.content)) continue
+
+    const tagStart = source.lastIndexOf('<script', block.start)
+    if (tagStart < 0) continue
+    const openTag = source.slice(tagStart, block.start)
+    if (openTag.includes('setup')) continue
+
+    const closeStart = source.indexOf('</script', block.end)
+    if (closeStart < 0) continue
+    const closeEnd = source.indexOf('>', closeStart)
+    if (closeEnd < 0) continue
+
+    output = output.slice(0, tagStart) + output.slice(closeEnd + 1)
+  }
+  return output
+}
 
 /**
  * 项目是否声明了某个依赖
@@ -193,6 +236,23 @@ const isUnderDirectory = (filePath: string, baseDir: string): boolean => {
   return !!rel && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
+/**
+ * 解析迁移模式
+ * @description 选项 `'dry-run'` 与 CLI `--dry-run` 等价；CLI 开关只在迁移已
+ *              开启（`true`）时生效。Vite 会拒绝未知选项，因此需要写成
+ *              `vite build -- --dry-run`（`--` 之后的参数仍会出现在 process.argv）
+ */
+export const resolveMigrateConfig = (
+  option: MigrateConfigSetting | undefined,
+  argv: readonly string[]
+): MigrateConfigSetting => {
+  if (!option) return false
+  const dryRun = argv.includes('--dry-run')
+  if (option === true) return dryRun ? 'dry-run' : true
+  if (option === 'dry-run') return 'dry-run'
+  return dryRun ? { ...option, dryRun: true } : option
+}
+
 export function createVitePlugin(framework: 'react' | 'vue') {
   return function onoVitePluginAutoRoutes(options?: OnoVitePluginOptionsBase) {
     let generationParams: GenerateRoutesTemplateParams | null = null
@@ -204,6 +264,8 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     let latestMeta: RouteMeta | null = null
     /** 构建（而非 dev server）时，生成失败必须让构建失败，不能降级成日志 */
     let isBuildCommand = false
+    /** 页面 import 的独立配置模块（绝对路径，POSIX 风格），供 HMR 判断变更 */
+    let trackedConfigModules = new Set<string>()
     /** 页面目录绝对路径与页面组件扩展名（configResolved 后可用） */
     let stripPagesDir: string | null = null
     let stripPageExts: readonly string[] = []
@@ -215,6 +277,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       lazy = DEFAULT_LAZY,
       configPattern = DEFAULT_CONFIG_PATTERN,
       routeConfig,
+      migrateConfig = false,
       log: logHmr = false,
       injectTypes = DEFAULT_INJECT_TYPES,
       typesDir,
@@ -225,6 +288,16 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     // 关闭时（undefined / false）返回 null，后续所有分支都不读页面内容。
     /** transform 剥离：开关关闭时为 null，不做任何文件读取/改写 */
     const routeConfigExportName = resolveRouteConfigExportName(routeConfig)
+
+    // 迁移的产物就是页面内联配置：没有开启 routeConfig 时迁移无处落脚，
+    // 静默忽略会让用户以为功能生效了，因此在创建插件时直接报错
+    const migrateMode = resolveMigrateConfig(migrateConfig, process.argv)
+    if (migrateMode && !routeConfigExportName) {
+      throw new Error(
+        'The "migrateConfig" option requires "routeConfig" to be enabled ' +
+          '(set `routeConfig: true` or a custom export name).'
+      )
+    }
 
     // 内置日志标记交给执行器做「结构变化」闸门；空数组等价于不传，不创建执行器
     const {
@@ -245,6 +318,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       params: GenerateRoutesTemplateParams
     ) => {
       const output = await generateRoutesTemplate(params)
+      trackedConfigModules = output.routeConfigModules
       if (presetRunner) {
         const result = await presetRunner.run(output)
         latestMeta = result.meta
@@ -262,9 +336,16 @@ export function createVitePlugin(framework: 'react' | 'vue') {
       framework,
       pagesDir,
       configPattern,
+      // 迁移可以单独指定 glob；这些扩展名变化时也要触发重建
+      migrateConfigPattern: migrateMode
+        ? typeof migrateMode === 'object'
+          ? (migrateMode.configPattern ?? configPattern)
+          : configPattern
+        : undefined,
       getResolvedParams: () => generationParams,
       generate: generateWithPresets,
-      invalidateCache: invalidateFileCache
+      invalidateCache: invalidateFileCache,
+      isRouteConfigModule: file => trackedConfigModules.has(normalizePath(file))
     })
 
     // 必须显式注解为 Plugin：`satisfies Plugin` 只做校验、不改变推导结果，
@@ -348,6 +429,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           lazy,
           configPattern,
           routeConfig,
+          migrateConfig: migrateMode,
           // 只有旧 `log` 选项驱动生成器内置打印；内置 log.tree / log.json
           // 由 preset runner 在指纹变化时渲染，避免页面内容编辑也刷屏
           log: logHmr,
@@ -437,6 +519,7 @@ export function createVitePlugin(framework: 'react' | 'vue') {
        *              - 只处理页面目录里的组件文件；带 query 的子模块（`?vue&type=script`）跳过
        *              - 复用 `extractInlineRouteConfig`，提取与剥离取自同一次顶层扫描；
        *                形状不符 / 引用顶层定义时不剥离（后者的报错由生成阶段负责）
+       *              - 独立配置模块写法只删页面的导出，import 由生成文件复制
        *              - 关闭时直接返回，不读源码、不改写任何模块
        */
       transform(code: string, id: string) {
@@ -453,7 +536,13 @@ export function createVitePlugin(framework: 'react' | 'vue') {
           routeConfigExportName,
           ext === '.vue'
         )
-        if (result.status !== 'ok' || result.strip.length === 0) return
+        // 独立模块写法同样要剥离页面的导出（import 语句保留，组件可能仍在用）
+        if (
+          (result.status !== 'ok' && result.status !== 'imported') ||
+          result.strip.length === 0
+        ) {
+          return
+        }
 
         let output = code
         // 从后往前删除，前面的偏移才不会失效。
@@ -466,7 +555,9 @@ export function createVitePlugin(framework: 'react' | 'vue') {
             .replace(/[^\r\n]/g, '')
           output = output.slice(0, range.start) + kept + output.slice(range.end)
         }
-        return { code: output, map: null }
+        const finalCode =
+          ext === '.vue' ? removeEmptyPlainVueScriptBlocks(output) : output
+        return { code: finalCode, map: null }
       },
       // 注意：这里绝不能返回“清理函数”。Vite 会在内部中间件安装完成后立即调用
       // configureServer 返回的 post hook（用于注册自定义中间件，而非 server 关闭钩子），

@@ -63,13 +63,19 @@ describe('extractInlineRouteConfig — 开启状态判定', () => {
     ).toEqual({ status: 'absent' })
   })
 
-  it('先 import 再 export 不跟随 → absent', () => {
+  it('先 import 再 export（命名导入）也能识别', () => {
     const src = `
       import { routeConfig } from './shared'
       export { routeConfig }
     `
-    expect(extractInlineRouteConfig(src, 'routeConfig', false)).toEqual({
-      status: 'absent'
+    expect(extractInlineRouteConfig(src, 'routeConfig', false)).toMatchObject({
+      status: 'imported',
+      binding: {
+        name: 'routeConfig',
+        source: './shared',
+        kind: 'named',
+        exported: 'routeConfig'
+      }
     })
   })
 
@@ -464,5 +470,86 @@ export const routeConfig = { path: '/a' }
       false
     )
     expect(result.status).toBe('invalid')
+  })
+})
+
+describe('extractInlineRouteConfig — 独立配置模块绑定', () => {
+  it('export const routeConfig = cfg（default import）→ imported', () => {
+    const src = `import cfg from './detail.route'
+
+export const routeConfig = cfg
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result).toEqual({
+      status: 'imported',
+      binding: { name: 'cfg', source: './detail.route', kind: 'default' },
+      strip: [{ start: expect.any(Number), end: expect.any(Number) }]
+    })
+  })
+
+  it('import routeConfig + export { routeConfig } → imported', () => {
+    const src = `import routeConfig from './detail.route'
+
+export { routeConfig }
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('imported')
+    if (result.status !== 'imported') return
+    expect(result.binding).toEqual({
+      name: 'routeConfig',
+      source: './detail.route',
+      kind: 'default'
+    })
+    // 整条 export 语句被剥离
+    expect(result.strip).toHaveLength(1)
+  })
+
+  it('别名导出（export { cfg as routeConfig }）也能识别', () => {
+    const src = `import cfg from './detail.route'
+
+export { cfg as routeConfig }
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('imported')
+    if (result.status !== 'imported') return
+    expect(result.binding.name).toBe('cfg')
+  })
+
+  it('satisfies / as 断言不影响整份绑定识别', () => {
+    const src = `import cfg from './detail.route'
+
+export const routeConfig = cfg satisfies RouteConfig
+`
+    const result = extractInlineRouteConfig(src, 'routeConfig', false)
+    expect(result.status).toBe('imported')
+  })
+
+  it('cfg.foo / cfg() 不是整份配置 → invalid', () => {
+    for (const expr of ['cfg.foo', 'cfg()']) {
+      const src = `import cfg from './detail.route'\nexport const routeConfig = ${expr}\n`
+      expect(extractInlineRouteConfig(src, 'routeConfig', false)).toEqual({
+        status: 'invalid'
+      })
+    }
+  })
+
+  it('纯 re-export 仍视为没有内联配置', () => {
+    expect(
+      extractInlineRouteConfig(
+        `export { routeConfig } from './detail.route'`,
+        'routeConfig',
+        false
+      )
+    ).toEqual({ status: 'absent' })
+  })
+
+  it('type-only import 不能作为运行时配置 → invalid', () => {
+    const src = `import type cfg from './detail.route'
+
+export const routeConfig = cfg
+`
+    expect(extractInlineRouteConfig(src, 'routeConfig', false)).toEqual({
+      status: 'invalid'
+    })
   })
 })
