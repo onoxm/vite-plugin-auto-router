@@ -33,9 +33,9 @@ autoRouter({ log: 'tree' }) // if you want a preview
 
 ## 0.10.x → 0.11.0
 
-0.11.0 introduces `__layout__`, `(group)`, and `asIndex`, and **changes no existing behavior** (`type: 'wrap'` is kept as-is), but there are three edge cases to know:
+0.11.0 introduces `__layout__` (renamed to `+layout` in 0.13; the old name still works), `(group)`, and `asIndex`, and **changes no existing behavior** (`type: 'wrap'` is kept as-is), but there are three edge cases to know:
 
-1. `__layout__` changes from an ordinary page to a **reserved name** — a page file previously named `__layout__` no longer generates a route;
+1. The reserved layout name (then `__layout__`, now `+layout`) changes from an ordinary page to a **reserved name** — a page file previously using that name no longer generates a route;
 2. `(group)` directories **no longer produce a literal URL segment**;
 3. **Leaf pages no longer get an extra index child route shell**:
 
@@ -59,37 +59,53 @@ autoRouter({ log: 'tree' }) // if you want a preview
 
 A new plugin option `typesDir` is also added, to explicitly specify the directory for `vite-env.d.ts` and generated files (auto-detected when not set).
 
-## `type: 'wrap'` → `__layout__`
+## 0.12.x → 0.13.x
 
-`type: 'wrap'` hoists the page's extra props onto the parent and swallows the index layer, so the shell and the page cannot be separated. `__layout__` makes them two independent files:
+The reserved layout filename changes from `__layout__` to `+layout`:
 
-| Aspect        | `type: 'wrap'`                           | `__layout__`                                                |
-| ------------- | ---------------------------------------- | ----------------------------------------------------------- |
-| URL segment   | Inherits the page's directory (hoisted)  | Inherits the directory; group → pathless                    |
-| Shell vs page | One file — the page doubles as the shell | Two files — `__layout__` shell and page are separate        |
-| Index layer   | Swallowed                                | **Preserved**                                               |
-| Config files  | `index.config.ts` carries both           | `__layout__.config.ts` (subtree) + `index.config.ts` (page) |
+```text
+src/pages/__layout__.tsx  →  src/pages/+layout.tsx
+```
+
+- The old `__layout__` name still works, but the build emits a one-time deprecation warning;
+- Having both `+layout` and `__layout__` in the same directory throws an error;
+- The old name will be removed in **1.0**.
+
+With [`migrateConfig`](/en/reference/options#migrateconfig) enabled, the migration performs this rename together with config inlining (`dry-run` only previews it).
+
+## `type: 'wrap'` → `+layout`
+
+`type: 'wrap'` hoists the page's extra props onto the parent and swallows the index layer, so the shell and the page cannot be separated. `+layout` makes them two independent files:
+
+| Aspect        | `type: 'wrap'`                           | `+layout`                                                |
+| ------------- | ---------------------------------------- | -------------------------------------------------------- |
+| URL segment   | Inherits the page's directory (hoisted)  | Inherits the directory; group → pathless                 |
+| Shell vs page | One file — the page doubles as the shell | Two files — `+layout` shell and page are separate        |
+| Index layer   | Swallowed                                | **Preserved**                                            |
+| Config files  | `index.config.ts` carries both           | `+layout.config.ts` (subtree) + `index.config.ts` (page) |
 
 Migration steps:
 
-1. Move the shell markup from `index.tsx` into `__layout__.tsx`;
-2. Move subtree-level fields (`loader` / `handle` / `path`, etc.) from `index.config.ts` into `__layout__.config.ts`, and drop `type: 'wrap'`;
+1. Move the shell markup from `index.tsx` into `+layout.tsx`;
+2. Move subtree-level fields (`loader` / `handle` / `path`, etc.) from `index.config.ts` into `+layout.config.ts`, and drop `type: 'wrap'`;
 3. To keep an exact page at the directory path, add a new `index.tsx`;
 4. If the directory only has child pages (no page of its own), no new `index.tsx` is needed.
 
 ::: warning Timeline
-`type: 'wrap'` behaves unchanged in 0.11.x–0.12.x (no warning, no behavior change) and is planned for removal after 0.12.0. Use `__layout__` for new code; see [Directory Layouts](/en/guide/layouts) for details.
+`type: 'wrap'` behaves unchanged in 0.11.x–0.12.x (no warning, no behavior change) and is planned for removal after 0.12.0. Use `+layout` for new code; see [Directory Layouts](/en/guide/layouts) for details.
 :::
 
-## `__root__` → root `__layout__`
+## `__root__` → root `+layout`
 
-`__root__` and `keepRoot` are deprecated, superseded by a `__layout__` in the pages root:
+`__root__` and `keepRoot` are deprecated, superseded by a `+layout` in the pages root:
 
 ```text
-src/pages/__root__.tsx  →  src/pages/__layout__.tsx
+src/pages/__root__.tsx  →  src/pages/+layout.tsx
 ```
 
-Behavior difference: a root `__layout__` is the root container itself, and top-level `404` / `notfound` nests inside it, exactly as with `__root__`. But the two **cannot coexist** — having both throws; with `keepRoot: true`, `__root__` is kept as a plain route, so there is no conflict.
+With [`migrateConfig`](/en/reference/options#migrateconfig) enabled, this rename is done automatically (the `__root__.config.*` file is renamed and inlined too); it is skipped when `keepRoot: true`, because `__root__` is then intentionally kept as a plain route.
+
+Behavior difference: a root `+layout` is the root container itself, and top-level `404` / `notfound` nests inside it, exactly as with `__root__`. But the two **cannot coexist** — having both throws; with `keepRoot: true`, `__root__` is kept as a plain route, so there is no conflict.
 
 `__root__` and `keepRoot` are planned for removal after 0.12.0.
 

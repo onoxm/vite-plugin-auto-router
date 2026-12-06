@@ -15,7 +15,7 @@ hero:
 
 features:
   - title: Convention-based pages
-    details: Directories are routes. home, 404, [id], (group), and __layout__ are all expressed by file and directory names, so you never hand-write a route table.
+    details: Directories are routes. home, 404, [id], (group), and +layout are all expressed by file and directory names, so you never hand-write a route table.
   - title: Consistent across frameworks
     details: React and Vue share the same conventions and options, and the two enhancement packages expose the same navigation APIs.
   - title: Virtual module only
@@ -25,7 +25,7 @@ features:
   - title: Zero-config HMR
     details: Added, removed, or renamed pages are reflected in the route tree immediately, with no dev server restart.
   - title: Incremental migration
-    details: "type: 'wrap' and __root__ still work, so you can migrate to __layout__ directory by directory."
+    details: "type: 'wrap' and __root__ still work, so you can migrate to +layout directory by directory."
 ---
 
 ## What it solves

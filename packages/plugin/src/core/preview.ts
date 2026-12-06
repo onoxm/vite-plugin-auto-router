@@ -44,7 +44,7 @@ function renderNode(
     : ''
   // 布局容器节点（`isLayout`）的 element/component 是**布局组件**而非页面，最终产物里
   // 它只是外壳（同目录页面被下推成 index 子路由）。标注出来，否则它与普通页面节点
-  // 在树里长得一样，「为什么 /order 这一层挂的是 __layout__」无从判断。
+  // 在树里长得一样，「为什么 /order 这一层挂的是 +layout」无从判断。
   const layoutStr = node.layout ? '  [layout]' : ''
   const line = `${prefix}${treeChar}${pathStr}${
     compName ? '  ' + compName : ''

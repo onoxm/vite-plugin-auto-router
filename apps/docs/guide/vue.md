@@ -67,7 +67,7 @@ src/
 | 404 路径     | `/*`                                     | `/:pathMatch(.*)*`                               |
 | index 子路由 | `{ index: true }`，无 `path`             | `{ path: '' }`                                   |
 | 页面配置继承 | `RouteObject`（移除 `Component` 等字段） | `RouteRecordRaw`（移除 `component`、`children`） |
-| 分组布局     | 支持，生成无 path 的布局路由             | **不支持**，纯分组目录中的 `__layout__` 直接报错 |
+| 分组布局     | 支持，生成无 path 的布局路由             | **不支持**，纯分组目录中的 `+layout` 直接报错    |
 | 配置文件默认 | `*.config.{js,ts,jsx,tsx}`               | 同一默认值，社区常用 `*.meta.ts` 覆盖            |
 
 生成结果示例：

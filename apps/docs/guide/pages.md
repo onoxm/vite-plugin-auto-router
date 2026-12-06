@@ -33,12 +33,12 @@
 
 ## 特殊页面
 
-| 文件                   | 结果                                                                   |
-| ---------------------- | ---------------------------------------------------------------------- |
-| `home`                 | 路径自动转换为 `/`，作为首页路由（可用 `keepHome` 关闭这一转换）       |
-| `404` / `notfound`     | 路径自动转换为 404 路由（React 为 `/*`，Vue 为 `/:pathMatch(.*)*`）    |
-| `__root__`             | 作为根路由容器包裹所有其他路由。**已废弃**，由根目录 `__layout__` 取代 |
-| `__layout__`（根目录） | 成为根容器并取代 `__root__`；二者**不能共存**，同时存在会报错          |
+| 文件                | 结果                                                                |
+| ------------------- | ------------------------------------------------------------------- |
+| `home`              | 路径自动转换为 `/`，作为首页路由（可用 `keepHome` 关闭这一转换）    |
+| `404` / `notfound`  | 路径自动转换为 404 路由（React 为 `/*`，Vue 为 `/:pathMatch(.*)*`） |
+| `__root__`          | 作为根路由容器包裹所有其他路由。**已废弃**，由根目录 `+layout` 取代 |
+| `+layout`（根目录） | 成为根容器并取代 `__root__`；二者**不能共存**，同时存在会报错       |
 
 关于 404 页面：
 
@@ -47,6 +47,10 @@
 - 路由分组目录内**不允许**放 404 / notfound，见[路由分组](/guide/route-groups)。
 
 ## 内联页面配置（`routeConfig`）
+
+::: warning 独立配置文件 `*.config.*` 计划在 1.0 移除
+它仍然可用且行为不变，但构建时会为每个文件输出一次提示。建议尽快改用页面内联 `routeConfig`，或开启 [`migrateConfig`](/reference/options#migrateconfig) 自动迁移。
+:::
 
 无需额外的 `*.config.*` 文件，直接在页面组件里导出一个 `routeConfig` 对象即可。该功能**默认关闭**，在插件选项里开启：
 
@@ -166,7 +170,7 @@ autoRouter({
 import { defineConfig } from 'virtual:onoxm-auto-router/vue'
 export default defineConfig({ name: 'a' })
 
-// 迁移后：a/__layout__.vue
+// 迁移后：a/+layout.vue
 import type { RouteConfig } from 'virtual:onoxm-auto-router/vue'
 export const routeConfig: RouteConfig = { name: 'a' }
 ```
@@ -202,7 +206,7 @@ export const routeConfig: RouteConfig = { name: 'a' }
 src/
 ├── pages/
 │   ├── index.tsx
-│   ├── __root__.tsx        # 已废弃，推荐改为 __layout__.tsx
+│   ├── __root__.tsx        # 已废弃，推荐改为 +layout.tsx
 │   ├── 404.tsx
 │   └── user/
 │       ├── index.tsx

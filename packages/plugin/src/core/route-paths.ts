@@ -219,38 +219,52 @@ export const extractGroupChain = (pathStr: string): string[] =>
     .map(segment => segment.slice(1, -1))
 
 // ============================================================================
-// 路由布局（`__layout__`）
+// 路由布局（`+layout`，旧名 `__layout__` 已弃用）
 // ============================================================================
 
-/** 布局文件的保留名（仅本模块使用，故不导出） */
-const LAYOUT_SEGMENT = '__layout__'
+/** 布局文件的规范保留名（仅本模块使用，故不导出） */
+const LAYOUT_SEGMENT = '+layout'
 
 /**
- * 判断文件名（可含扩展名，如 `__layout__.tsx` / `__layout__.config.ts` / `__layout__.vue`）
- * 是否为布局文件
+ * 旧版布局保留名
+ * @deprecated 0.13 起弃用，计划在 1.0 移除；请改用 `+layout`
+ */
+const LEGACY_LAYOUT_SEGMENT = '__layout__'
+
+/** 判断路径段是否为布局名（规范名或旧名） */
+const isLayoutSegment = (segment: string): boolean =>
+  segment === LAYOUT_SEGMENT || segment === LEGACY_LAYOUT_SEGMENT
+
+/**
+ * 判断文件名（可含扩展名，如 `+layout.tsx` / `+layout.config.ts` / `+layout.vue`，
+ * 旧名 `__layout__.*` 同样识别）是否为布局文件
  * @description 以首个 `.` 之前的部分做整名比对，`my.__layout__.tsx` 这类前缀不同的名字不算。
- *              Vue adapter 的 `filterComponentFiles` 用它放行嵌套目录里的 `__layout__.vue`
+ *              Vue adapter 的 `filterComponentFiles` 用它放行嵌套目录里的布局文件
  *              —— 该过滤只保留 `index.vue` 与顶层文件，否则嵌套布局会被静默丢弃。
  */
 export const isLayoutFileName = (fileName: string): boolean =>
-  fileName.split('.')[0] === LAYOUT_SEGMENT
+  isLayoutSegment(fileName.split('.')[0])
 
-/** 判断原始路径是否为布局路径（最后一段是 `__layout__`） */
+/** 判断文件名是否使用了已弃用的旧布局名 `__layout__`（用于弃用告警） */
+export const isLegacyLayoutFileName = (fileName: string): boolean =>
+  fileName.split('.')[0] === LEGACY_LAYOUT_SEGMENT
+
+/** 判断原始路径是否为布局路径（最后一段是 `+layout` 或旧名 `__layout__`） */
 export const isLayoutPath = (rawPath: string): boolean => {
   const segments = rawPath.split('/').filter(Boolean)
-  return segments.length > 0 && segments[segments.length - 1] === LAYOUT_SEGMENT
+  return segments.length > 0 && isLayoutSegment(segments[segments.length - 1])
 }
 
 /**
- * 布局所在的目录（去掉末尾的 `__layout__` 段）
- * @description `/order/(detail)/__layout__` → `/order/(detail)`；pages 根布局
- *              `/__layout__` → `''`。分组段**保留**：布局按物理目录归属
- *              （`(detail)/__layout__` 与 `detail/__layout__` 是两个不同的布局），
+ * 布局所在的目录（去掉末尾的布局段）
+ * @description `/order/(detail)/+layout` → `/order/(detail)`；pages 根布局
+ *              `/+layout` → `''`。分组段**保留**：布局按物理目录归属
+ *              （`(detail)/+layout` 与 `detail/+layout` 是两个不同的布局），
  *              是否剥段交由容器构造阶段处理。
  */
 export const getLayoutDir = (rawPath: string): string => {
   const segments = rawPath.split('/').filter(Boolean)
-  if (segments.length === 0 || segments[segments.length - 1] !== LAYOUT_SEGMENT)
+  if (segments.length === 0 || !isLayoutSegment(segments[segments.length - 1]))
     return rawPath
   return segments.length === 1 ? '' : `/${segments.slice(0, -1).join('/')}`
 }

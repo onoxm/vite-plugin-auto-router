@@ -22,11 +22,12 @@ function makeProject(files: Record<string, string>): string {
 interface GenerateOptions {
   framework?: 'react' | 'vue'
   migrate: MigrateConfigSetting
+  keepRoot?: boolean
 }
 
 async function generate(
   projectRoot: string,
-  { framework = 'react', migrate }: GenerateOptions
+  { framework = 'react', migrate, keepRoot = false }: GenerateOptions
 ): Promise<string> {
   let code = ''
   await generateRoutes({
@@ -39,7 +40,7 @@ async function generate(
     lazy: false,
     isTs: true,
     keepHome: false,
-    keepRoot: false,
+    keepRoot,
     config: framework === 'react' ? reactAdapter : vueAdapter,
     configPattern: '**/*.config.{ts,js}',
     resolvedPagesDir: path.join(projectRoot, 'src/pages'),
@@ -290,7 +291,28 @@ describe('配置迁移 — React', () => {
     }
   })
 
-  it('布局配置同样迁移', async () => {
+  it('迁移成功的配置文件不再输出独立配置提示', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const root = makeProject({
+      'src/pages/about.tsx': `export default function About() { return null }\n`,
+      'src/pages/about.config.ts': `export default { path: '/about-us' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await generate(root, { migrate: true })
+      expect(
+        warnSpy.mock.calls.some(call =>
+          String(call[0]).includes('standalone page config file')
+        )
+      ).toBe(false)
+    } finally {
+      warnSpy.mockRestore()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('布局配置同样迁移，并把旧布局名重命名为 +layout', async () => {
     const root = makeProject({
       'src/pages/__layout__.tsx': `export default function Layout({ children }: { children?: unknown }) {\n  return children\n}\n`,
       'src/pages/__layout__.config.ts': `export default { path: '/' }\n`,
@@ -299,9 +321,111 @@ describe('配置迁移 — React', () => {
 
     try {
       await generate(root, { migrate: true })
+      expect(exists(root, 'src/pages/__layout__.tsx')).toBe(false)
       expect(exists(root, 'src/pages/__layout__.config.ts')).toBe(false)
-      expect(read(root, 'src/pages/__layout__.tsx')).toContain(
+      expect(exists(root, 'src/pages/+layout.tsx')).toBe(true)
+      expect(exists(root, 'src/pages/+layout.config.ts')).toBe(false)
+      expect(read(root, 'src/pages/+layout.tsx')).toContain(
         'export const routeConfig'
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('dry-run 只预览布局改名，不落盘', async () => {
+    const root = makeProject({
+      'src/pages/__layout__.tsx': `export default function Layout({ children }: { children?: unknown }) {\n  return children\n}\n`,
+      'src/pages/__layout__.config.ts': `export default { path: '/' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await generate(root, { migrate: 'dry-run' })
+      expect(exists(root, 'src/pages/__layout__.tsx')).toBe(true)
+      expect(exists(root, 'src/pages/__layout__.config.ts')).toBe(true)
+      expect(exists(root, 'src/pages/+layout.tsx')).toBe(false)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('旧布局名目标已存在时报错，避免同目录两个布局', async () => {
+    const root = makeProject({
+      'src/pages/__layout__.tsx': `export default function Legacy() { return null }\n`,
+      'src/pages/+layout.tsx': `export default function Current() { return null }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await expect(generate(root, { migrate: true })).rejects.toThrow(
+        /both files exist/
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('根 __root__ 重命名为 +layout 并迁移其配置', async () => {
+    const root = makeProject({
+      'src/pages/__root__.tsx': `export default function Root({ children }: { children?: unknown }) {\n  return children\n}\n`,
+      'src/pages/__root__.config.ts': `export default { path: '/' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await generate(root, { migrate: true })
+      expect(exists(root, 'src/pages/__root__.tsx')).toBe(false)
+      expect(exists(root, 'src/pages/__root__.config.ts')).toBe(false)
+      expect(read(root, 'src/pages/+layout.tsx')).toContain(
+        'export const routeConfig'
+      )
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('keepRoot: true 时保留 __root__，不重命名', async () => {
+    const root = makeProject({
+      'src/pages/__root__.tsx': `export default function Root() { return null }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await generate(root, { migrate: true, keepRoot: true })
+      expect(exists(root, 'src/pages/__root__.tsx')).toBe(true)
+      expect(exists(root, 'src/pages/+layout.tsx')).toBe(false)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('只重命名 pages 根目录的 __root__，子目录同名页面不动', async () => {
+    const root = makeProject({
+      'src/pages/__root__.tsx': `export default function Root({ children }: { children?: unknown }) {\n  return children\n}\n`,
+      'src/pages/foo/__root__.tsx': `export default function FooRoot() { return null }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await generate(root, { migrate: true })
+      expect(exists(root, 'src/pages/+layout.tsx')).toBe(true)
+      expect(exists(root, 'src/pages/foo/__root__.tsx')).toBe(true)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('__root__ 目标 +layout 已存在时报错', async () => {
+    const root = makeProject({
+      'src/pages/__root__.tsx': `export default function Legacy() { return null }\n`,
+      'src/pages/+layout.tsx': `export default function Current() { return null }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await expect(generate(root, { migrate: true })).rejects.toThrow(
+        /both files exist/
       )
     } finally {
       fs.rmSync(root, { recursive: true, force: true })

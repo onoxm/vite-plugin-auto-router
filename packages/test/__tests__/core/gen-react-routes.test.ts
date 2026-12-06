@@ -42,21 +42,19 @@ it('实际生成 react-test 的路由代码验证', async () => {
     expect(content).not.toContain('<start>')
     expect(content).not.toContain('</end>')
 
-    // 目录级布局 `__layout__`：容器承载布局组件与布局配置（path 改名落在容器上），
+    // 目录级布局 `+layout`：容器承载布局组件与布局配置（path 改名落在容器上），
     // 页面降为 index 子路由 —— 与 `type: 'wrap'` 吞掉 index 层不同（a 页已实迁）
     expect(content).toContain('path: "/ab"')
     expect(content).toContain('element: <AppsReactTestPagesALayout />')
     expect(content).toMatch(/index: true,\s*element: <AppsReactTestPagesA \/>/)
 
-    // about 目录：子树级字段（path 改名、hydration 兜底）写在 `__layout__.tsx` 的内联
+    // about 目录：子树级字段（path 改名、hydration 兜底）写在 `+layout.tsx` 的内联
     // `routeConfig` 里；含兜底的容器按既有规则转成 router lazy —— 布局组件因此不走顶层静态 import
     expect(content).toContain('path: "/about1"')
     expect(content).toContain(
       'hydrateFallbackElement: "about fallback fallback"'
     )
-    expect(content).toMatch(
-      /lazy: \(\) => import\('.*about\/__layout__\.tsx'\)/
-    )
+    expect(content).toMatch(/lazy: \(\) => import\('.*about\/\+layout\.tsx'\)/)
     // about/index.tsx 的源码里含带引号的正则字面量（回归夹具）：扫描器若不把正则整体
     // 跳过，正则里的 `"` 会被当字符串定界符吞掉下面的 `export default`，本页随之被
     // hasDefaultExport 预检剔除 —— 这条 index 断言就是该回归的哨兵

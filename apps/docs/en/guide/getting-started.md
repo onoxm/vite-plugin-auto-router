@@ -134,5 +134,5 @@ To keep the plugin out of your source tree, set `injectTypes: false` and declare
 
 - [Pages and Directories](/en/guide/pages): page identification rules, special pages, ignored directories
 - [Route Groups](/en/guide/route-groups): organize pages with `(group)` without affecting paths
-- [Directory Layouts](/en/guide/layouts): wrap a subtree with `__layout__`
+- [Directory Layouts](/en/guide/layouts): wrap a subtree with `+layout`
 - [Typed Navigation](/en/guide/typed-navigation): enable path and param completions

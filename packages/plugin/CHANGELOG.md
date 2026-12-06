@@ -1,5 +1,17 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.13.1
+
+### Patch Changes
+
+- 目录布局的保留名由 `__layout__` 改为 `+layout`（如 `+layout.tsx` / `+layout.vue` / `+layout.config.ts`）
+  - 规范名为 `+layout`；旧名 `__layout__` 仍可用，但构建时输出一次性弃用告警，将在 1.0 移除
+  - 同一目录同时存在 `+layout` 与 `__layout__` 会报错（每个目录最多一个布局）
+  - `migrateConfig` 会同时把旧布局文件名 `__layout__.*` 与 pages 根目录 `__root__.*` 重命名为 `+layout.*`（布局组件与配对配置一起改；`keepRoot: true` 时跳过 `__root__`）；`dry-run` 下只预览不落盘，目标文件已存在时报错
+- 使用独立配置文件 `*.config.*` 时输出一次性提示：独立配置计划在 1.0 移除，建议改用页面内联 `routeConfig`，或开启 `migrateConfig` 自动迁移
+  - 每个文件只提示一次（watch / HMR 不刷屏）；已被 `migrateConfig` 迁移删除的文件不再提示
+- 修复 Vue 适配器在多级目录中丢弃 `+layout.vue`（只保留 `index.vue` 与顶层文件）的问题
+
 ## 0.13.0
 
 ### Minor Changes

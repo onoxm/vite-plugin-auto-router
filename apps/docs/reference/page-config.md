@@ -20,7 +20,7 @@ src/pages/user/index.config.ts   # 作用于 /user 这条路由
 
 | 选项      | 类型                 | 默认值      | 说明                                                       |
 | --------- | -------------------- | ----------- | ---------------------------------------------------------- |
-| `type`    | `'single' \| 'wrap'` | `'single'`  | 路由类型。**已废弃**——请使用 `__layout__`                  |
+| `type`    | `'single' \| 'wrap'` | `'single'`  | 路由类型。**已废弃**——请使用 `+layout`                     |
 | `path`    | `string`             | `undefined` | 路由路径，支持 `[currentPath]` 占位符；**不能为空串**      |
 | `asIndex` | `boolean`            | `undefined` | 把该叶子页面下推为其自身 path 下的 index 子路由            |
 | `name`    | `string`             | `undefined` | 唯一路由名；默认等于解析后的路径，须为非空字符串且全局唯一 |
@@ -38,7 +38,7 @@ src/pages/user/index.config.ts   # 作用于 /user 这条路由
 
 ### `wrap`（已废弃）
 
-该页面组件作为父路由容器包裹其下的子路由。**新代码请改用 [`__layout__`](/guide/layouts)**——它会保留 index 层，壳与页面可以拆成两个文件。
+该页面组件作为父路由容器包裹其下的子路由。**新代码请改用 [`+layout`](/guide/layouts)**——它会保留 index 层，壳与页面可以拆成两个文件。
 
 `type: 'wrap'` 在 0.11.x–0.12.x 中行为不变（无警告、无行为变更），计划在 0.12.0 之后移除。
 
@@ -60,7 +60,7 @@ export default defineConfig({
 ```
 
 ::: danger 空串 `path` 直接报错
-空串不表达任何意图——路由 path 恒由目录派生（分组目录则压根没有段），配置里的空串只会被下游的真值判断丢掉，所以插件改为**报错并点名文件**（页面配置与 `__layout__.config.*` 一视同仁）。
+空串不表达任何意图——路由 path 恒由目录派生（分组目录则压根没有段），配置里的空串只会被下游的真值判断丢掉，所以插件改为**报错并点名文件**（页面配置与 `+layout.config.*` 一视同仁）。
 
 - 想表达「不占 URL 段」：用[路由分组](/guide/route-groups)；
 - 想让页面精确匹配自身 path：[`asIndex: true`](#asindex)；
@@ -95,7 +95,7 @@ export default defineConfig({
 几点说明：
 
 - **只对叶子页面有意义**：页面确有子路由时本就会拆，此时 `asIndex` 不改变结果；写 `false` 等同于未设置。
-- **写错位置会直接报错**：写在 `__layout__.config.*` 布局配置里，或与 `type: 'wrap'` 同时出现，都会抛错——布局与 wrap 页面本身就是外壳，不存在「把自己下推成 index 子路由」这件事。
+- **写错位置会直接报错**：写在 `+layout.config.*` 布局配置里，或与 `type: 'wrap'` 同时出现，都会抛错——布局与 wrap 页面本身就是外壳，不存在「把自己下推成 index 子路由」这件事。
 - React 的页面配置里**不能**直接写 `index`：`index` 是 react-router 的产物字段，不是配置入口，表达同一意图请用 `asIndex`。
 
 ## `name`

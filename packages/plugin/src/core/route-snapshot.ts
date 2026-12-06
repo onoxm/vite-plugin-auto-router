@@ -36,7 +36,7 @@ export interface RouteSnapshotNode {
   component?: string
   /** 分组链（`(a)/(b)` → `['a','b']`）；无分组时不写出 */
   group?: string[]
-  /** 布局容器标记（`__layout__` 织出的目录节点）；非布局节点不写出 */
+  /** 布局容器标记（`+layout` 织出的目录节点）；非布局节点不写出 */
   layout?: boolean
   /**
    * 根容器标记

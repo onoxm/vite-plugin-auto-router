@@ -104,8 +104,8 @@ export const vueAdapter: GeneratorConfig = {
         normalizePathWithWindows(filePath),
         normalizedDir
       )
-      // 嵌套目录里的 `__layout__.vue` 必须放行：下面两条规则只保留 `index.vue`
-      // 与顶层文件，否则 `(group)/__layout__.vue`、`order/__layout__.vue` 会被静默丢弃
+      // 嵌套目录里的 `+layout.vue` 必须放行：下面两条规则只保留 `index.vue`
+      // 与顶层文件，否则 `(group)/+layout.vue`、`order/+layout.vue` 会被静默丢弃
       if (isLayoutFileName(relativePath.split('/').pop() ?? '')) return true
       const isIndexFile = filePath.endsWith('index.vue')
       const isTopLevelFile = relativePath.split('/').length === 2

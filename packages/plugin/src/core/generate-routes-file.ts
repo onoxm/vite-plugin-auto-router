@@ -28,7 +28,7 @@ export interface GenerateRoutesTemplateParams extends GenerateRoutesCommonParams
   /**
    * 页面内联配置开关
    * @description `undefined` / `false` 关闭；`true` 用默认导出名 `routeConfig`；
-   *              字符串开启并用该名（页面与 `__layout__` 共用同一个名字）。
+   *              字符串开启并用该名（页面与 `+layout` 共用同一个名字）。
    *              非法名直接抛错，不做兜底。
    * @default false
    */

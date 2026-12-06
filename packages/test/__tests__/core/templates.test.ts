@@ -60,10 +60,10 @@ describe('core/templates - 常量定义', () => {
     expect(VUE_PAGE_CONFIG_TYPE).toContain('children')
   })
 
-  it('PageConfig 的 type 字段带 @deprecated 标注（wrap 由 __layout__ 取代）', () => {
+  it('PageConfig 的 type 字段带 @deprecated 标注（wrap 由 +layout 取代）', () => {
     for (const type of [REACT_PAGE_CONFIG_TYPE, VUE_PAGE_CONFIG_TYPE]) {
       expect(type).toContain('@deprecated')
-      expect(type).toContain('__layout__')
+      expect(type).toContain('+layout')
     }
   })
 })

@@ -8,7 +8,7 @@
 | `keepRoot`      | `boolean`                        | `false`                        | 是否保留 `__root__` 页面。**已废弃**——仅用于控制已废弃的 `__root__` 行为，将随它一并移除                                                                                                                              |
 | `lazy`          | `boolean`                        | `true`                         | 是否启用懒加载（仅 React 侧生效）                                                                                                                                                                                     |
 | `routeConfig`   | `boolean \| string`              | `false`                        | 开启页面内联配置：`true` 使用默认导出名 `routeConfig`，字符串使用自定义名，`false` / 未设置关闭。见[内联页面配置](/guide/pages)                                                                                       |
-| `migrateConfig` | `boolean \| 'dry-run' \| object` | `false`                        | 开启后自动把配对页面的 `*.config.*` 搬进页面的 `routeConfig` 导出并删除旧文件；不能无损内联时跳过并告警。需要同时开启 `routeConfig`                                                                                   |
+| `migrateConfig` | `boolean \| 'dry-run' \| object` | `false`                        | 开启后自动把配对页面的 `*.config.*` 搬进页面的 `routeConfig` 导出并删除旧文件；同时把旧布局名 `__layout__` 重命名为 `+layout`。不能无损内联时跳过并告警。需要同时开启 `routeConfig`                                   |
 | `configPattern` | `string`                         | `/**/*.config.{js,ts,jsx,tsx}` | 页面配置文件模式；也是 `migrateConfig` 未单独指定 `configPattern` 时的默认扫描模式                                                                                                                                    |
 | `log`           | `false \| 'tree' \| 'json'`      | `false`                        | 控制台输出路由预览。**已废弃**——推荐改用 `preset: log.tree` / `log.json`（仅在路由结构变化时输出）                                                                                                                    |
 | `injectTypes`   | `boolean`                        | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件                                                                                                                                |
@@ -125,6 +125,8 @@ autoRouter({
 - `configPattern` 不传时沿用插件的 `configPattern`；
 - `dryRun: true` 等价于 `'dry-run'`；
 - `true` / `'dry-run'` 是对象形态的简写。独立 `configPattern` 让迁移功能在 1.0 移除 `*.config.*` 扫描后仍可继续使用。
+
+迁移还会把旧布局文件名 `__layout__.*` 以及 pages 根目录的 `__root__.*` 一并重命名为 `+layout.*`（布局组件与配对配置一起改；`keepRoot: true` 时跳过 `__root__`），因此升级到 0.13 后可以一次完成两项迁移。`dry-run` 下改名同样只预览、不落盘；若目标文件 `+layout.*` 已存在则直接报错，避免同一目录出现两个布局。
 
 也可以通过 CLI 开关启用。Vite 会拒绝未知选项，需要把开关放在 `--` 之后：
 

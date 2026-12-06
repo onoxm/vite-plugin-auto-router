@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactAdapter } from '../../../plugin/src/core/framework-adapters'
 import {
   restoreComponentFromCache,
@@ -481,6 +481,126 @@ describe('core/scanner - scanAllFiles 增量缓存逻辑', () => {
     expect(result.pagesComponent['/src/pages/about.tsx']).toBeTruthy()
     // 组件名集合不应重复添加（仍是同一个）
     expect(ctx.componentNames.has(originalName)).toBe(true)
+  })
+})
+
+// ============================================================================
+// 布局文件名与独立配置文件：一次性弃用/移除提示
+// ============================================================================
+
+describe('core/scanner - 布局名与独立配置文件提示', () => {
+  let tmpDir: string
+  let pagesDir: string
+  let ctx: SharedScanContext
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ono-layout-warn-'))
+    pagesDir = path.join(tmpDir, 'src/pages')
+    fs.mkdirSync(pagesDir, { recursive: true })
+    ctx = buildCtx(tmpDir, path.join(tmpDir, 'src/router.ts'))
+  })
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+    vi.restoreAllMocks()
+  })
+
+  it('`__layout__` 触发弃用告警，`+layout` 不告警，且重复扫描不刷屏', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fs.writeFileSync(
+      path.join(pagesDir, '+layout.tsx'),
+      'export default () => null'
+    )
+    fs.mkdirSync(path.join(pagesDir, 'about'))
+    fs.writeFileSync(
+      path.join(pagesDir, 'about/__layout__.tsx'),
+      'export default () => null'
+    )
+
+    const scan = () =>
+      scanAllFiles(
+        '**/*.{tsx,jsx}',
+        '**/*.config.ts',
+        pagesDir,
+        undefined,
+        false,
+        ctx
+      )
+
+    await scan()
+    // 同一文件再次扫描（watch / HMR）不再重复提示
+    await scan()
+
+    const layoutWarnings = warnSpy.mock.calls
+      .map(args => String(args[0]))
+      .filter(message => message.includes('deprecated layout filename'))
+    expect(layoutWarnings).toHaveLength(1)
+    expect(layoutWarnings[0]).toContain('about/__layout__.tsx')
+    // 告警要给出可直接采用的新文件名
+    expect(layoutWarnings[0]).toContain('"+layout.tsx"')
+    expect(layoutWarnings[0]).toContain('removed in 1.0')
+    // 提示里要给出可执行的迁移入口
+    expect(layoutWarnings[0]).toContain('migrateConfig')
+  })
+
+  it('布局配置文件 `__layout__.config.ts` 同样提示', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fs.writeFileSync(
+      path.join(pagesDir, '__layout__.config.ts'),
+      'export default {}'
+    )
+
+    await scanAllFiles(
+      '**/*.{tsx,jsx}',
+      '**/*.config.ts',
+      pagesDir,
+      undefined,
+      false,
+      ctx
+    )
+
+    expect(
+      warnSpy.mock.calls.some(args =>
+        String(args[0]).includes('/__layout__.config.ts')
+      )
+    ).toBe(true)
+    expect(
+      warnSpy.mock.calls.some(args =>
+        String(args[0]).includes('"+layout.config.ts"')
+      )
+    ).toBe(true)
+  })
+
+  it('`*.config.*` 每个文件只提示一次', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fs.writeFileSync(
+      path.join(pagesDir, 'about.tsx'),
+      'export default () => null'
+    )
+    fs.writeFileSync(
+      path.join(pagesDir, 'about.config.ts'),
+      'export default {}'
+    )
+
+    const scan = () =>
+      scanAllFiles(
+        '**/*.{tsx,jsx}',
+        '**/*.config.ts',
+        pagesDir,
+        undefined,
+        false,
+        ctx
+      )
+    await scan()
+    // 同一文件再次扫描（watch / HMR）不再重复提示
+    await scan()
+
+    const messages = warnSpy.mock.calls
+      .map(args => String(args[0]))
+      .filter(message => message.includes('standalone page config file'))
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain('about.config.ts')
+    expect(messages[0]).toContain('removed in 1.0')
   })
 })
 

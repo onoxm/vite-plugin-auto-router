@@ -15,7 +15,7 @@ hero:
 
 features:
   - title: 约定式页面
-    details: 目录即路由。home、404、[id]、(group)、__layout__ 全部由文件名与目录名表达，不再手写路由表。
+    details: 目录即路由。home、404、[id]、(group)、+layout 全部由文件名与目录名表达，不再手写路由表。
   - title: 双框架一致
     details: React 与 Vue 共用同一套约定与配置项，两个增强包的导航 API 也保持一致。
   - title: 仅虚拟模块
@@ -25,7 +25,7 @@ features:
   - title: 零配置热更新
     details: 新增、删除、改名页面即时反映到路由树，无需重启开发服务器。
   - title: 渐进迁移
-    details: "type: 'wrap' 与 __root__ 仍可使用，可以按目录逐步迁移到 __layout__。"
+    details: "type: 'wrap' 与 __root__ 仍可使用，可以按目录逐步迁移到 +layout。"
 ---
 
 ## 它解决什么

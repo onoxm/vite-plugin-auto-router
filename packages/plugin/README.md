@@ -10,7 +10,7 @@ Documentation: https://onoxm.github.io/vite-plugin-auto-router/en/
 
 - **Convention-based routing** — the directory tree is the route tree
 - **React and Vue** — react-router v7 and vue-router 4.4+ share the same conventions
-- **Dynamic routes, groups, layouts** — `[id]`, `(group)`, `__layout__`
+- **Dynamic routes, groups, layouts** — `[id]`, `(group)`, `+layout`
 - **Inline page config (opt-in)** — keep small configs next to the page with `export const routeConfig`
 - **Nothing written to disk** — import `routes` from `virtual:onoxm-auto-router/{react|vue}`, with HMR out of the box
 - **Type safety** — types are injected into `vite-env.d.ts`; optional presets add typed `Link` / `useNavigate` / `resolveTarget`
@@ -90,14 +90,14 @@ src/pages/
     └── pricing.tsx      → /pricing (groups add no URL segment)
 ```
 
-| Convention           | Meaning                                                |
-| -------------------- | ------------------------------------------------------ |
-| `index`              | Directory index page                                   |
-| `[param]`            | Dynamic route segment                                  |
-| `(group)`            | Route group, adds no URL segment; cannot contain a 404 |
-| `__layout__`         | Directory layout container, keeps the index layer      |
-| `404` / `notfound`   | 404 route, placed at the pages root                    |
-| `*.config.{js,ts,…}` | Page / layout config, exported with `export default`   |
+| Convention           | Meaning                                                                                            |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| `index`              | Directory index page                                                                               |
+| `[param]`            | Dynamic route segment                                                                              |
+| `(group)`            | Route group, adds no URL segment; cannot contain a 404                                             |
+| `+layout`            | Directory layout container, keeps the index layer (old `__layout__` is deprecated, removed in 1.0) |
+| `404` / `notfound`   | 404 route, placed at the pages root                                                                |
+| `*.config.{js,ts,…}` | Page / layout config, exported with `export default`                                               |
 
 `./src/pages` is scanned by default; change it with `pagesDir` (Vue projects often use `./src/views`).
 

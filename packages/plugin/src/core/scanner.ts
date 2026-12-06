@@ -10,6 +10,8 @@ import {
   getRelativeProjectPath,
   globMulti,
   hasDefaultExport,
+  info,
+  invalidateFileCache,
   isIdentifierChar,
   normalizePathWithWindows,
   parsePattern,
@@ -42,6 +44,7 @@ import {
   type InlineConfigResult
 } from './inline-config'
 import { migrateConfigFiles } from './migrate-config'
+import { isLegacyLayoutFileName } from './route-paths'
 
 export interface PageConfigBase {
   type?: 'single' | 'wrap'
@@ -88,6 +91,11 @@ export interface SharedScanContext {
   isTs: boolean
   configPattern: string
   /**
+   * 是否保留 `__root__` 为普通路由
+   * @description `keepRoot: true` 时迁移不能把 `__root__` 重命名为根 `+layout`
+   */
+  keepRoot?: boolean
+  /**
    * 页面内联配置的导出名（已解析）
    * @description `null` / `undefined` 表示开关关闭：页面文件不参与配置提取，
    *              生成结果与没有该功能时逐字节一致
@@ -125,6 +133,16 @@ export interface SharedScanContext {
   migrateConfig?: import('./migrate-config').ResolvedMigrateConfig
   /** 已经告警过的迁移跳过原因（按配置文件去重） */
   warnedMigrationFiles?: Set<string>
+  /**
+   * 已经告警过的旧布局文件名 `__layout__`（按文件去重）
+   * @description 旧名在 0.13 弃用、1.0 移除；watch / HMR 会反复扫描，故只提示一次
+   */
+  warnedLegacyLayoutFiles?: Set<string>
+  /**
+   * 已经提示过的独立配置文件 `*.config.*`（按文件去重）
+   * @description 独立配置在 1.0 移除；每个文件只提示一次，watch / HMR 不刷屏
+   */
+  warnedStandaloneConfigFiles?: Set<string>
   /**
    * 页面通过 import 引用的独立配置模块（绝对路径）
    * @description 构建期字段来自这些文件；它们变更时必须重新生成路由
@@ -1039,6 +1057,124 @@ function applyInlineConfig(
 }
 
 /**
+ * 旧布局名 `__layout__` 的弃用告警
+ * @description 每个文件只提示一次（watch / HMR 会反复触发扫描）。
+ *              重命名建议保留原有后缀，如 `__layout__.config.ts` → `+layout.config.ts`
+ */
+function warnLegacyLayoutFiles(
+  ctx: SharedScanContext,
+  files: readonly string[]
+): void {
+  const warned = (ctx.warnedLegacyLayoutFiles ??= new Set<string>())
+  for (const filePath of files) {
+    const fileName = path.basename(filePath)
+    if (!isLegacyLayoutFileName(fileName) || warned.has(filePath)) continue
+    warned.add(filePath)
+    warn(
+      `"${getRelativeProjectPath(filePath, ctx.projectRoot)}" uses the deprecated layout filename "__layout__". ` +
+        `Rename it to "${fileName.replace(
+          /^__layout__/,
+          '+layout'
+        )}" — support for "__layout__" will be removed in 1.0. ` +
+        `Or enable "migrateConfig" to rename it automatically.`
+    )
+  }
+}
+
+/**
+ * 把旧布局名 `__layout__` 与根 `__root__` 重命名为 `+layout`
+ * @description 仅在 `migrateConfig` 开启时执行；必须在组件过滤与配置配对之前调用，
+ *              否则后续步骤仍会引用旧路径。`dry-run` 只打印计划、不落盘。
+ *              `keepRoot: true` 时 `__root__` 是有意保留的普通路由，跳过重命名。
+ *              目标文件已存在时直接报错：同目录不允许两个布局。
+ * @returns 实际重命名的文件数量（dry-run 始终为 0）
+ */
+async function migrateLegacyLayoutFiles(
+  ctx: SharedScanContext,
+  pagesDir: string,
+  files: readonly string[],
+  dryRun: boolean
+): Promise<number> {
+  const resolvedPagesDir = path.resolve(pagesDir)
+  const legacyFiles = files.filter(file => {
+    const fileName = path.basename(file)
+    if (isLegacyLayoutFileName(fileName)) return true
+    // 只有 pages 根目录的 `__root__` 才算根布局；子目录里的同名文件是普通页面
+    return (
+      !ctx.keepRoot &&
+      path.dirname(path.resolve(file)) === resolvedPagesDir &&
+      fileName.split('.')[0] === '__root__'
+    )
+  })
+  if (legacyFiles.length === 0) return 0
+
+  const existing = new Set(files)
+  const plans = legacyFiles.map(from => ({
+    from,
+    to: path.join(
+      path.dirname(from),
+      path.basename(from).replace(/^(__layout__|__root__)/, '+layout')
+    )
+  }))
+
+  // 先整体校验再落盘，避免改到一半才发现冲突
+  for (const { from, to } of plans) {
+    if (existing.has(to) || fs.existsSync(to)) {
+      throw new Error(
+        `Cannot rename "${getRelativeProjectPath(from, ctx.projectRoot)}" to ` +
+          `"${getRelativeProjectPath(to, ctx.projectRoot)}": both files exist. ` +
+          `Each directory can contain at most one layout — remove one of them.`
+      )
+    }
+  }
+
+  info(
+    `${dryRun ? '[dry-run] Would rename' : 'Renamed'} ${plans.length} legacy layout file(s) to "+layout":`
+  )
+  plans.forEach(({ from, to }, index) => {
+    info(
+      `  [${index + 1}/${plans.length}] ${getRelativeProjectPath(from, ctx.projectRoot)} -> ${getRelativeProjectPath(to, ctx.projectRoot)}`
+    )
+  })
+  if (dryRun) {
+    info('  (dry run: no files were renamed)')
+    return 0
+  }
+
+  for (const { from, to } of plans) {
+    await fs.promises.rename(from, to)
+    // 旧路径的增量缓存与组件名缓存必须一并清掉，否则新布局可能被分配 `_1` 后缀
+    ctx.fileModTimes.delete(from)
+    clearConfigFileCache(ctx, getRelativeProjectPath(from, ctx.projectRoot))
+    removeComponentFromCache(ctx, from)
+    invalidateFileCache(from)
+    ctx.changedFiles?.add(to)
+  }
+  return plans.length
+}
+
+/**
+ * 独立配置文件 `*.config.*` 的一次性提示
+ * @description 独立配置仍是受支持路径，但计划在 1.0 移除；每个文件只提示一次，
+ *              watch / HMR 不刷屏。已被 `migrateConfig` 删除的文件不会出现在入参里。
+ */
+function warnStandaloneConfigFiles(
+  ctx: SharedScanContext,
+  configFiles: readonly string[]
+): void {
+  const warned = (ctx.warnedStandaloneConfigFiles ??= new Set<string>())
+  for (const filePath of configFiles) {
+    if (warned.has(filePath)) continue
+    warned.add(filePath)
+    warn(
+      `"${getRelativeProjectPath(filePath, ctx.projectRoot)}" is a standalone page config file. ` +
+        `Standalone config files will be removed in 1.0 — prefer an inline "routeConfig" export in the page, ` +
+        `or enable "migrateConfig" to migrate automatically.`
+    )
+  }
+}
+
+/**
  * 单次目录遍历，同时收集组件和配置文件。
  */
 export async function scanAllFiles(
@@ -1058,10 +1194,32 @@ export async function scanAllFiles(
   // 单次遍历同时收集
   // 注意：configFiles 必须在 componentFiles 之前检查，因为 .config.tsx 的扩展名
   // 与组件扩展名 .tsx 重叠，globMulti 仅将文件归入首个匹配的组
-  const { configFiles, componentFiles } = await globMulti(pageDir, {
+  let { configFiles, componentFiles } = await globMulti(pageDir, {
     configFiles: configExts,
     componentFiles: componentExts
   })
+
+  // 迁移旧布局名：必须先于组件过滤与配置配对，否则后续步骤仍引用旧路径
+  if (ctx.migrateConfig) {
+    const renamed = await migrateLegacyLayoutFiles(
+      ctx,
+      pageDir,
+      [...configFiles, ...componentFiles],
+      ctx.migrateConfig.dryRun
+    )
+    if (renamed > 0) {
+      // 重命名后重新 glob，直接拿到新路径（比手工映射更不容易漏）
+      const rescanned = await globMulti(pageDir, {
+        configFiles: configExts,
+        componentFiles: componentExts
+      })
+      configFiles = rescanned.configFiles
+      componentFiles = rescanned.componentFiles
+    }
+  }
+
+  // 旧布局名弃用提示（迁移后不应再有旧名；dry-run 会保留旧名并继续提示）
+  warnLegacyLayoutFiles(ctx, [...componentFiles, ...configFiles])
 
   // 对组件文件应用用户自定义过滤或 hasDefaultExport 预检
   let filteredComponentFiles = componentFiles
@@ -1096,6 +1254,9 @@ export async function scanAllFiles(
       )
     }
   }
+
+  // 独立配置文件的一次性提示：本轮已被迁移删除的文件不再提示
+  warnStandaloneConfigFiles(ctx, usableConfigFiles)
 
   // 处理组件文件
   const pagesComponent: Record<string, string> = {}

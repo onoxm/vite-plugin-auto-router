@@ -33,12 +33,12 @@ If you really need pages under a directory named `test` / `build`, rename it (e.
 
 ## Special pages
 
-| File                | Result                                                                                                              |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `home`              | Path automatically converted to `/`, used as the home route (`keepHome` disables this conversion)                   |
-| `404` / `notfound`  | Path automatically converted to the 404 route (React: `/*`, Vue: `/:pathMatch(.*)*`)                                |
-| `__root__`          | Acts as the root route container wrapping all other routes. **Deprecated**; superseded by a root-level `__layout__` |
-| `__layout__` (root) | Becomes the root container and replaces `__root__`; the two **cannot coexist** — having both throws                 |
+| File               | Result                                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `home`             | Path automatically converted to `/`, used as the home route (`keepHome` disables this conversion)                |
+| `404` / `notfound` | Path automatically converted to the 404 route (React: `/*`, Vue: `/:pathMatch(.*)*`)                             |
+| `__root__`         | Acts as the root route container wrapping all other routes. **Deprecated**; superseded by a root-level `+layout` |
+| `+layout` (root)   | Becomes the root container and replaces `__root__`; the two **cannot coexist** — having both throws              |
 
 About the 404 page:
 
@@ -47,6 +47,10 @@ About the 404 page:
 - A 404 / notfound page is **not allowed** inside a route group directory; see [Route Groups](/en/guide/route-groups).
 
 ## Inline page config (`routeConfig`)
+
+::: warning Standalone `*.config.*` files are planned for removal in 1.0
+They still work and behave exactly as before, but the build prints one notice per file. Prefer switching to an inline `routeConfig` export, or enable [`migrateConfig`](/en/reference/options#migrateconfig) to migrate automatically.
+:::
 
 Instead of a separate `*.config.*` file, a page component can export a `routeConfig` object directly. The feature is **off by default**; enable it through the plugin option:
 
@@ -166,7 +170,7 @@ Config files may use `export default {...}` / `export default defineConfig({...}
 import { defineConfig } from 'virtual:onoxm-auto-router/vue'
 export default defineConfig({ name: 'a' })
 
-// after: a/__layout__.vue
+// after: a/+layout.vue
 import type { RouteConfig } from 'virtual:onoxm-auto-router/vue'
 export const routeConfig: RouteConfig = { name: 'a' }
 ```
@@ -202,7 +206,7 @@ Fields the plugin consumes are validated:
 src/
 ├── pages/
 │   ├── index.tsx
-│   ├── __root__.tsx        # deprecated, prefer __layout__.tsx
+│   ├── __root__.tsx        # deprecated, prefer +layout.tsx
 │   ├── 404.tsx
 │   └── user/
 │       ├── index.tsx

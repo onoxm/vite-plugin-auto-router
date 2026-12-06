@@ -184,6 +184,7 @@ export async function generateRoutes({
     targetPath: routesPath,
     isTs,
     configPattern,
+    keepRoot,
     routeConfigName,
     migrateConfig:
       normalizeMigrateConfig(migrateConfig, configPattern) ?? undefined,

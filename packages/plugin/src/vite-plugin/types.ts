@@ -30,8 +30,8 @@ export interface OnoVitePluginOptionsBase {
    * Keep the `__root__` page as a literal route instead of using it as the
    * root layout that wraps all other routes.
    * @default false
-   * @deprecated The `__root__` page is superseded by a root-level `__layout__`
-   * file (`pages/__layout__.tsx` / `pages/__layout__.vue`), which becomes the
+   * @deprecated The `__root__` page is superseded by a root-level `+layout`
+   * file (`pages/+layout.tsx` / `pages/+layout.vue`), which becomes the
    * root container. `__root__` and `keepRoot` are planned for removal after 0.12.0.
    */
   keepRoot?: boolean
@@ -53,7 +53,7 @@ export interface OnoVitePluginOptionsBase {
    *
    * - `false` / `undefined`: disabled — page files are never parsed for config
    * - `true`: enabled, using the default export name `routeConfig`
-   * - `string`: enabled, using that export name (pages and `__layout__` share it)
+   * - `string`: enabled, using that export name (pages and `+layout` share it)
    *
    * The export shape must match a `*.config.*` default export: an object literal,
    * `defineConfig({...})`, or an arrow/function returning an object. If a page
@@ -73,7 +73,9 @@ export interface OnoVitePluginOptionsBase {
    * with the page. Skipped files are left untouched.
    *
    * Requires `routeConfig` to be enabled. Runs on both dev and build, and writes
-   * the changes to disk.
+   * the changes to disk. Legacy layout files (`__layout__.*`) and the pages-root
+   * `__root__.*` are also renamed to `+layout.*` as part of the migration
+   * (`__root__` is skipped when `keepRoot: true`).
    *
    * Set to `true` / `'dry-run'` to use the main `configPattern`; pass an object
    * (`{ configPattern, dryRun }`) to scan a different pattern and/or preview

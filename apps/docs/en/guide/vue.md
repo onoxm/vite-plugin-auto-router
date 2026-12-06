@@ -67,7 +67,7 @@ The identification rules differ from React: every direct child component is a pa
 | 404 path            | `/*`                                           | `/:pathMatch(.*)*`                                                 |
 | Index child route   | `{ index: true }`, no `path`                   | `{ path: '' }`                                                     |
 | Page config base    | `RouteObject` (`Component` and others removed) | `RouteRecordRaw` (`component`, `children` removed)                 |
-| Group layouts       | Supported; emits a pathless layout route       | **Not supported**; `__layout__` in a pure group directory throws   |
+| Group layouts       | Supported; emits a pathless layout route       | **Not supported**; `+layout` in a pure group directory throws      |
 | Default config file | `*.config.{js,ts,jsx,tsx}`                     | Same default; the community commonly overrides it with `*.meta.ts` |
 
 Example output:

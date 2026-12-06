@@ -20,7 +20,7 @@ On top of that they add:
 
 | Option    | Type                 | Default     | Description                                                                                           |
 | --------- | -------------------- | ----------- | ----------------------------------------------------------------------------------------------------- |
-| `type`    | `'single' \| 'wrap'` | `'single'`  | Route type. **Deprecated** — use `__layout__`                                                         |
+| `type`    | `'single' \| 'wrap'` | `'single'`  | Route type. **Deprecated** — use `+layout`                                                            |
 | `path`    | `string`             | `undefined` | Route path, supports the `[currentPath]` placeholder; **must not be an empty string**                 |
 | `asIndex` | `boolean`            | `undefined` | Push this leaf page down into an index child route under its own path                                 |
 | `name`    | `string`             | `undefined` | Unique route name; defaults to the resolved path, must be a non-empty string unique across all routes |
@@ -38,7 +38,7 @@ Default. The page component is generated as a standalone route.
 
 ### `wrap` (deprecated)
 
-The page component acts as a parent route container wrapping the child routes beneath it. **New code should use [`__layout__`](/en/guide/layouts)** — it preserves the index layer and lets the shell and the page live in two files.
+The page component acts as a parent route container wrapping the child routes beneath it. **New code should use [`+layout`](/en/guide/layouts)** — it preserves the index layer and lets the shell and the page live in two files.
 
 `type: 'wrap'` behaves unchanged in 0.11.x–0.12.x (no warning, no behavior change) and is planned for removal after 0.12.0.
 
@@ -60,7 +60,7 @@ export default defineConfig({
 ```
 
 ::: danger An empty `path` throws
-An empty string expresses no intent — a route path is always derived from the directory (a group directory has no segment at all), so an empty string in a config would be dropped by downstream truthiness checks anyway. The plugin therefore **throws and names the file** (page configs and `__layout__.config.*` alike).
+An empty string expresses no intent — a route path is always derived from the directory (a group directory has no segment at all), so an empty string in a config would be dropped by downstream truthiness checks anyway. The plugin therefore **throws and names the file** (page configs and `+layout.config.*` alike).
 
 - To express "occupies no URL segment": use [route groups](/en/guide/route-groups);
 - To make a page match its own path exactly: [`asIndex: true`](#asindex);
@@ -95,7 +95,7 @@ The generated output expresses the index child route following each framework's 
 A few notes:
 
 - **Only meaningful for leaf pages**: a page that really has child routes is split anyway, so `asIndex` changes nothing there; `false` is the same as leaving it unset.
-- **Writing it in the wrong place throws**: setting it in a `__layout__.config.*` layout config, or together with `type: 'wrap'`, raises an error — layouts and wrap pages are shells themselves, so "push myself down into an index child route" does not exist.
+- **Writing it in the wrong place throws**: setting it in a `+layout.config.*` layout config, or together with `type: 'wrap'`, raises an error — layouts and wrap pages are shells themselves, so "push myself down into an index child route" does not exist.
 - You **cannot** write `index` directly in a React page config: `index` is a react-router output field, not a config entry; use `asIndex` to express the same intent.
 
 ## `name`

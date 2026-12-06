@@ -66,7 +66,7 @@ export interface RouteObject {
   groupChain?: string[]
   /**
    * 逐层布局链
-   * @description 覆盖该路由的 `__layout__` 列表，**由外到内**（`dir === ''` 表示 pages
+   * @description 覆盖该路由的 `+layout` 列表，**由外到内**（`dir === ''` 表示 pages
    *              根布局，排首位）。布局不占 URL 段、也不生成独立路由，仅在容器构造
    *              阶段用来给目录节点挂 `element` 与布局配置。与 `groupChain` 一样属于
    *              内部元数据，不得进入生成产物。
@@ -81,7 +81,7 @@ export interface RouteObject {
   layoutFiles?: string[]
   /**
    * 目录容器标记
-   * @description 由 `__layout__` 织入的目录节点带此标记：它的 `element`/`component`
+   * @description 由 `+layout` 织入的目录节点带此标记：它的 `element`/`component`
    *              是**布局组件**，必须留在节点自身，不能像普通页面那样下推到 index 子路由
    *              （否则布局会变成 index 页的 element，外壳失效）。与 `groupChain` 一样
    *              属于内部元数据，下发模板前剥离。
@@ -92,7 +92,7 @@ export interface RouteObject {
 }
 
 /**
- * 布局描述：一个 `__layout__` 文件转成的「目录容器信息」
+ * 布局描述：一个 `+layout` 文件转成的「目录容器信息」
  * @description 阶段 1 只负责识别与配对 —— 布局文件本身**不产出路由**，而是转成此描述
  *              并由 `createBaseRoutes` 挂到同目录（及更深目录）的路由 `layoutChain` 上。
  */
@@ -364,7 +364,7 @@ export const createBaseRoutes = (
     )
 
     // 逐层布局按**物理目录**的祖先链由外到内取（根布局 `dir === ''` 自然排首位）：
-    // 分组段在此保留，`(detail)/__layout__` 只作用于 `(detail)` 目录下的文件
+    // 分组段在此保留，`(detail)/+layout` 只作用于 `(detail)` 目录下的文件
     const layoutChain = getAncestorDirs(
       getRawDirFromConfig(configPath, `/${pagesDir}`)
     )
@@ -398,7 +398,7 @@ export const createBaseRoutes = (
   // 该选项下 `__root__` 已降级为普通路由，与根布局不构成冲突
   if (layoutMap.has('') && result.some(route => route.isRoot)) {
     throw new Error(
-      `A root layout cannot coexist with "__root__": both would act as the root container. Remove "${pagesDir}/__layout__" or "${pagesDir}/__root__", or set keepRoot: true to keep "__root__" as a plain route.`
+      `A root layout cannot coexist with "__root__": both would act as the root container. Remove "${pagesDir}/+layout" or "${pagesDir}/__root__", or set keepRoot: true to keep "__root__" as a plain route.`
     )
   }
 
@@ -406,7 +406,7 @@ export const createBaseRoutes = (
 }
 
 // ============================================================================
-// 织入布局（`__layout__` → 目录容器）
+// 织入布局（`+layout` → 目录容器）
 // ============================================================================
 
 /**
@@ -651,18 +651,18 @@ const assertNoRootPathlessContainer = (
 
   const group = (offender.groupChain ?? []).map(name => `(${name})`).join('/')
   throw new Error(
-    `A "__layout__" inside the route group "${group}" is not supported for Vue: ` +
+    `A "+layout" inside the route group "${group}" is not supported for Vue: ` +
       `vue-router requires a path on every record, and a pathless container resolves ` +
       `to "/" and shadows the home route. Since the group occupies no URL segment, ` +
       `there is no parent route to nest it under. Give this layout config an explicit ` +
       `path (it will then occupy a segment), or move the shell into a real directory ` +
-      `(e.g. "user/__layout__.vue"). React projects are unaffected — pathless layout ` +
+      `(e.g. "user/+layout.vue"). React projects are unaffected — pathless layout ` +
       `routes claim no URL there.`
   )
 }
 
 /**
- * 归拢分组目录（不占段）的 `__layout__` 容器
+ * 归拢分组目录（不占段）的 `+layout` 容器
  * @description 整个管道（`applyLayouts` → 建树 → 格式化）之后执行：分组段已剥、树已成形，
  *              此时才能按 `layoutChain` 把分散的节点收进不占段容器。
  *              整棵树没有分组布局时**原样返回同一引用**，保证既有产物逐字节不变。

@@ -33,7 +33,7 @@ it('实际生成 vue-test 的路由代码验证', async () => {
     //   故 demo 里只演示「分组 + 页面」，布局演示留在有段的目录）
     expect(content).toContain('path: "/pricing"')
 
-    // 目录级布局 `__layout__`：容器承载布局组件与布局配置（name 落在容器上），
+    // 目录级布局 `+layout`：容器承载布局组件与布局配置（name 落在容器上），
     // index 层保留（空 path 的默认子路由）—— 与 `type: 'wrap'` 不同（a 视图已实迁）
     expect(content).toContain('component: AppsVueTestViewsALayout')
     expect(content).toMatch(/path: "",\s*component: AppsVueTestViewsA\b/)

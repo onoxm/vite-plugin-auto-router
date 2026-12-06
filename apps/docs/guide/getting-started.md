@@ -134,5 +134,5 @@ export const router = createRouter({
 
 - [页面与目录](/guide/pages)：页面判定规则、特殊页面、被忽略的目录
 - [路由分组](/guide/route-groups)：用 `(group)` 组织页面而不影响路径
-- [目录布局](/guide/layouts)：用 `__layout__` 包裹子树
+- [目录布局](/guide/layouts)：用 `+layout` 包裹子树
 - [类型安全导航](/guide/typed-navigation)：开启路径与参数补全

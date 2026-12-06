@@ -28,12 +28,12 @@ Group membership is internal metadata: `log.tree` appends `[group: marketing]` t
 
 ## Layouts in groups
 
-A group directory can also hold a `__layout__`. The layout becomes a container for the group's subtree but does not occupy a URL segment — React emits a **pathless layout route** (a route object without a `path` key). To give it a URL segment, write an explicit `path` in the layout config (the escape hatch).
+A group directory can also hold a `+layout`. The layout becomes a container for the group's subtree but does not occupy a URL segment — React emits a **pathless layout route** (a route object without a `path` key). To give it a URL segment, write an explicit `path` in the layout config (the escape hatch).
 
 ::: warning Vue does not support group layouts
 vue-router requires a `path` on every record; a pathless container can only be written as `path: ''`, and a **top-level** `''` is normalized to `/` and shadows the home route (the shell renders, but its default child does not). A group itself contributes no real directory segment, so the container necessarily ends up at the top level with no parent route to nest it under — the plugin therefore **throws**.
 
-Alternative: put the layout in a real directory (e.g. `user/__layout__.vue`), or write an explicit `path` in the group layout config (it will then occupy a URL segment). React is unaffected — a pathless layout occupies no URL.
+Alternative: put the layout in a real directory (e.g. `user/+layout.vue`), or write an explicit `path` in the group layout config (it will then occupy a URL segment). React is unaffected — a pathless layout occupies no URL.
 :::
 
 See [Directory Layouts](/en/guide/layouts) for details.

@@ -19,6 +19,7 @@ import {
   isGroupSegment,
   isLayoutFileName,
   isLayoutPath,
+  isLegacyLayoutFileName,
   normalizePath,
   stripGroupSegments
 } from '../../../plugin/src/core/route-paths'
@@ -1009,6 +1010,32 @@ describe('core/routes', () => {
       )
     })
 
+    it('同目录 +layout 织成容器（规范名）', () => {
+      const base = makeBase(
+        {
+          '/order/+layout.tsx': 'element(./order/+layout)',
+          '/order/index.ts': 'element(./order/index)'
+        },
+        {
+          '/order/+layout.config.ts': { title: 'OrderLayout' },
+          '/order/index.config.ts': {}
+        }
+      )
+      const routes = applyLayouts(base, reactAdapter as FrameworkConfig)
+
+      const order = routes.find(r => r.path === '/order')!
+      expect(order.isLayout).toBe(true)
+      expect(order.element).toBe('element(./order/+layout)')
+      expect(order.title).toBe('OrderLayout')
+      expect(order.children).toEqual([
+        {
+          index: true,
+          element: 'element(./order/index)',
+          layoutFiles: ['order/+layout.tsx']
+        }
+      ])
+    })
+
     it('Vue 的 index 子路由用空 path 表达（indexKey/indexValue 差异）', () => {
       const base = makeBase(
         {
@@ -1118,7 +1145,7 @@ describe('core/routes', () => {
     })
   })
 
-  describe('__layout__ 校验', () => {
+  describe('布局校验（+layout / 旧名 __layout__）', () => {
     const build = (
       components: Record<string, string>,
       configs: Record<string, PageConfigBase>,
@@ -1157,6 +1184,27 @@ describe('core/routes', () => {
       // 报错要能定位到具体文件，否则用户不知道删哪一个
       expect(run).toThrow(/\/order\/__layout__\.tsx/)
       expect(run).toThrow(/\/order\/__layout__\/index\.ts/)
+    })
+
+    it('同一目录同时存在 +layout 与旧名 __layout__ 时报错', () => {
+      const run = () =>
+        build(
+          {
+            '/order/+layout.tsx': 'element(./order/+layout)',
+            '/order/__layout__.tsx': 'element(./order/__layout__)'
+          },
+          {
+            '/order/+layout.config.ts': {},
+            '/order/__layout__.config.ts': {}
+          }
+        )
+
+      expect(run).toThrow(
+        /Multiple layout files resolve to the same directory "\/order"/
+      )
+      // 报错要同时列出两个来源，用户才知道该删哪个
+      expect(run).toThrow(/\/order\/\+layout\.tsx/)
+      expect(run).toThrow(/\/order\/__layout__\.tsx/)
     })
 
     it('布局配置里写 type 直接报错（single 与 wrap 都不允许）', () => {
@@ -1607,23 +1655,39 @@ describe('core/routes', () => {
     })
   })
 
-  describe('__layout__ 路径工具', () => {
-    it('isLayoutFileName 以首个 . 之前的部分整名比对', () => {
+  describe('布局路径工具（规范名 `+layout`，旧名 `__layout__`）', () => {
+    it('isLayoutFileName 同时识别 +layout 与旧名 __layout__', () => {
+      expect(isLayoutFileName('+layout.tsx')).toBe(true)
+      expect(isLayoutFileName('+layout.config.ts')).toBe(true)
+      expect(isLayoutFileName('+layout.vue')).toBe(true)
       expect(isLayoutFileName('__layout__.tsx')).toBe(true)
       expect(isLayoutFileName('__layout__.config.ts')).toBe(true)
       expect(isLayoutFileName('__layout__.vue')).toBe(true)
+      expect(isLayoutFileName('my.+layout.tsx')).toBe(false)
       expect(isLayoutFileName('my.__layout__.tsx')).toBe(false)
       expect(isLayoutFileName('layout.tsx')).toBe(false)
     })
 
+    it('isLegacyLayoutFileName 只认旧名 `__layout__`', () => {
+      expect(isLegacyLayoutFileName('__layout__.tsx')).toBe(true)
+      expect(isLegacyLayoutFileName('__layout__.config.ts')).toBe(true)
+      expect(isLegacyLayoutFileName('+layout.tsx')).toBe(false)
+      expect(isLegacyLayoutFileName('my.__layout__.tsx')).toBe(false)
+    })
+
     it('isLayoutPath 只看最后一段', () => {
+      expect(isLayoutPath('/+layout')).toBe(true)
+      expect(isLayoutPath('/order/(detail)/+layout')).toBe(true)
       expect(isLayoutPath('/__layout__')).toBe(true)
       expect(isLayoutPath('/order/(detail)/__layout__')).toBe(true)
-      expect(isLayoutPath('/order/__layout__/x')).toBe(false)
+      expect(isLayoutPath('/order/+layout/x')).toBe(false)
       expect(isLayoutPath('/')).toBe(false)
     })
 
-    it('getLayoutDir 去掉末尾 __layout__ 段，保留分组段', () => {
+    it('getLayoutDir 去掉末尾布局段，保留分组段', () => {
+      expect(getLayoutDir('/+layout')).toBe('')
+      expect(getLayoutDir('/order/+layout')).toBe('/order')
+      expect(getLayoutDir('/(marketing)/+layout')).toBe('/(marketing)')
       expect(getLayoutDir('/__layout__')).toBe('')
       expect(getLayoutDir('/order/__layout__')).toBe('/order')
       expect(getLayoutDir('/(marketing)/__layout__')).toBe('/(marketing)')
