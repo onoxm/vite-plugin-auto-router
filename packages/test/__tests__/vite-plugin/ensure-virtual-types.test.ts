@@ -49,14 +49,41 @@ describe('ensureVirtualModuleTypes', () => {
     expect(fs.existsSync(path.join(projectRoot, 'src'))).toBe(false)
   })
 
-  it('appends the types reference to existing env content', () => {
+  it('prepends the types reference to existing env content', () => {
     const existing = '/// <reference types="vite/client" />\n'
     fs.mkdirSync(path.dirname(srcViteEnv()), { recursive: true })
     fs.writeFileSync(srcViteEnv(), existing, 'utf-8')
 
     ensureVirtualModuleTypes(projectRoot)
 
-    expect(read(srcViteEnv())).toBe(`${existing}\n${TYPES_REFERENCE}\n`)
+    expect(read(srcViteEnv())).toBe(`${TYPES_REFERENCE}\n${existing}`)
+  })
+
+  it('writes the types reference before existing declarations', () => {
+    const existing =
+      '/// <reference types="vite/client" />\n\ndeclare module \'virtual:uno.css\'\n'
+    fs.mkdirSync(path.dirname(srcViteEnv()), { recursive: true })
+    fs.writeFileSync(srcViteEnv(), existing, 'utf-8')
+
+    ensureVirtualModuleTypes(projectRoot)
+
+    // 三斜线指令前面不能有语句，否则会被 TS 当成普通注释
+    expect(read(srcViteEnv())).toBe(`${TYPES_REFERENCE}\n${existing}`)
+  })
+
+  it('moves an already present reference to the head when it sits after a statement', () => {
+    fs.mkdirSync(path.dirname(srcViteEnv()), { recursive: true })
+    fs.writeFileSync(
+      srcViteEnv(),
+      `/// <reference types="vite/client" />\n\ndeclare module 'virtual:uno.css'\n\n${TYPES_REFERENCE}\n`,
+      'utf-8'
+    )
+
+    ensureVirtualModuleTypes(projectRoot)
+
+    expect(read(srcViteEnv())).toBe(
+      `${TYPES_REFERENCE}\n/// <reference types="vite/client" />\n\ndeclare module 'virtual:uno.css'\n\n`
+    )
   })
 
   it('is idempotent', () => {
@@ -74,7 +101,7 @@ describe('ensureVirtualModuleTypes', () => {
     ensureVirtualModuleTypes(projectRoot)
 
     expect(fs.existsSync(srcViteEnv())).toBe(false)
-    expect(read(rootViteEnv())).toBe(`/// root env\n\n${TYPES_REFERENCE}\n`)
+    expect(read(rootViteEnv())).toBe(`${TYPES_REFERENCE}\n/// root env\n`)
   })
 
   it('prefers src/vite-env.d.ts over root when both exist', () => {
@@ -84,7 +111,7 @@ describe('ensureVirtualModuleTypes', () => {
 
     ensureVirtualModuleTypes(projectRoot)
 
-    expect(read(srcViteEnv())).toBe(`/// src env\n\n${TYPES_REFERENCE}\n`)
+    expect(read(srcViteEnv())).toBe(`${TYPES_REFERENCE}\n/// src env\n`)
     expect(read(rootViteEnv())).toBe('/// root env\n')
   })
 })
@@ -144,7 +171,7 @@ describe('resolveTypesDir', () => {
     ensureVirtualModuleTypes(projectRoot, { pagesDir: 'src/renderer/pages' })
 
     expect(fs.readFileSync(rendererEnv, 'utf-8')).toBe(
-      `/// renderer\n\n${TYPES_REFERENCE}\n`
+      `${TYPES_REFERENCE}\n/// renderer\n`
     )
     expect(fs.readFileSync(srcEnv, 'utf-8')).toBe('/// src\n')
     expect(

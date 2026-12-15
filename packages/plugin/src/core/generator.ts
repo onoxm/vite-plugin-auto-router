@@ -29,12 +29,8 @@ import {
   type RouteObject
 } from './routes-builder'
 import { getRoutesCache } from './routes-cache'
-import type {
-  CachedRoute,
-  ConfigImport,
-  PageConfigBase,
-  SharedScanContext
-} from './scanner'
+import type { CachedRoute, ConfigImport, PageConfigBase } from './contracts'
+import type { SharedScanContext } from './scanner-context'
 import { scanAllFiles } from './scanner'
 // replacePaths 直引真实归属模块：routes-builder 的转发层已删除（见其文件头注释）
 import { replacePaths, stripInternalFields } from './route-transforms'
@@ -148,11 +144,14 @@ export async function generateRoutes({
   const componentNames = cache.componentNames
   const cachedFunctions = cache.cachedFunctions
   const cachedConfigImports = cache.cachedConfigImports
-  const configImportOwners = cache.configImportOwners
+  const configImportOwners = (cache.configImportOwners ??= new Map())
   const cachedTopLevelDefs = cache.cachedTopLevelDefs
   const fileModTimes = cache.fileModTimes
-  const warnedRouteConfigFiles = cache.warnedRouteConfigFiles
-  const warnedMigrationFiles = cache.warnedMigrationFiles
+  const warnedRouteConfigFiles = (cache.warnedRouteConfigFiles ??= new Set())
+  const warnedMigrationFiles = (cache.warnedMigrationFiles ??= new Set())
+  const warnedLegacyLayoutFiles = (cache.warnedLegacyLayoutFiles ??= new Set())
+  const warnedStandaloneConfigFiles = (cache.warnedStandaloneConfigFiles ??=
+    new Set())
   const routeConfigModules = cache.routeConfigModules
 
   if (!incremental) {
@@ -166,6 +165,8 @@ export async function generateRoutes({
     cache.cachedConfigs.clear()
     warnedRouteConfigFiles.clear()
     warnedMigrationFiles.clear()
+    warnedLegacyLayoutFiles.clear()
+    warnedStandaloneConfigFiles.clear()
     routeConfigModules.clear()
   }
 
@@ -201,6 +202,8 @@ export async function generateRoutes({
     cachedConfigs: cache.cachedConfigs,
     warnedRouteConfigFiles,
     warnedMigrationFiles,
+    warnedLegacyLayoutFiles,
+    warnedStandaloneConfigFiles,
     routeConfigModules,
     incremental,
     changedFiles: incremental

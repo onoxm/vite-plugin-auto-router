@@ -8,7 +8,8 @@
  *              路由树构建与格式化逻辑在 ./route-tree.ts 中。
  */
 
-import { extractIdentifier, replaceBracketsWithColon } from '../utils'
+import { extractIdentifier } from '../utils'
+import { replaceBracketsWithColon } from './helpers'
 import {
   extractGroupChain,
   formatPageModule,
@@ -29,7 +30,9 @@ import {
   handleRootRoute,
   processRoutes
 } from './route-tree'
-import type { PageConfigBase } from './scanner'
+import type { FrameworkConfig, PageConfigBase } from './contracts'
+
+export type { FrameworkConfig, PageConfigBase } from './contracts'
 
 // 注：路径工具（route-paths）、转换函数（route-transforms）与路由树构建（route-tree）
 // 已拆分为独立文件，**不再从本文件转发**。这层 re-export 在生产代码里只有 `replacePaths`
@@ -105,29 +108,6 @@ export interface RouteLayout {
   compPath: string
   /** 布局配置文件的属性（`type` 由校验阶段拦截，不在此处过滤） */
   config: PageConfigBase
-}
-
-export interface FrameworkConfig {
-  componentKey: string
-  /**
-   * 组件扩展名，按 TS / JS 分别给出
-   * @description 取代原先 `string[]` 的「索引 0 是 ts、1 是 js」隐式契约 ——
-   *              后者靠位置约定维护，Vue 只有 `.vue` 一个元素时还要靠
-   *              `?? componentExts[0]` 兜底，顺序一旦改动就会静默取错扩展名。
-   */
-  componentExts: { ts: string; js: string }
-  notFoundPath: string
-  indexKey: string
-  indexValue: string | boolean
-  normalizedIndexExts: string[]
-  checkComponentExists?: boolean
-  /**
-   * 不占 URL 段的布局容器自身的 `path` 取值
-   * @description React Router 用「没有 path 的 layout route」表达不占段容器，故 React 不给；
-   *              vue-router 的 RouteRecordRaw 要求 path 必填，只能写空串。
-   *              两种写法表达同一件事，差异在此登记，不在织入逻辑里分叉。
-   */
-  pathlessLayoutPath?: string
 }
 
 // ============================================================================

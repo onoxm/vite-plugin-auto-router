@@ -1,3 +1,9 @@
+<script>
+  export const routeConfig = {
+    path: '[currentPath]a'
+  }
+</script>
+
 <template>
   <div>this is a/b layout</div>
 

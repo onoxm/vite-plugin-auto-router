@@ -16,6 +16,7 @@ import {
   getLayoutDir,
   getRawDirFromConfig,
   getRawPathFromConfig,
+  findPairedComponentPath,
   isGroupSegment,
   isLayoutFileName,
   isLayoutPath,
@@ -280,6 +281,53 @@ describe('core/routes', () => {
           '.config.'
         )
       ).toThrow(/expected path ending with/)
+    })
+  })
+
+  describe('findPairedComponentPath function', () => {
+    it('should strip config suffix and try component extensions in order', () => {
+      const existing = new Set(['/pages/about.tsx'])
+      expect(
+        findPairedComponentPath(
+          '/pages/about.config.ts',
+          ['.config.ts'],
+          ['.jsx', '.tsx'],
+          candidate => existing.has(candidate)
+        )
+      ).toBe('/pages/about.tsx')
+    })
+
+    it('should support index config files', () => {
+      expect(
+        findPairedComponentPath(
+          '/pages/user/index.config.ts',
+          ['.config.ts'],
+          ['.jsx'],
+          () => true
+        )
+      ).toBe('/pages/user/index.jsx')
+    })
+
+    it('should return null when the config suffix does not match', () => {
+      expect(
+        findPairedComponentPath(
+          '/pages/about.meta.ts',
+          ['.config.ts'],
+          ['.tsx'],
+          () => true
+        )
+      ).toBeNull()
+    })
+
+    it('should return null when no component candidate exists', () => {
+      expect(
+        findPairedComponentPath(
+          '/pages/about.config.ts',
+          ['.config.ts'],
+          ['.tsx', '.jsx'],
+          () => false
+        )
+      ).toBeNull()
     })
   })
 

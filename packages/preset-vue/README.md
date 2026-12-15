@@ -22,7 +22,7 @@ English | [中文](https://onoxm.github.io/vite-plugin-auto-router/guide/typed-n
 npm install -D @onoxm/auto-router-preset-vue
 ```
 
-Requires `@onoxm/vite-plugin-auto-router@>=0.12.0` and `vue-router@>=4.4.0` (typed routes landed in 4.4).
+Requires `@onoxm/vite-plugin-auto-router@>=0.13.2` and `vue-router@>=4.4.0` (typed routes landed in 4.4).
 
 ## 🔧 Register
 

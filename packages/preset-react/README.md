@@ -22,7 +22,7 @@ English | [中文](https://onoxm.github.io/vite-plugin-auto-router/guide/typed-n
 npm install -D @onoxm/auto-router-preset-react
 ```
 
-Requires `@onoxm/vite-plugin-auto-router@>=0.12.0` and React Router v7.
+Requires `@onoxm/vite-plugin-auto-router@>=0.13.2` and React Router v7.
 
 ## 🔧 Register
 

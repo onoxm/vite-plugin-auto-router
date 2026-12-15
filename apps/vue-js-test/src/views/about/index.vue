@@ -1,3 +1,9 @@
+<script>
+  export const routeConfig = {
+    path: '/about1'
+  }
+</script>
+
 <script setup></script>
 
 <template>

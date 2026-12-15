@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minifyFunctionSource } from '../../../plugin/src/utils/minify-function'
+import { minifyFunctionSource } from '../../../plugin/src/parser/minify-function'
 
 describe('minifyFunctionSource 完整流程测试', () => {
   it('模拟真实场景：从配置文件解析出的 action 函数', () => {

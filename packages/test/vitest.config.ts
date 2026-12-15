@@ -5,6 +5,14 @@ const resolvePath = (filePath: string) =>
   fileURLToPath(new URL(filePath, import.meta.url))
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      // preset 源码从主包 Node 侧入口取渲染 helper；测试直接跑源码，不依赖 dist
+      '@onoxm/vite-plugin-auto-router/preset-render': resolvePath(
+        '../plugin/src/preset-render.ts'
+      )
+    }
+  },
   test: {
     include: ['__tests__/**/*.test.ts'],
     environment: 'node',

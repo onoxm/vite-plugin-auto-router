@@ -1,5 +1,13 @@
 # @onoxm/auto-router-preset-react
 
+## 0.2.1
+
+### Patch Changes
+
+- 新增 `@onoxm/vite-plugin-auto-router/preset-render` 子路径，导出 React / Vue 增强包共用的类型生成件渲染函数（`resolveTypesPath`、`renderRouteRegistry`、`renderParams` 等）。两个增强包改为复用该入口，生成件内容与之前逐字节一致；主包 peer 依赖下限同步提升到 `>=0.13.2`。
+- Updated dependencies
+  - @onoxm/vite-plugin-auto-router@0.13.2
+
 ## 0.2.0
 
 ### Minor Changes

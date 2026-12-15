@@ -123,7 +123,7 @@ describe('契约：标识符字符集只有一处实现', () => {
 /**
  * 契约：**单字符空白判定**只有一处实现（`utils/string-scanner.ts` 的 `isWhitespaceChar`）。
  * 收敛前这套判定散在 4 个文件、5 处内联正则里（`core/scanner.ts`、`parser/tokenizer.ts`
- * 的 `WHITESPACE` 常量、`utils/minify-function.ts` 两处、`scripts/dts-postprocess.ts`）。
+ * 的 `WHITESPACE` 常量、`parser/minify-function.ts` 两处、`scripts/dts-postprocess.ts`）。
  *
  * 范围只限**单字符**判定：`\s+` 这类多字符模式（`top-level-scanner.ts` 的
  * `/(\w+)\s+as\s+default/`、`dts-postprocess.ts` 的 `/interface\s+OnoVitePluginOptionsBase/`）

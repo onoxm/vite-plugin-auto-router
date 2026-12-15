@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactAdapter } from '../../../plugin/src/core/framework-adapters'
+import { getRoutesCache } from '../../../plugin/src/core/routes-cache'
 import {
   restoreComponentFromCache,
   restoreConfigFromCache,
@@ -617,5 +618,11 @@ describe('core/scanner - SharedScanContext 类型契约', () => {
     expect(ctx.componentNames).toBeInstanceOf(Set)
     expect(ctx.cachedTopLevelDefs).toBeInstanceOf(Set)
     expect(ctx.cachedConfigImports).toBeInstanceOf(Map)
+  })
+
+  it('缓存仓库应实例化全部告警去重集合', () => {
+    const cache = getRoutesCache('/fake/cache-project')
+    expect(cache.warnedLegacyLayoutFiles).toBeInstanceOf(Set)
+    expect(cache.warnedStandaloneConfigFiles).toBeInstanceOf(Set)
   })
 })

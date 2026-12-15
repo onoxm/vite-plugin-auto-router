@@ -29,22 +29,15 @@ import {
 } from 'react-router'
 import meta from 'virtual:onoxm-auto-router/meta'
 import type { RouteRegistry } from './index'
+import type {
+  ParamsOf,
+  RegistryField,
+  RoutePatternMap
+} from '@onoxm/vite-plugin-auto-router/preset'
 import { resolveTarget, type RouteQuery } from './resolve-target'
 
-/**
- * 读取注册表字段并给出「未生成」时的回退
- * @description 入口里的 `RouteRegistry` 是空接口，生成件才对它做接口合并；合并尚未
- *              发生时字段不存在，这里退化为宽类型，保证首次构建前也能编译。
- */
-type RegistryField<K extends string, Wide> = K extends keyof RouteRegistry
-  ? RouteRegistry[K]
-  : Wide
-
-type PatternMap = RegistryField<
-  'patterns',
-  Record<string, Record<string, string>>
->
-type NameUnion = RegistryField<'names', string> & string
+type PatternMap = RoutePatternMap<RouteRegistry>
+type NameUnion = RegistryField<RouteRegistry, 'names', string> & string
 
 /**
  * 静态路径的字面量联合
@@ -58,18 +51,6 @@ type StaticPathUnion = {
     ? P
     : never
 }[keyof PatternMap & string]
-
-/**
- * 参数对象的形状
- * @description 无动态段的路由不强制传 `params`；生成件缺失时（`PatternMap` 退化为
- *              `Record<string, Record<string, string>>`）同样放宽为可选，避免首次
- *              构建前所有 name 目标都报「缺少 params」。
- */
-type ParamsOf<P> = string extends keyof P
-  ? { params?: Record<string, string | number> }
-  : keyof P extends never
-    ? { params?: Record<string, never> }
-    : { params: P }
 
 /** 原生对象形态：原样交给 react-router */
 export type RouteLocationObject = Partial<{

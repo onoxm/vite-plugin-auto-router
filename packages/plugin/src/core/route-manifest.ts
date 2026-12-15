@@ -10,7 +10,7 @@
 
 import type { GeneratorConfig } from './framework-adapters'
 import type { RouteObject } from './routes-builder'
-import type { CachedRoute } from './scanner'
+import type { CachedRoute } from './contracts'
 
 /**
  * 单条路由的公开元信息

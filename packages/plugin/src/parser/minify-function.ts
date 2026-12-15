@@ -1,19 +1,15 @@
-// 直接引 tokenizer 而非 '../parser' barrel：barrel 会连带引入 config-parser →
+// 直接引 './tokenizer' 而非 '../parser' barrel：barrel 会连带引入 config-parser →
 // object-parser，而 object-parser 又反过来引本文件，形成循环依赖
-import {
-  findMatchingBracket,
-  readIdentifier,
-  skipSpaces
-} from '../parser/tokenizer'
-import { isIdentifierChar } from './identifier-char'
-import { scanBracketDepthBackward } from './scan-state'
+import { findMatchingBracket, readIdentifier, skipSpaces } from './tokenizer'
+import { isIdentifierChar } from '../utils/identifier-char'
+import { scanBracketDepthBackward } from '../utils/scan-state'
 import {
   isWhitespaceChar,
   type ScanContext,
   scanStringAware,
   skipBlockComment,
   skipStringLiteral
-} from './string-scanner'
+} from '../utils/string-scanner'
 
 // ============================================================================
 // 字符串工具函数

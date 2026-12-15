@@ -34,14 +34,13 @@ import {
   DEFAULT_LAZY,
   DEFAULT_PAGES_DIR,
   formatPagesDir,
-  formatRoutesFile,
   invalidateFileCache,
   logError,
   setLoggerOptions,
-  useTs,
   warn,
   type LogMode
 } from '../utils'
+import { formatRoutesFile, useTs } from '../core/helpers'
 import {
   ensureVirtualModuleTypes,
   resolveTypesDir

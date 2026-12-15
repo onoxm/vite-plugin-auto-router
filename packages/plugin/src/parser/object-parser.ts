@@ -1,5 +1,5 @@
 import { code } from '../utils/code-fragment'
-import { minifyFunctionSource } from '../utils/minify-function'
+import { minifyFunctionSource } from './minify-function'
 import { skipRegexLiteral } from '../utils/string-scanner'
 import {
   findMatchingBracket,

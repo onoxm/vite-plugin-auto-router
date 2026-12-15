@@ -4,10 +4,9 @@ import {
   DEFAULT_CONFIG_PATTERN,
   DEFAULT_KEEP_HOME,
   DEFAULT_KEEP_ROOT,
-  DEFAULT_LAZY,
-  formatRoutesFile,
-  useTs
+  DEFAULT_LAZY
 } from '../utils'
+import { formatRoutesFile, useTs } from './helpers'
 import { frameworkAdapters } from './framework-adapters'
 import {
   generateRoutes,

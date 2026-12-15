@@ -1,5 +1,14 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.13.2
+
+### Patch Changes
+
+- 新增 `@onoxm/vite-plugin-auto-router/preset-render` 子路径，导出 React / Vue 增强包共用的类型生成件渲染函数（`resolveTypesPath`、`renderRouteRegistry`、`renderParams` 等）。两个增强包改为复用该入口，生成件内容与之前逐字节一致；主包 peer 依赖下限同步提升到 `>=0.13.2`。
+- 修复虚拟模块类型引用的注入位置：改为写入 `vite-env.d.ts` 文件头（三斜线指令必须早于任何语句），已存在但位于语句之后的引用会被挪到文件头。
+
+  此前追加到文件末尾的写法，在已有声明（如 Unocss 的 `declare module 'virtual:uno.css'`）的 `vite-env.d.ts` 里会被 TypeScript 当成普通注释而完全忽略，导致 `virtual:onoxm-auto-router/*` 依旧解析失败。
+
 ## 0.13.1
 
 ### Patch Changes

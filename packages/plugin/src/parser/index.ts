@@ -6,7 +6,7 @@
  */
 
 // 只导出**确有消费方**的符号。P4-10 之后生产代码一律直引子模块
-// （见 utils/helpers.ts 与 utils/minify-function.ts 顶部的注释），这个 barrel 的消费方
+// （见 core/helpers.ts 与 parser/minify-function.ts 顶部的注释），这个 barrel 的消费方
 // 只剩 packages/test 的 parser 用例；原先再导出的
 // findMatchingBracket / readIdentifier / skipSpaces / ImportInfo / TopLevelScan
 // 在生产与测试里都没有从本文件导入过 —— 属死导出面，已删除。

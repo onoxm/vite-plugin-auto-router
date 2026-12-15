@@ -1,3 +1,9 @@
+<script>
+  export const routeConfig = {
+    name: 'home'
+  }
+</script>
+
 <script setup></script>
 
 <template>

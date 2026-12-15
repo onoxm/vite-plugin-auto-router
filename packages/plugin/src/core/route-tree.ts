@@ -5,10 +5,11 @@
  *              运行时不产生反向依赖，依赖图保持单向：routes-builder → route-tree。
  */
 
-import { findDuplicateProperty } from '../utils'
+import { findDuplicateProperty } from './helpers'
 import { getRouteConfigSpread } from '../utils/code-fragment'
 import { cleanIsRoot, removeEmptyChildren } from './route-transforms'
-import type { FrameworkConfig, RouteObject } from './routes-builder'
+import type { FrameworkConfig } from './contracts'
+import type { RouteObject } from './routes-builder'
 
 // ============================================================================
 // 构建路由树（扁平路由 → 嵌套路由）

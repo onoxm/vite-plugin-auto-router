@@ -38,7 +38,8 @@ import {
 } from '../parser/tokenizer'
 import { findVueScriptBlocks, type VueScriptBlock } from '../parser/vue-sfc'
 import { extractInlineRouteConfig } from './inline-config'
-import type { SharedScanContext } from './scanner'
+import { findPairedComponentPath } from './route-paths'
+import type { SharedScanContext } from './scanner-context'
 
 /** `migrateConfig` 的对象形态 */
 export interface MigrateConfigSettings {
@@ -230,17 +231,18 @@ function findPairedPage(
   componentExts: string[]
 ): string | null {
   const relative = getRelativeProjectPath(configFile, projectRoot)
-  const suffix = configExts.find(ext => relative.endsWith(ext))
-  if (!suffix) return null
-
-  const base = relative.slice(0, -suffix.length)
-  for (const ext of componentExts) {
-    const candidate = normalizePathWithWindows(
-      path.resolve(projectRoot, base + ext)
-    )
-    if (componentFiles.has(candidate)) return candidate
-  }
-  return null
+  const paired = findPairedComponentPath(
+    relative,
+    configExts,
+    componentExts,
+    candidate =>
+      componentFiles.has(
+        normalizePathWithWindows(path.resolve(projectRoot, candidate))
+      )
+  )
+  return paired
+    ? normalizePathWithWindows(path.resolve(projectRoot, paired))
+    : null
 }
 
 /** 同一配置文件只告警一次（watch / HMR 反复扫描时不刷屏） */

@@ -4,7 +4,7 @@
  *              正则缓存使用 LruMap（LRU 策略），限制 50 条
  */
 
-import type { CachedRoute } from './scanner'
+import type { CachedRoute } from './contracts'
 import { endsWithIdentifierChar, isIdentifierChar, LruMap } from '../utils'
 import {
   getReactComponentInfoTemplates,

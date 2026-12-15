@@ -9,3 +9,9 @@ export default () => {
     </h1>
   )
 }
+
+export const routeConfig = {
+  loader: ({ params }) => {
+    return { params }
+  }
+}

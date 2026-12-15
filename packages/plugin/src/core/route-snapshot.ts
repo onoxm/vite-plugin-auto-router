@@ -15,7 +15,7 @@
 
 import type { GeneratorConfig } from './framework-adapters'
 import type { RouteObject } from './routes-builder'
-import type { CachedRoute, ConfigImport } from './scanner'
+import type { CachedRoute, ConfigImport } from './contracts'
 
 export interface SnapshotContext {
   cachedRoutes: Map<string, CachedRoute>

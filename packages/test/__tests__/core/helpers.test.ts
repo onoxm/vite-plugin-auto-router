@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { minifyFunctionSource } from '../../../plugin/src/utils/minify-function'
+import { minifyFunctionSource } from '../../../plugin/src/parser/minify-function'
 // formatFunction 已随 P7-6 合并到 core/scanner（那里才有 replaceVariableReferences）
 import { formatFunction } from '../../../plugin/src/core/scanner'
 import {
@@ -7,9 +7,9 @@ import {
   generateUniqueComponentName,
   findDuplicateProperty,
   replaceBracketsWithColon
-} from '../../../plugin/src/utils/helpers'
+} from '../../../plugin/src/core/helpers'
 
-describe('utils/helpers', () => {
+describe('core/helpers', () => {
   describe('generateComponentName function', () => {
     it('should generate component name from simple path', () => {
       expect(generateComponentName('pages/index.tsx')).toBe('Pages')

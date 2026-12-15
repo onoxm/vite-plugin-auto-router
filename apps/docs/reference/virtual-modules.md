@@ -52,10 +52,11 @@ export const routeConfig: RouteConfig = {
 | 场景                                      | 行为                                          |
 | ----------------------------------------- | --------------------------------------------- |
 | 配置了 `typesDir`                         | 使用 `<typesDir>/vite-env.d.ts`，不存在则创建 |
-| `pagesDir` 向上找到 `vite-env.d.ts`       | 追加到最近的那一份                            |
-| `src/vite-env.d.ts` 已含 types 引用       | 跳过，内容不变（幂等）                        |
-| `src/vite-env.d.ts` 存在但缺 types 引用   | 末尾空一行后追加                              |
-| 根目录 `vite-env.d.ts` 存在但 `src/` 下无 | 追加到根目录文件                              |
+| `pagesDir` 向上找到 `vite-env.d.ts`       | 写入最近的那一份                              |
+| 该文件已含 types 引用且位于文件头         | 跳过，内容不变（幂等）                        |
+| 该文件已有引用但在语句之后                | 挪到文件头（三斜线指令必须早于任何语句）      |
+| 该文件存在但缺 types 引用                 | 插到文件头                                    |
+| 根目录 `vite-env.d.ts` 存在但 `src/` 下无 | 写入根目录文件                                |
 | 都不存在、有 `src/` 目录                  | 创建 `src/vite-env.d.ts` 并写入               |
 | 都不存在、无 `src/` 目录                  | 创建根目录 `vite-env.d.ts` 并写入             |
 | 任何注入异常                              | 仅 warn，不抛错，不阻塞 Vite 启动             |

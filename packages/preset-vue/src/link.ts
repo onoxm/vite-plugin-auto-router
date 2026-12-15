@@ -28,35 +28,14 @@ import {
   type RouterLinkProps
 } from 'vue-router'
 import meta from 'virtual:onoxm-auto-router/meta'
+import type {
+  ParamsOf,
+  RoutePatternMap
+} from '@onoxm/vite-plugin-auto-router/preset'
 import type { RouteRegistry } from './index'
 import { resolveTarget, type RouteTargetLike } from './resolve-target'
 
-/**
- * 读取注册表字段并给出「未生成」时的回退
- * @description 入口里的 `RouteRegistry` 是空接口，生成件才对它做接口合并；合并尚未
- *              发生时字段不存在，这里退化为宽类型，保证首次构建前也能编译。
- */
-type RegistryField<K extends string, Wide> = K extends keyof RouteRegistry
-  ? RouteRegistry[K]
-  : Wide
-
-type PatternMap = RegistryField<
-  'patterns',
-  Record<string, Record<string, string>>
->
-
-/**
- * 参数对象的形状
- * @description 无动态段的路由不强制传 `params`；生成件缺失时（`PatternMap` 退化为
- *              `Record<string, Record<string, string>>`）同样放宽为可选。取值允许
- *              `string | number`，与 vue-router 的 `paramsRaw` 一致（运行时统一
- *              `String()` 后编码）。
- */
-type ParamsOf<P> = string extends keyof P
-  ? { params?: Record<string, string | number> }
-  : keyof P extends never
-    ? { params?: Record<string, never> }
-    : { params: { [K in keyof P]: P[K] | number } }
+type PatternMap = RoutePatternMap<RouteRegistry>
 
 /**
  * `{ path: '/user/[id]', params }` 形态
@@ -69,7 +48,7 @@ type ParamsOf<P> = string extends keyof P
 export type RoutePathTarget = {
   [P in keyof PatternMap & string]: {
     path: P
-  } & ParamsOf<PatternMap[P]>
+  } & ParamsOf<PatternMap[P], true>
 }[keyof PatternMap & string]
 
 /**

@@ -15,6 +15,10 @@
  *              两级候选探测会漏掉 Electron / monorepo 等 `vite-env.d.ts` 不在 `src/`
  *              根的布局，进而在错误位置新建一个重复的 env 文件。
  *
+ *              引用必须写在文件头：三斜线指令只在其前面没有任何语句/声明时才生效，
+ *              追加到文件末尾（如 Unocss 项目里的 `declare module 'virtual:uno.css'`
+ *              之后）会被 TypeScript 当成普通注释，等于没注入。
+ *
  *              使用同步 fs API：在 Vite 的 configResolved 钩子里同步完成注入，
  *              保证 dev/build 启动后立即可见，tsc 等下游工具不会读到旧状态。
  *              注入本身的任何异常仅 warn，不抛错，避免阻塞 Vite 启动；但 `typesDir`
@@ -141,19 +145,26 @@ export function resolveTypesDir(
   return relative === '.' ? '' : relative
 }
 
-/** 追加缺失的 types 引用；已存在时保持内容不变（幂等） */
+/**
+ * 确保 types 引用位于文件头；内容不变时不写盘（幂等）
+ * @description 三斜线指令只在前面没有语句/声明时生效，因此引用固定在 BOM 之后的第一行：
+ *              - 文件里没有该行：插到头部；
+ *              - 已有但位置在语句之后（如 `declare module 'virtual:uno.css'` 之后）：
+ *                先从原位置移除，再写到头部 —— 否则旧文件永远不生效。
+ */
 function ensureTypesReference(envFile: string): void {
   const raw = fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf-8') : ''
-  if (raw.includes(TYPES_REFERENCE)) return
+  const bom = raw.startsWith('\uFEFF') ? '\uFEFF' : ''
+  const body = raw.slice(bom.length)
 
-  const trimmed = raw.replace(/\s+$/, '')
-  const separator = trimmed.length > 0 ? '\n\n' : ''
+  const remaining = body
+    .split('\n')
+    .filter(line => line.trim() !== TYPES_REFERENCE)
+  const next = `${bom}${TYPES_REFERENCE}\n${remaining.join('\n')}`
+  if (next === raw) return
+
   fs.mkdirSync(path.dirname(envFile), { recursive: true })
-  fs.writeFileSync(
-    envFile,
-    `${trimmed}${separator}${TYPES_REFERENCE}\n`,
-    'utf-8'
-  )
+  fs.writeFileSync(envFile, next, 'utf-8')
 }
 
 /**

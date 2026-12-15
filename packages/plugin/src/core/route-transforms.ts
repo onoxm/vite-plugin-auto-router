@@ -6,7 +6,8 @@
  *              - removeEmptyChildren: 移除空 children 并处理 index 路由
  */
 
-import type { FrameworkConfig, RouteObject } from './routes-builder'
+import type { FrameworkConfig } from './contracts'
+import type { RouteObject } from './routes-builder'
 
 // ============================================================================
 // 路径替换（支持 [currentPath] 占位符）

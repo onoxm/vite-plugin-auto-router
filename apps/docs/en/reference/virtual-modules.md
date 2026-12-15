@@ -49,16 +49,17 @@ If the build script runs `tsc` before `vite build` (e.g. `tsc -b && vite build`)
 
 Injection is a base capability and **does not depend on any generated file**: projects without `preset` only gain this one line and no extra files.
 
-| Scenario                                                 | Behavior                                                |
-| -------------------------------------------------------- | ------------------------------------------------------- |
-| `typesDir` configured                                    | Uses `<typesDir>/vite-env.d.ts`, created when missing   |
-| `vite-env.d.ts` found upward from `pagesDir`             | Appends to the nearest one                              |
-| `src/vite-env.d.ts` already contains the types reference | Skipped, content unchanged (idempotent)                 |
-| `src/vite-env.d.ts` exists but lacks the types reference | Appended after a blank line                             |
-| Root `vite-env.d.ts` exists but no `src/` one            | Appended to the root file                               |
-| Neither exists, `src/` directory present                 | Creates `src/vite-env.d.ts` and writes the reference    |
-| Neither exists, no `src/` directory                      | Creates root `vite-env.d.ts` and writes the reference   |
-| Any injection error                                      | Only warns, does not throw, does not block Vite startup |
+| Scenario                                      | Behavior                                                |
+| --------------------------------------------- | ------------------------------------------------------- |
+| `typesDir` configured                         | Uses `<typesDir>/vite-env.d.ts`, created when missing   |
+| `vite-env.d.ts` found upward from `pagesDir`  | Written into the nearest one                            |
+| Contains the types reference at the head      | Skipped, content unchanged (idempotent)                 |
+| Contains it but after a statement             | Moved to the head (directives must precede statements)  |
+| Exists but lacks the types reference          | Prepended to the head                                   |
+| Root `vite-env.d.ts` exists but no `src/` one | Written into the root file                              |
+| Neither exists, `src/` directory present      | Creates `src/vite-env.d.ts` and writes the reference    |
+| Neither exists, no `src/` directory           | Creates root `vite-env.d.ts` and writes the reference   |
+| Any injection error                           | Only warns, does not throw, does not block Vite startup |
 
 ::: warning Injection rewrites a version-controlled file
 If you do not want the plugin to touch your source tree, set `injectTypes: false` (you then need to declare the virtual module types yourself).

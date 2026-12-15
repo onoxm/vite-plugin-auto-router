@@ -10,8 +10,7 @@ import {
   stripDirPrefix
 } from '../utils/path'
 import { isLayoutFileName } from './route-paths'
-import type { FrameworkConfig } from './routes-builder'
-import type { CachedRoute } from './scanner'
+import type { CachedRoute, FrameworkConfig } from './contracts'
 import {
   generateReactComponentList,
   generateReactImportList,

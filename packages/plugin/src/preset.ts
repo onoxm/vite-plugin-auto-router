@@ -12,3 +12,9 @@ export type {
   RouteMeta,
   RouteRecord
 } from './vite-plugin/preset'
+
+export type {
+  ParamsOf,
+  RegistryField,
+  RoutePatternMap
+} from './vite-plugin/preset-types'

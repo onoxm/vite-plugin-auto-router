@@ -9,7 +9,7 @@ import {
   REACT_PAGE_CONFIG_TYPE,
   VUE_PAGE_CONFIG_TYPE
 } from './page-config-type'
-import type { CachedRoute, ConfigImport } from './scanner'
+import type { CachedRoute, ConfigImport } from './contracts'
 
 // ============================================================
 // 代码片段模板 - 类型定义 & 工具函数

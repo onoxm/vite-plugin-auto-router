@@ -1,14 +1,20 @@
+/**
+ * core 层共享辅助函数
+ * @description 本文件原先在 `utils/helpers.ts`，但它依赖 `parser/config-parser`；
+ *              放在 utils 会让 utils 与 parser 形成双向依赖。移动到这里后
+ *              依赖方向保持单向：`utils ← parser ← core ← vite-plugin`。
+ */
 import fs from 'node:fs'
 import path from 'node:path'
 // 直引 config-parser 而非 '../parser' barrel：barrel 会把整个 parser 子树
-// （其中多个模块反向依赖 utils）拉进本文件的依赖图，只用一个子模块时不要走 barrel
+// 拉进本文件的依赖图，只用一个子模块时不要走 barrel
 import {
   hasDefaultExportInContent,
   parseConfigContent,
   type ParsedConfigResult
 } from '../parser/config-parser'
-import { readFileWithCache } from './files'
-import { logError, warn } from './logger'
+import { readFileWithCache } from '../utils/files'
+import { logError, warn } from '../utils/logger'
 
 const PATH_SEPARATOR_REGEX = /[/\\]/
 const NON_ALPHANUMERIC_REGEX = /[^a-zA-Z0-9]/g

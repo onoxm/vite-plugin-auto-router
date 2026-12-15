@@ -9,3 +9,8 @@ export default () => {
     </>
   )
 }
+
+export const routeConfig = {
+  path: '/about1',
+  hydrateFallbackElement: <div>about fallback fallback</div>
+}

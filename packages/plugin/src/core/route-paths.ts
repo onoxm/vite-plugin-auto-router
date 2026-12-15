@@ -5,8 +5,7 @@
 
 import path from 'node:path'
 import { replaceBasename, stripDirPrefix } from '../utils/path'
-import type { FrameworkConfig } from './routes-builder'
-import type { PageConfigBase } from './scanner'
+import type { FrameworkConfig, PageConfigBase } from './contracts'
 
 // ============================================================================
 // 常量 & 基础工具
@@ -108,6 +107,31 @@ export const getCompPathFromConfig = (
   }
   const componentExt = getComponentExt(config.componentExts, isTs)
   return configPath.slice(0, -configExt.length) + componentExt
+}
+
+/**
+ * 用显式扩展名列表查找配置文件的配对组件
+ * @description `migrate-config` 与 `getCompPathFromConfig` 共用同一套命名规则：
+ *              去掉配置后缀后，按候选组件扩展名依次探测。`exists` 由调用方提供，
+ *              既可在内存文件集合上判断，也可落到真实文件系统，本函数保持纯函数。
+ * @param configPath 配置文件路径（使用与候选组件相同的路径风格）
+ * @returns 命中的组件路径；无匹配时返回 null
+ */
+export const findPairedComponentPath = (
+  configPath: string,
+  configExts: readonly string[],
+  componentExts: readonly string[],
+  exists: (componentPath: string) => boolean
+): string | null => {
+  const suffix = configExts.find(ext => configPath.endsWith(ext))
+  if (!suffix) return null
+
+  const base = configPath.slice(0, -suffix.length)
+  for (const ext of componentExts) {
+    const candidate = `${base}${ext}`
+    if (exists(candidate)) return candidate
+  }
+  return null
 }
 
 /**

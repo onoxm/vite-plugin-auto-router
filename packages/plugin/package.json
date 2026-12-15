@@ -1,6 +1,6 @@
 {
   "name": "@onoxm/vite-plugin-auto-router",
-  "version": "0.13.1",
+  "version": "0.13.2",
   "private": false,
   "description": "a vite plugin for automatically generating react or vue route files",
   "keywords": [
@@ -56,6 +56,11 @@
     },
     "./preset": {
       "types": "./dist/src/preset.d.ts"
+    },
+    "./preset-render": {
+      "types": "./dist/src/preset-render.d.ts",
+      "import": "./dist/preset-render.js",
+      "default": "./dist/preset-render.js"
     },
     "./log": {
       "types": "./dist/src/log.d.ts",

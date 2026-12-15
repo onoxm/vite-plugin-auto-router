@@ -16,21 +16,10 @@
  */
 
 import { useParams as useRouterParams, type Params } from 'react-router'
+import type { RoutePatternMap } from '@onoxm/vite-plugin-auto-router/preset'
 import type { RouteRegistry } from './index'
 
-/**
- * 读取注册表字段并给出「未生成」时的回退
- * @description 与 `link.ts` 同一套规则：生成件尚未产出时退化为宽类型，
- *              保证首次构建前也能编译。
- */
-type RegistryField<K extends string, Wide> = K extends keyof RouteRegistry
-  ? RouteRegistry[K]
-  : Wide
-
-type PatternMap = RegistryField<
-  'patterns',
-  Record<string, Record<string, string>>
->
+type PatternMap = RoutePatternMap<RouteRegistry>
 
 /**
  * 返回类型
