@@ -288,15 +288,9 @@ export function createVitePlugin(framework: 'react' | 'vue') {
     /** transform 剥离：开关关闭时为 null，不做任何文件读取/改写 */
     const routeConfigExportName = resolveRouteConfigExportName(routeConfig)
 
-    // 迁移的产物就是页面内联配置：没有开启 routeConfig 时迁移无处落脚，
-    // 静默忽略会让用户以为功能生效了，因此在创建插件时直接报错
+    // 迁移的产物是页面内联配置：未开启 routeConfig 时只做布局改名，
+    // 独立配置保持原样，不在此报错（迁移函数内部按 routeConfigName 分流）
     const migrateMode = resolveMigrateConfig(migrateConfig, process.argv)
-    if (migrateMode && !routeConfigExportName) {
-      throw new Error(
-        'The "migrateConfig" option requires "routeConfig" to be enabled ' +
-          '(set `routeConfig: true` or a custom export name).'
-      )
-    }
 
     // 内置日志标记交给执行器做「结构变化」闸门；空数组等价于不传，不创建执行器
     const {

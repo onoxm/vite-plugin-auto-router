@@ -2,7 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { generateRoutes } from '../../../plugin/src/core/generator'
-import { resolveMigrateConfig } from '../../../plugin/src/vite-plugin/createPlugin'
+import {
+  createVitePlugin,
+  resolveMigrateConfig
+} from '../../../plugin/src/vite-plugin/createPlugin'
 import type { MigrateConfigSetting } from '../../../plugin/src/core/migrate-config'
 import {
   reactAdapter,
@@ -23,11 +26,17 @@ interface GenerateOptions {
   framework?: 'react' | 'vue'
   migrate: MigrateConfigSetting
   keepRoot?: boolean
+  routeConfigName?: string | null
 }
 
 async function generate(
   projectRoot: string,
-  { framework = 'react', migrate, keepRoot = false }: GenerateOptions
+  {
+    framework = 'react',
+    migrate,
+    keepRoot = false,
+    routeConfigName = 'routeConfig'
+  }: GenerateOptions
 ): Promise<string> {
   let code = ''
   await generateRoutes({
@@ -45,7 +54,7 @@ async function generate(
     configPattern: '**/*.config.{ts,js}',
     resolvedPagesDir: path.join(projectRoot, 'src/pages'),
     projectRoot,
-    routeConfigName: 'routeConfig',
+    routeConfigName,
     migrateConfig: migrate,
     onCodeGenerated: generated => {
       code = generated
@@ -59,6 +68,9 @@ const read = (root: string, relative: string): string =>
 
 const exists = (root: string, relative: string): boolean =>
   fs.existsSync(path.join(root, relative))
+
+const inlined = (root: string, relative: string): boolean =>
+  read(root, relative).includes('export const routeConfig')
 
 describe('迁移 CLI --dry-run', () => {
   it('只在迁移开启时把 --dry-run 升级为预览模式', () => {
@@ -501,6 +513,131 @@ describe('配置迁移 — React', () => {
           String(call[0]).includes('not an object literal')
         )
       ).toBe(true)
+    } finally {
+      warnSpy.mockRestore()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('单独使用 migrateConfig（不开启 routeConfig）', () => {
+  it('创建插件不报错，布尔 / dry-run / 对象形态都可用', () => {
+    expect(() =>
+      createVitePlugin('react')({ migrateConfig: true })
+    ).not.toThrow()
+    expect(() =>
+      createVitePlugin('vue')({ migrateConfig: 'dry-run' })
+    ).not.toThrow()
+    expect(() =>
+      createVitePlugin('react')({
+        migrateConfig: { configPattern: '**/*.meta.ts' }
+      })
+    ).not.toThrow()
+  })
+
+  it('只重命名布局，独立配置保持原样且仍参与生成', async () => {
+    const root = makeProject({
+      'src/pages/__layout__.tsx': `export default function Layout({ children }: { children?: unknown }) {\n  return children\n}\n`,
+      'src/pages/__layout__.config.ts': `export default { path: '/' }\n`,
+      'src/pages/about.tsx': `export default function About() { return null }\n`,
+      'src/pages/about.config.ts': `export default { path: '/about-us', name: 'about' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      const code = await generate(root, {
+        migrate: true,
+        routeConfigName: null
+      })
+
+      // 布局组件与配对配置一起改名
+      expect(exists(root, 'src/pages/__layout__.tsx')).toBe(false)
+      expect(exists(root, 'src/pages/__layout__.config.ts')).toBe(false)
+      expect(exists(root, 'src/pages/+layout.tsx')).toBe(true)
+      expect(exists(root, 'src/pages/+layout.config.ts')).toBe(true)
+      // 只改名，不内联
+      expect(inlined(root, 'src/pages/+layout.tsx')).toBe(false)
+
+      // 普通页面的独立配置既不内联也不删除，仍按独立配置生成
+      expect(exists(root, 'src/pages/about.config.ts')).toBe(true)
+      expect(inlined(root, 'src/pages/about.tsx')).toBe(false)
+      expect(code).toContain('path: "/about-us"')
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('根 __root__ 同样只改名，不内联配对配置', async () => {
+    const root = makeProject({
+      'src/pages/__root__.tsx': `export default function Root({ children }: { children?: unknown }) {\n  return children\n}\n`,
+      'src/pages/__root__.config.ts': `export default { path: '/' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await generate(root, { migrate: true, routeConfigName: null })
+
+      expect(exists(root, 'src/pages/__root__.tsx')).toBe(false)
+      expect(exists(root, 'src/pages/__root__.config.ts')).toBe(false)
+      expect(exists(root, 'src/pages/+layout.tsx')).toBe(true)
+      expect(exists(root, 'src/pages/+layout.config.ts')).toBe(true)
+      expect(inlined(root, 'src/pages/+layout.tsx')).toBe(false)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('dry-run 只预览改名，不迁移独立配置', async () => {
+    const writeSpy = vi
+      .spyOn(process.stderr, 'write')
+      .mockImplementation(() => true)
+    const root = makeProject({
+      'src/pages/__layout__.tsx': `export default function Layout({ children }: { children?: unknown }) {\n  return children\n}\n`,
+      'src/pages/__layout__.config.ts': `export default { path: '/' }\n`,
+      'src/pages/about.tsx': `export default function About() { return null }\n`,
+      'src/pages/about.config.ts': `export default { path: '/about-us' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      const code = await generate(root, {
+        migrate: 'dry-run',
+        routeConfigName: null
+      })
+
+      // 布局不落盘
+      expect(exists(root, 'src/pages/__layout__.tsx')).toBe(true)
+      expect(exists(root, 'src/pages/__layout__.config.ts')).toBe(true)
+      expect(exists(root, 'src/pages/+layout.tsx')).toBe(false)
+      // 独立配置既不内联也不删除，仍参与生成
+      expect(exists(root, 'src/pages/about.config.ts')).toBe(true)
+      expect(inlined(root, 'src/pages/about.tsx')).toBe(false)
+      expect(code).toContain('path: "/about-us"')
+
+      const output = writeSpy.mock.calls.map(call => String(call[0])).join('')
+      expect(output).toContain('Would rename')
+      expect(output).toContain('no files were renamed')
+      // 没有开启 routeConfig，不应出现配置内联的迁移记录
+      expect(output).not.toContain('Migrated')
+    } finally {
+      writeSpy.mockRestore()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('独立配置提示改为建议开启 routeConfig', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const root = makeProject({
+      'src/pages/about.tsx': `export default function About() { return null }\n`,
+      'src/pages/about.config.ts': `export default { path: '/about-us' }\n`,
+      'src/router/autoRouter.tsx': ''
+    })
+
+    try {
+      await generate(root, { migrate: true, routeConfigName: null })
+      const output = warnSpy.mock.calls.map(call => String(call[0])).join('')
+      expect(output).toContain('standalone page config file')
+      expect(output).toContain('enable "routeConfig"')
     } finally {
       warnSpy.mockRestore()
       fs.rmSync(root, { recursive: true, force: true })

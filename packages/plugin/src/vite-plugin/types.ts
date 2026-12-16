@@ -72,10 +72,11 @@ export interface OnoVitePluginOptionsBase {
    * beyond imports and the default export, or when a copied import name clashes
    * with the page. Skipped files are left untouched.
    *
-   * Requires `routeConfig` to be enabled. Runs on both dev and build, and writes
-   * the changes to disk. Legacy layout files (`__layout__.*`) and the pages-root
-   * `__root__.*` are also renamed to `+layout.*` as part of the migration
-   * (`__root__` is skipped when `keepRoot: true`).
+   * Requires `routeConfig` to inline `*.config.*`. When `routeConfig` is disabled,
+   * the migration only renames legacy layout files (`__layout__.*` and the pages-root
+   * `__root__.*` to `+layout.*`); standalone config files are left untouched.
+   * Runs on both dev and build, and writes the changes to disk. Legacy layout files
+   * are renamed as part of the migration (`__root__` is skipped when `keepRoot: true`).
    *
    * Set to `true` / `'dry-run'` to use the main `configPattern`; pass an object
    * (`{ configPattern, dryRun }`) to scan a different pattern and/or preview

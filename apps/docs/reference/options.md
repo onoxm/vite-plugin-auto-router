@@ -1,19 +1,19 @@
 # 插件选项
 
-| 选项            | 类型                             | 默认值                         | 说明                                                                                                                                                                                                                  |
-| --------------- | -------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `framework`     | `'react' \| 'vue'`               | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                                                                                                                                                      |
-| `pagesDir`      | `string`                         | `'./src/pages'`                | 页面目录                                                                                                                                                                                                              |
-| `keepHome`      | `boolean`                        | `false`                        | 是否保留 `home` 页面（关闭「自动转换为 `/`」）                                                                                                                                                                        |
-| `keepRoot`      | `boolean`                        | `false`                        | 是否保留 `__root__` 页面。**已废弃**——仅用于控制已废弃的 `__root__` 行为，将随它一并移除                                                                                                                              |
-| `lazy`          | `boolean`                        | `true`                         | 是否启用懒加载（仅 React 侧生效）                                                                                                                                                                                     |
-| `routeConfig`   | `boolean \| string`              | `false`                        | 开启页面内联配置：`true` 使用默认导出名 `routeConfig`，字符串使用自定义名，`false` / 未设置关闭。见[内联页面配置](/guide/pages)                                                                                       |
-| `migrateConfig` | `boolean \| 'dry-run' \| object` | `false`                        | 开启后自动把配对页面的 `*.config.*` 搬进页面的 `routeConfig` 导出并删除旧文件；同时把旧布局名 `__layout__` 重命名为 `+layout`。不能无损内联时跳过并告警。需要同时开启 `routeConfig`                                   |
-| `configPattern` | `string`                         | `/**/*.config.{js,ts,jsx,tsx}` | 页面配置文件模式；也是 `migrateConfig` 未单独指定 `configPattern` 时的默认扫描模式                                                                                                                                    |
-| `log`           | `false \| 'tree' \| 'json'`      | `false`                        | 控制台输出路由预览。**已废弃**——推荐改用 `preset: log.tree` / `log.json`（仅在路由结构变化时输出）                                                                                                                    |
-| `injectTypes`   | `boolean`                        | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件                                                                                                                                |
-| `typesDir`      | `string`                         | `undefined`（自动探测）        | 类型文件目录（相对项目根）：`vite-env.d.ts` 与 `onoxm-auto-router.d.ts` 都写在这里。显式配置优先；未配置时从 `pagesDir` 逐级向上查找最近的 `vite-env.d.ts`，找不到则回退 `src/`，无 `src/` 时落项目根。不得越出项目根 |
-| `preset`        | `Preset \| Preset[]`             | `undefined`                    | 用生成的路由元信息产出文件，见 [preset 元信息输出](/reference/preset)                                                                                                                                                 |
+| 选项            | 类型                             | 默认值                         | 说明                                                                                                                                                                                                                           |
+| --------------- | -------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `framework`     | `'react' \| 'vue'`               | `'react'`                      | 框架类型（通常由导入路径自动确定，无需手动配置）                                                                                                                                                                               |
+| `pagesDir`      | `string`                         | `'./src/pages'`                | 页面目录                                                                                                                                                                                                                       |
+| `keepHome`      | `boolean`                        | `false`                        | 是否保留 `home` 页面（关闭「自动转换为 `/`」）                                                                                                                                                                                 |
+| `keepRoot`      | `boolean`                        | `false`                        | 是否保留 `__root__` 页面。**已废弃**——仅用于控制已废弃的 `__root__` 行为，将随它一并移除                                                                                                                                       |
+| `lazy`          | `boolean`                        | `true`                         | 是否启用懒加载（仅 React 侧生效）                                                                                                                                                                                              |
+| `routeConfig`   | `boolean \| string`              | `false`                        | 开启页面内联配置：`true` 使用默认导出名 `routeConfig`，字符串使用自定义名，`false` / 未设置关闭。见[内联页面配置](/guide/pages)                                                                                                |
+| `migrateConfig` | `boolean \| 'dry-run' \| object` | `false`                        | 开启后自动把配对页面的 `*.config.*` 搬进页面的 `routeConfig` 导出并删除旧文件；同时把旧布局名 `__layout__` 与根 `__root__` 重命名为 `+layout`。不能无损内联时跳过并告警。未开启 `routeConfig` 时只做布局改名，独立配置保持原样 |
+| `configPattern` | `string`                         | `/**/*.config.{js,ts,jsx,tsx}` | 页面配置文件模式；也是 `migrateConfig` 未单独指定 `configPattern` 时的默认扫描模式                                                                                                                                             |
+| `log`           | `false \| 'tree' \| 'json'`      | `false`                        | 控制台输出路由预览。**已废弃**——推荐改用 `preset: log.tree` / `log.json`（仅在路由结构变化时输出）                                                                                                                             |
+| `injectTypes`   | `boolean`                        | `true`                         | 是否自动向 `vite-env.d.ts` 注入虚拟模块类型引用；设为 `false` 则完全不改动你的源码文件                                                                                                                                         |
+| `typesDir`      | `string`                         | `undefined`（自动探测）        | 类型文件目录（相对项目根）：`vite-env.d.ts` 与 `onoxm-auto-router.d.ts` 都写在这里。显式配置优先；未配置时从 `pagesDir` 逐级向上查找最近的 `vite-env.d.ts`，找不到则回退 `src/`，无 `src/` 时落项目根。不得越出项目根          |
+| `preset`        | `Preset \| Preset[]`             | `undefined`                    | 用生成的路由元信息产出文件，见 [preset 元信息输出](/reference/preset)                                                                                                                                                          |
 
 ## 框架入口
 
@@ -128,6 +128,13 @@ autoRouter({
 
 迁移还会把旧布局文件名 `__layout__.*` 以及 pages 根目录的 `__root__.*` 一并重命名为 `+layout.*`（布局组件与配对配置一起改；`keepRoot: true` 时跳过 `__root__`），因此升级到 0.13 后可以一次完成两项迁移。`dry-run` 下改名同样只预览、不落盘；若目标文件 `+layout.*` 已存在则直接报错，避免同一目录出现两个布局。
 
+单独使用 `migrateConfig`（不开启 `routeConfig`）不会报错，此时只做布局改名，`*.config.*` 保持原样并给出提示：
+
+```ts
+// 只把 __layout__.* / 根 __root__.* 改成 +layout.*
+autoRouter({ migrateConfig: true })
+```
+
 也可以通过 CLI 开关启用。Vite 会拒绝未知选项，需要把开关放在 `--` 之后：
 
 ```bash
@@ -140,7 +147,7 @@ vite dev -- --dry-run
 - 配置支持默认导出，也支持具名导出 `export const routeConfig = ...`；
 - 不能无损内联时**跳过并告警**，原配置文件保持不动，生成结果仍按独立配置处理；
 - 迁移完成后输出进度摘要（每个被改写的配置文件 → 页面）；
-- 必须同时开启 `routeConfig`，否则创建插件时直接报错；
+- 内联 `*.config.*` 需要同时开启 `routeConfig`；未开启时迁移只重命名布局文件，独立配置保持原样；
 - dev 与 build 都会写盘。
 
 迁移后的产物与手写内联配置完全等价，生成的路由代码不变。

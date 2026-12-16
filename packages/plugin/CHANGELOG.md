@@ -1,5 +1,14 @@
 # @onoxm/vite-plugin-auto-router
 
+## 0.13.3
+
+### Patch Changes
+
+- `migrateConfig` 不再要求同时开启 `routeConfig`，单独使用也不会报错
+  - 单独开启 `migrateConfig` 时只做文件名迁移：`__layout__.*` 与 pages 根目录的 `__root__.*` 重命名为 `+layout.*`（布局组件与配对配置一起改）
+  - 独立配置文件 `*.config.*` 保持原样，只输出一次性提示，建议开启 `routeConfig` 以启用内联迁移
+  - 同时开启 `routeConfig` 时行为不变：仍会把 `*.config.*` 搬进页面的内联 `routeConfig` 导出
+
 ## 0.13.2
 
 ### Patch Changes

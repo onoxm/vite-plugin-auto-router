@@ -38,7 +38,9 @@ export function warnLegacyLayoutFiles(
           /^__layout__/,
           '+layout'
         )}" — support for "__layout__" will be removed in 1.0. ` +
-        `Or enable "migrateConfig" to rename it automatically.`
+        (ctx.migrateConfig
+          ? 'Run "migrateConfig" without dry-run to rename it automatically.'
+          : 'Or enable "migrateConfig" to rename it automatically.')
     )
   }
 }
@@ -125,13 +127,18 @@ export function warnStandaloneConfigFiles(
   configFiles: readonly string[]
 ): void {
   const warned = (ctx.warnedStandaloneConfigFiles ??= new Set<string>())
+  const hint = ctx.migrateConfig
+    ? ctx.routeConfigName
+      ? 'see the earlier migration warning for why it was skipped.'
+      : 'enable "routeConfig" to let "migrateConfig" inline it automatically.'
+    : 'or enable "migrateConfig" to migrate automatically.'
   for (const filePath of configFiles) {
     if (warned.has(filePath)) continue
     warned.add(filePath)
     warn(
       `"${getRelativeProjectPath(filePath, ctx.projectRoot)}" is a standalone page config file. ` +
         `Standalone config files will be removed in 1.0 — prefer an inline "routeConfig" export in the page, ` +
-        `or enable "migrateConfig" to migrate automatically.`
+        hint
     )
   }
 }

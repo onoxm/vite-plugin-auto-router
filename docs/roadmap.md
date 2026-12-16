@@ -819,14 +819,14 @@ export { routeConfig }
 
 ### 编译宏 `defineRouteConfig`（2026-12-06 定案，未实现）
 
-**定位：宏 = 文件级页面声明。** 作用域严格限定在**所在文件**：它声明「这个文件是一个页面」（可附带配置），不影响任何其它页面，不存在跨页传播或全局注入。transform 只处理命中文件，配置只挂到该文件的 route。
+**定位：宏 = 文件级页面声明。** 作用域严格限定在**所在文件**：它声明「这个文件是一个页面」（可附带配置），配置只挂到该文件的 route，不存在跨页传播。宏虽然是全局标识符，但只有所在文件里的顶层调用会被读取。
 
 动机：① 页面发现从「路径规则」变为「显式声明」，现被 `filterComponentFiles` 丢弃的嵌套非 index `.vue` 可以成为页面；② 配置入口从「恰好导出了保留名」变为「显式调用了宏」；③ 内联 `export const routeConfig` 在 1.0 退役后由宏接替。
 
+宏是**全局标识符**：页面里直接调用，不写任何 import。
+
 ```tsx
 // pages/user/Card.tsx
-import { defineRouteConfig } from 'virtual:onoxm-auto-router/macro/react'
-
 defineRouteConfig({ title: '用户卡片' })
 
 export default function Card() {
@@ -837,28 +837,29 @@ export default function Card() {
 ```vue
 <!-- pages/about.vue -->
 <script setup lang="ts">
-  import { defineRouteConfig } from 'virtual:onoxm-auto-router/macro/vue'
   defineRouteConfig({ title: '关于' })
 </script>
 ```
 
 **入口与运行时**
 
-- 独立虚拟模块 `virtual:onoxm-auto-router/macro/react` / `/macro/vue`，`resolveId` / `load` 返回零依赖 no-op：`export const defineRouteConfig = () => {}`。
+- **全局宏，无 import**：`defineRouteConfig` 由插件按「顶层、未被本文件绑定」的自由标识符识别；不提供 `virtual:onoxm-auto-router/macro/*` 模块，因此也没有额外的虚拟模块 id 与 `optimizeDeps.exclude` 条目。
+- 类型：按框架各出一份全局声明（React / Vue 的 `PageConfig` 不同），复用现有 `vite-env.d.ts` 的类型引用注入；`injectTypes: false` 时需手动 reference，否则编辑器报未定义。
 - **已否决「在生成的路由文件里注入 no-op 桩」**：页面 import 生成文件会形成「页面 ↔ 路由」环，`lazy: false` 时是静态环，存在 TDZ 与初始化顺序风险；且桩与生成文件耦合，路由文件结构变化时两处必须同步改。
-- 代价：新增虚拟模块 id 需加入 `optimizeDeps.exclude`，并补一份类型声明。
+- **已否决「虚拟模块 + 显式 import」**：页面 import 宏模块需要额外虚拟模块 id、`optimizeDeps` 与模块类型声明，且与 Vue 宏「无需导入」的使用心智不一致。代价是失去 no-op 兜底：transform 未命中时残留调用是运行时 `ReferenceError`（见「已知风险」）。
 - 始终开启，不提供配置开关。
-- 别名导入支持（`import { defineRouteConfig as defineRC }`，按 import 绑定识别）；命名空间导入（`import * as m` + `m.defineRouteConfig()`）直接报错。
+- **同名符号优先**：页面顶层自己定义或 import 了 `defineRouteConfig`，一律视为用户代码，不剥离、也不当作页面声明；需要宏时请改用户侧符号名。
 
 **transform 剥离**（`enforce: 'pre'`）
 
-- 物理删除宏调用语句与宏 import 绑定，配置搬进生成的路由文件（与内联 `routeConfig` 复用同一条提取管道）。
+- 物理删除顶层宏调用语句，配置搬进生成的路由文件（与内联 `routeConfig` 复用同一条提取管道）。
+- 只认「顶层、未被本文件绑定」的 `defineRouteConfig` 调用；同名 import 或顶层定义视为用户代码，不剥离。
 - 一并删除「只被配置使用、删除后无其它引用」的 import；Vue 保守判定：整份 SFC（含 `<template>`）仍出现该标识符则保留。
 - 顶层限制：React 模块顶层；Vue `<script>` / `<script setup>` 块顶层；否则报错。
 
 **页面发现**
 
-- Vue：路径规则集合 ∪ 带宏的嵌套非 index `.vue`；读取候选文件并**持久化**检测结果（含负缓存 —— [files.ts](file:///d:/Code/private/ono-auto-router/packages/plugin/src/utils/files.ts) 的 100 条 LRU 不足以支撑全嵌套候选扫描）。
+- Vue：路径规则集合 ∪ 带宏的嵌套非 index `.vue`（宏 = 顶层未绑定的 `defineRouteConfig` 调用）；读取候选文件并**持久化**检测结果（含负缓存 —— [files.ts](file:///d:/Code/private/ono-auto-router/packages/plugin/src/utils/files.ts) 的 100 条 LRU 不足以支撑全嵌套候选扫描）。
 - React：仍要求默认导出；有宏但无默认导出 → 报错，不静默降级为普通组件。
 - `__layout__` 里的宏只表示配置，不触发页面化。
 
@@ -890,21 +891,23 @@ export default function Card() {
 - 两条路径的产物都是宏调用，不经过中间态 `routeConfig`。
 - `'dry-run'` / `{ dryRun: true }` 只打印迁移计划：不写页面、不删除配置文件；`dryRun` 只控制是否落盘，不改变「源」的选择。
 - 未给 `configPattern` 时不再沿用主 `configPattern`（1.0 后它不再用于 `*.config.*` 扫描）。
-- 1.0 移除 `routeConfig` 选项后，「`migrateConfig` 需要 `routeConfig` 开启」的前置校验一并移除。
+- 0.13 起「`migrateConfig` 需要 `routeConfig` 开启」的前置校验已移除：单独使用 `migrateConfig` 时只重命名旧布局文件（`__layout__` / 根 `__root__` → `+layout`），独立配置保持原样并提示开启 `routeConfig`；1.0 移除 `routeConfig` 选项后，内联迁移的源与目标改按上表区分。
 
 **实现顺序**
 
-1. 独立宏模块 + 类型声明 + `optimizeDeps.exclude`。
-2. 绑定识别（别名支持、命名空间报错）+ 调用 / import 剥离 + 互斥报错。
+1. 按框架的全局类型声明 + `vite-env.d.ts` 引用注入。
+2. 绑定识别（同名定义 / import 视为用户代码）+ 顶层调用剥离 + 互斥报错。
 3. 页面发现增强（Vue 嵌套非 index 候选、React 缺默认导出报错）。
 4. 持久缓存与「页面 → 非页面」增量迁移清理。
 5. 测试矩阵 + changeset + 文档。
 
 **已知风险**
 
-- 绑定感知检测不能用名字或子串匹配。
+- 绑定感知检测不能用名字或子串匹配；只认顶层未绑定调用，挂在 `window` 上的同名全局函数无法在构建期区分。
+- `injectTypes: false` 或类型引用未生效时，编辑器报 `defineRouteConfig` 未定义（构建不受影响）。
+- ESLint `no-undef` 需把 `defineRouteConfig` 配进 globals，否则页面里报红（文档说明）。
+- transform 未命中（文件不在 `pagesDir` 等）时，残留调用是运行时 `ReferenceError`，没有 no-op 兜底。
 - Vue `filterComponentFiles` 目前是同步纯路径过滤（[framework-adapters.ts](file:///d:/Code/private/ono-auto-router/packages/plugin/src/core/framework-adapters.ts#L98-L114)），需要两阶段或异步改造。
-- Vue 跨 `<script>` 块的 import 可见性。
 - 增量模式下 `apply` 无条件写入（[scanner.ts](file:///d:/Code/private/ono-auto-router/packages/plugin/src/core/scanner.ts#L1127-L1131)），页面转非页面时不会清理旧路由、组件名与 import。
 - `lazy: false` 的环验证。
 
@@ -915,7 +918,7 @@ export default function Card() {
 3. **patch / 0.12.3（已完成）**：transform 剥离（从页面产物删除 `routeConfig`，恢复 React Fast Refresh）+ 剥离语义文档。
 4. **minor / 0.13.0（已完成）**：独立配置模块出口（复制 import + 轻量解析构建期字段 + 模块变更 HMR 重生成）+ 顶层 spread 不再需要。
 5. **1.0**：移除 `*.config.*`（前提「独立配置模块出口」已落地并有单测覆盖）；「默认开启」不实现。
-6. **minor（未排期）**：编译宏 `defineRouteConfig` —— 独立宏模块、transform 剥离、页面发现增强、互斥报错；宏接替内联 `export const routeConfig`（后者 1.0 一并移除），`migrateConfig` 的目标同步切换为宏。
+6. **minor（未排期）**：编译宏 `defineRouteConfig` —— 全局宏（页面无需 import）、transform 剥离、页面发现增强、互斥报错；宏接替内联 `export const routeConfig`（后者 1.0 一并移除），`migrateConfig` 的目标同步切换为宏。
 
 ## 待决策
 

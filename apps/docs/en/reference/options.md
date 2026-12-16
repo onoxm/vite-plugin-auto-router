@@ -8,7 +8,7 @@
 | `keepRoot`      | `boolean`                        | `false`                        | Whether to keep the `__root__` page. **Deprecated** — only exists to control the deprecated `__root__` behavior and will be removed with it                                                                                                                                                                                                              |
 | `lazy`          | `boolean`                        | `true`                         | Whether to enable lazy loading (React only)                                                                                                                                                                                                                                                                                                              |
 | `routeConfig`   | `boolean \| string`              | `false`                        | Enable inline page config: `true` uses the default export name `routeConfig`, a string uses that name, `false` / omitted disables it. See [Inline page config](/en/guide/pages)                                                                                                                                                                          |
-| `migrateConfig` | `boolean \| 'dry-run' \| object` | `false`                        | Automatically move each paired `*.config.*` into the page's `routeConfig` export and delete the old file; also renames legacy `__layout__` files to `+layout`. Files that cannot be inlined losslessly are skipped with a warning. Requires `routeConfig`                                                                                                |
+| `migrateConfig` | `boolean \| 'dry-run' \| object` | `false`                        | Automatically move each paired `*.config.*` into the page's `routeConfig` export and delete the old file; also renames legacy `__layout__` files and the pages-root `__root__` to `+layout`. Files that cannot be inlined losslessly are skipped with a warning. Without `routeConfig` only the layout rename runs and standalone configs stay untouched |
 | `configPattern` | `string`                         | `/**/*.config.{js,ts,jsx,tsx}` | Page config file pattern; also the default scan pattern for `migrateConfig` when its own `configPattern` is omitted                                                                                                                                                                                                                                      |
 | `log`           | `false \| 'tree' \| 'json'`      | `false`                        | Print a route preview to the console. **Deprecated** — use `preset: log.tree` / `log.json` instead (printed only when the route structure changes)                                                                                                                                                                                                       |
 | `injectTypes`   | `boolean`                        | `true`                         | Whether to inject the virtual module type reference into `vite-env.d.ts` automatically; set to `false` to leave your source files completely untouched                                                                                                                                                                                                   |
@@ -128,6 +128,13 @@ autoRouter({
 
 The migration also renames legacy layout filenames `__layout__.*` and the pages-root `__root__.*` to `+layout.*` (both the layout component and its paired config; `__root__` is skipped when `keepRoot: true`), so upgrading to 0.13 can complete both migrations at once. Under dry-run the rename is previewed only and never written; if a `+layout.*` target already exists, the build fails to avoid two layouts in one directory.
 
+Using `migrateConfig` on its own (without `routeConfig`) does not throw; it only renames layouts and leaves `*.config.*` untouched, with a warning pointing at `routeConfig`:
+
+```ts
+// Only renames __layout__.* / pages-root __root__.* to +layout.*
+autoRouter({ migrateConfig: true })
+```
+
 You can also enable it through the CLI flag. Vite rejects unknown options, so put the flag after `--`:
 
 ```bash
@@ -140,7 +147,7 @@ vite dev -- --dry-run
 - Config files may use a default export or the named form `export const routeConfig = ...`;
 - Files that cannot be inlined losslessly are **skipped with a warning**; the config file is left untouched and generation keeps using it;
 - A progress summary is printed after migration (each rewritten config file → page);
-- `routeConfig` must be enabled, otherwise plugin creation throws;
+- Inlining `*.config.*` requires `routeConfig`; without it the migration only renames layout files and leaves standalone configs untouched;
 - Runs on both dev and build, writing the changes to disk.
 
 The migrated output is equivalent to a hand-written inline config, so the generated route code is unchanged.

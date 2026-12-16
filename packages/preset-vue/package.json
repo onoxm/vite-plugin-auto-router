@@ -62,7 +62,7 @@
     "vue-router": "catalog:"
   },
   "peerDependencies": {
-    "@onoxm/vite-plugin-auto-router": ">=0.13.2",
+    "@onoxm/vite-plugin-auto-router": ">=0.13.3",
     "vue": ">=3.3.0",
     "vue-router": "^4.4.0"
   },

@@ -74,8 +74,10 @@ export interface GenerateRoutesParams extends GenerateRoutesCommonParams {
   routeConfigName?: string | null
   /**
    * 自动把 `*.config.*` 迁移为页面内联 `routeConfig`
-   * @description 需要 `routeConfigName` 同时开启；不能无损内联的文件会跳过并告警；
-   *              支持 `'dry-run'` 与 `{ configPattern, dryRun }` 形态
+   * @description 未开启 `routeConfigName` 时只重命名旧布局名（`__layout__` / 根 `__root__`），
+   *              不内联独立配置；开启后才能把 `*.config.*` 搬进页面。
+   *              不能无损内联的文件会跳过并告警；支持 `'dry-run'` 与
+   *              `{ configPattern, dryRun }` 形态
    */
   migrateConfig?: MigrateConfigSetting
 }
